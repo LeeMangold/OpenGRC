@@ -23,6 +23,8 @@ class ManageChecklistTemplateTool extends Tool
 {
     protected string $name = 'ManageChecklistTemplate';
 
+    protected string $title = 'Checklist Templates';
+
     protected string $description = 'Manage checklist templates: list, get, create, update, delete.';
 
     /**

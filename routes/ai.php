@@ -27,29 +27,20 @@ use Laravel\Mcp\Facades\Mcp;
 */
 
 // OAuth 2.1 discovery and registration endpoints
-// These are public routes for OAuth discovery, but MCP must be enabled
-Route::middleware([McpEnabled::class])->group(function () {
-    Mcp::oauthRoutes('oauth');
+// These are public routes for OAuth discovery, but MCP must be enabled.
+// 'api' is named here, not only in RouteServiceProvider: laravel/mcp also loads
+// this file without middleware and skips re-registering the bare
+// .well-known routes, so without it they would lose the api rate limit.
+Route::middleware(['api', McpEnabled::class])->group(function () {
+    // laravel/mcp serves the discovery documents (including
+    // token_endpoint_auth_methods_supported: none for public clients). It only
+    // advertises registration_endpoint when a route named mcp.oauth.register
+    // exists, so our own registration controller must carry that name.
+    Mcp::oauthRoutes('oauth', registration: false);
 
-    // Override the default oauth/register route with Passport v12 compatible controller
-    Route::post('oauth/register', OAuthRegisterController::class);
-
-    // Override the discovery endpoint to add token_endpoint_auth_methods_supported
-    // This is required for MCP OAuth 2.1 public clients
-    Route::get('/.well-known/oauth-authorization-server/{path?}', function (?string $path = '') {
-        return response()->json([
-            'issuer' => url('/'.$path),
-            'authorization_endpoint' => route('passport.authorizations.authorize'),
-            'token_endpoint' => route('passport.token'),
-            'registration_endpoint' => url('oauth/register'),
-            'token_endpoint_auth_methods_supported' => ['none'],
-            'response_types_supported' => ['code'],
-            'response_modes_supported' => ['query'],
-            'code_challenge_methods_supported' => ['S256'],
-            'scopes_supported' => ['mcp:use'],
-            'grant_types_supported' => ['authorization_code', 'refresh_token'],
-        ]);
-    })->where('path', '.*');
+    // Passport-compatible dynamic client registration
+    Route::post('oauth/register', OAuthRegisterController::class)
+        ->name('mcp.oauth.register');
 });
 
 // HTTP MCP endpoint - requires OAuth token via Passport

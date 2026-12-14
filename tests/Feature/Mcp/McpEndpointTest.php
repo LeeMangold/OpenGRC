@@ -175,6 +175,18 @@ class McpEndpointTest extends TestCase
         $this->assertContains('ManageControl', $toolNames);
         $this->assertContains('ManagePolicy', $toolNames);
         $this->assertContains('ManageVendor', $toolNames);
+
+        // Titles are sent twice per tool (title and annotations.title), so
+        // they stay short: the plural entity, not "Manage Audit Item Tool".
+        $titles = array_column($tools, 'title', 'name');
+        $this->assertSame('Audit Items', $titles['ManageAuditItem']);
+        $this->assertSame('Policies', $titles['ManagePolicy']);
+        $this->assertSame('Checklist Templates', $titles['ManageChecklistTemplate']);
+        $this->assertSame('Taxonomies', $titles['ManageTaxonomy']);
+        foreach ($tools as $tool) {
+            $this->assertStringNotContainsString('Tool', $tool['title'], $tool['name']);
+            $this->assertSame($tool['title'], $tool['annotations']['title'], $tool['name']);
+        }
     }
 
     /**
@@ -291,8 +303,10 @@ class McpEndpointTest extends TestCase
             'invalid' => 'request',
         ]);
 
-        // Should return an error response (could be 200 with JSON-RPC error or 400)
-        $response->assertStatus(200);
+        // laravel/mcp 1.x maps JSON-RPC errors to HTTP statuses per the MCP
+        // streamable-HTTP spec: an invalid request is a 400 carrying -32600.
+        $response->assertStatus(400)
+            ->assertJsonPath('error.code', -32600);
     }
 
     /**
@@ -359,7 +373,7 @@ class McpEndpointTest extends TestCase
     }
 
     /**
-     * Test MCP server context size is under 4000 tokens.
+     * Test MCP server context size is under 4500 tokens.
      *
      * This ensures the MCP server doesn't consume too much of an AI's context window
      * when the server is enabled. Uses tiktoken with cl100k_base encoding (GPT-4/Claude approx).
@@ -367,7 +381,7 @@ class McpEndpointTest extends TestCase
      * Note: With individual Manage* tools for each entity type (11 tools), the context is
      * larger than a unified ManageEntity tool but provides better discoverability for LLMs.
      */
-    public function test_mcp_context_size_is_under_4000_tokens(): void
+    public function test_mcp_context_size_is_under_4500_tokens(): void
     {
         $user = User::factory()->create();
         Passport::actingAs($user, ['mcp:use']);
@@ -434,9 +448,9 @@ class McpEndpointTest extends TestCase
         $maxTokens = max($claudeTokens, $gptTokens);
 
         $this->assertLessThan(
-            4000,
+            4500,
             $maxTokens,
-            'MCP context exceeds 4000 token limit. '
+            'MCP context exceeds 4500 token limit. '
             ."Claude 4.5 Sonnet (cl100k_base): {$claudeTokens} tokens. "
             ."GPT-5.2 (o200k_base): {$gptTokens} tokens. "
             .'Context length: '.strlen($fullContext).' characters.'

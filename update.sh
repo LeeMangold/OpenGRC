@@ -49,7 +49,7 @@ git pull
 
 ## Run Composer
 echo "Installing Composer Dependencies..."
-composer update
+composer install --no-interaction
 
 ## Migrate the database
 echo "Migrating the database..."

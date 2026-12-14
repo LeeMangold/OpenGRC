@@ -7,12 +7,6 @@
         "framework"
     ],
     "license": "MIT",
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/MangoldSecurity/filament-settings"
-        }
-    ],
     "require": {
         "php": "^8.4",
         "ext-fileinfo": "*",
@@ -32,7 +26,7 @@
         "jeffgreco13/filament-breezy": "^3.2.7",
         "kirschbaum-development/commentions": "^0.7.10",
         "laravel/framework": "^13.0",
-        "laravel/mcp": "^0.5.9",
+        "laravel/mcp": "^1.4",
         "laravel/passport": "^13.7.5",
         "laravel/prompts": "^0.3.21",
         "laravel/sanctum": "^4.3.3",
