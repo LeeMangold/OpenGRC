@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Survey;
+use App\Services\HtmlSanitizerService;
 use App\Services\MailTemplateRenderer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -34,7 +35,9 @@ class SurveyInvitationMail extends Mailable
         $this->surveyUrl = $survey->getPublicUrl();
         $this->surveyTitle = $survey->display_title;
         $this->dueDate = $survey->due_date?->format('F j, Y');
-        $this->description = $survey->description ?? $survey->template?->description;
+        // The seeded template outputs the description raw; legacy rows may predate sanitize-on-write.
+        $description = $survey->description ?? $survey->template?->description;
+        $this->description = $description !== null ? app(HtmlSanitizerService::class)->sanitize($description) : null;
     }
 
     /**

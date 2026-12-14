@@ -9,6 +9,7 @@ use App\Filament\Resources\VendorResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyQuestion;
+use App\Services\HtmlSanitizerService;
 use App\Services\SurveyAttachmentSync;
 use App\Services\VendorRiskScoringService;
 use Filament\Actions\Action;
@@ -105,7 +106,7 @@ class RespondToSurveyInternal extends Page implements HasForms
         return $form
             ->components([
                 Section::make($this->record->template->title)
-                    ->description(new HtmlString($this->record->template->description))
+                    ->description(new HtmlString(app(HtmlSanitizerService::class)->sanitize($this->record->template->description)))
                     ->schema($schema),
             ])
             ->statePath('data');

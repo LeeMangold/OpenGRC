@@ -13,6 +13,7 @@ use App\Mail\EvidenceRequestMail;
 use App\Models\AuditItem;
 use App\Models\DataRequest;
 use App\Models\User;
+use App\Services\HtmlSanitizerService;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -148,15 +149,22 @@ class EditAuditItem extends EditRecord
                         Placeholder::make('control_desc')
                             ->label('Description')
                             ->extraAttributes(['class' => 'control-description-text'])
-                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(optional($record->auditable)->description ?? optional($record->auditable)->details ?? ''))
+                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(app(HtmlSanitizerService::class)->sanitize(optional($record->auditable)->description ?? optional($record->auditable)->details)))
                             ->columnSpanFull(),
                         Placeholder::make('control_discussion')
                             ->label($this->record->audit->audit_type == 'implementations' ? 'Test Procedure' : 'Discussion')
-                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(
-                                $record->audit->audit_type == 'implementations'
-                                    ? (optional($record->auditable)->test_procedure ?? '<em>No test procedure provided.</em>')
-                                    : (optional($record->auditable)->discussion ?? '<em>No discussion provided.</em>')
-                            ))
+                            ->content(function (AuditItem $record): HtmlString {
+                                $isImplementationAudit = $record->audit->audit_type == 'implementations';
+                                $value = $isImplementationAudit
+                                    ? optional($record->auditable)->test_procedure
+                                    : optional($record->auditable)->discussion;
+
+                                if ($value === null) {
+                                    return new HtmlString($isImplementationAudit ? '<em>No test procedure provided.</em>' : '<em>No discussion provided.</em>');
+                                }
+
+                                return new HtmlString(app(HtmlSanitizerService::class)->sanitize($value));
+                            })
                             ->columnSpanFull(),
 
                     ])->columns(2)->collapsible(true),

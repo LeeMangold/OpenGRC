@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SanitizedHtml;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Models\Concerns\Approvable;
@@ -13,8 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Survey extends Model
 {
@@ -48,6 +49,7 @@ class Survey extends Model
         'completed_at' => 'datetime',
         'risk_score' => 'integer',
         'risk_score_calculated_at' => 'datetime',
+        'description' => SanitizedHtml::class,
     ];
 
     protected static function booted(): void
