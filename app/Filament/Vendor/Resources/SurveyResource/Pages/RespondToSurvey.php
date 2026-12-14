@@ -10,6 +10,7 @@ use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use App\Notifications\DropdownNotification;
+use App\Services\HtmlSanitizerService;
 use App\Services\VendorRiskScoringService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -27,6 +28,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
 
 class RespondToSurvey extends Page implements HasForms
 {
@@ -118,7 +120,7 @@ class RespondToSurvey extends Page implements HasForms
         return $form
             ->components([
                 Section::make($this->record->template->title)
-                    ->description(new \Illuminate\Support\HtmlString($this->record->template->description))
+                    ->description(new HtmlString(app(HtmlSanitizerService::class)->sanitize($this->record->template->description)))
                     ->schema($schema),
             ])
             ->statePath('data');

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DataRequestResponseResource\Pages;
 use App\Filament\Resources\DataRequestResponseResource;
 use App\Models\Control;
 use App\Models\DataRequestResponse;
+use App\Services\HtmlSanitizerService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -54,7 +55,7 @@ class ViewDataRequestResponse extends ViewRecord
                             ->columnSpanFull()
                             ->schema([
                                 Placeholder::make('request.dataRequest.details')
-                                    ->content(fn ($record) => new HtmlString($record->dataRequest->details ?? 'No details available'))
+                                    ->content(fn ($record) => new HtmlString($record->dataRequest->details !== null ? app(HtmlSanitizerService::class)->sanitize($record->dataRequest->details) : 'No details available'))
                                     ->label('')
                                     ->columnSpanFull(),
                             ]),
@@ -104,7 +105,7 @@ class ViewDataRequestResponse extends ViewRecord
                                                     $output .= '<strong>Title:</strong> '.e($title).'<br>';
                                                 }
                                                 if ($details) {
-                                                    $output .= '<strong>Details:</strong> '.$details;
+                                                    $output .= '<strong>Details:</strong> '.app(HtmlSanitizerService::class)->sanitize($details);
                                                 }
 
                                                 return $output;
@@ -129,7 +130,7 @@ class ViewDataRequestResponse extends ViewRecord
                                                 $output .= '<strong>Title:</strong> '.e($title).'<br>';
                                             }
                                             if ($details) {
-                                                $output .= '<strong>Details:</strong> '.$details;
+                                                $output .= '<strong>Details:</strong> '.app(HtmlSanitizerService::class)->sanitize($details);
                                             }
                                             $items = [$output];
                                         }
@@ -144,7 +145,7 @@ class ViewDataRequestResponse extends ViewRecord
                     ->columnSpanFull()
                     ->schema([
                         Placeholder::make('response')
-                            ->content(fn ($record) => new HtmlString($record->response ?? 'No response yet'))
+                            ->content(fn ($record) => new HtmlString($record->response !== null ? app(HtmlSanitizerService::class)->sanitize($record->response) : 'No response yet'))
                             ->label('Response'),
 
                         Repeater::make('attachments')
