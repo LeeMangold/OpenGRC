@@ -21,7 +21,7 @@
                 <td class="border px-4 py-2">
                     <a class="underline"
                        href="{{ route('filament.app.resources.data-requests.view', $request->id) }}">
-                        {{ $request->details }}
+                        @safeHtml($request->details)
                     </a>
                 </td>
 

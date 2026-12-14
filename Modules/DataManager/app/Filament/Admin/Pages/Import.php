@@ -153,7 +153,7 @@ class Import extends Page implements HasForms
                             ->label('')
                             ->visible(fn () => $this->total_rows > 0)
                             ->content(function () {
-                                $headerList = implode(', ', array_slice($this->csv_headers, 0, 10));
+                                $headerList = e(implode(', ', array_slice($this->csv_headers, 0, 10)));
                                 if (count($this->csv_headers) > 10) {
                                     $headerList .= '... and '.(count($this->csv_headers) - 10).' more';
                                 }
@@ -191,7 +191,7 @@ class Import extends Page implements HasForms
                             ->label('')
                             ->visible(fn () => ! empty($this->mapping_errors))
                             ->content(function () {
-                                $errors = implode('</li><li>', $this->mapping_errors);
+                                $errors = implode('</li><li>', array_map(fn ($error) => e($error), $this->mapping_errors));
 
                                 return new HtmlString("
                                     <div class=\"p-4 bg-danger-50 dark:bg-danger-900/20 rounded-lg\">
@@ -272,7 +272,7 @@ class Import extends Page implements HasForms
                                 if (! empty($result['errors'])) {
                                     $html .= '<div class="mt-3"><p class="text-sm font-medium">Error Details:</p><ul class="text-xs mt-1 max-h-40 overflow-y-auto">';
                                     foreach (array_slice($result['errors'], 0, 10) as $row => $error) {
-                                        $html .= "<li>Row {$row}: {$error}</li>";
+                                        $html .= '<li>Row '.e($row).': '.e($error).'</li>';
                                     }
                                     if (count($result['errors']) > 10) {
                                         $html .= '<li>... and '.(count($result['errors']) - 10).' more errors</li>';
