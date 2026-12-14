@@ -2,10 +2,10 @@
     "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
     "bomFormat": "CycloneDX",
     "specVersion": "1.5",
-    "serialNumber": "urn:uuid:6d88d759-5507-46d1-a721-49a238f0ba7b",
+    "serialNumber": "urn:uuid:c269ca93-94e7-4e88-8a75-468cb3a11625",
     "version": 1,
     "metadata": {
-        "timestamp": "2026-10-08T01:48:29Z",
+        "timestamp": "2026-12-14T01:19:47Z",
         "tools": [
             {
                 "name": "composer",
@@ -85,7 +85,7 @@
             "bom-ref": "laravel/laravel-dev-main",
             "type": "application",
             "name": "laravel",
-            "version": "dev-main 7349f94",
+            "version": "dev-main 69c4f88",
             "group": "laravel",
             "description": "The skeleton application for the Laravel framework.",
             "licenses": [
@@ -95,15 +95,15 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/laravel@dev-main%207349f94",
+            "purl": "pkg:composer/laravel/laravel@dev-main%2069c4f88",
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "7349f941b27d18ff3dd95cc77d36d9694df04139"
+                    "value": "69c4f88a39ef8f3c45e6dabb11425a27449a4a30"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "7349f941b27d18ff3dd95cc77d36d9694df04139"
+                    "value": "69c4f88a39ef8f3c45e6dabb11425a27449a4a30"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -963,6 +963,68 @@
                 {
                     "name": "cdx:composer:package:type",
                     "value": "library"
+                }
+            ]
+        },
+        {
+            "bom-ref": "composer/semver-3.6.0.0",
+            "type": "library",
+            "name": "semver",
+            "version": "3.6.0",
+            "group": "composer",
+            "description": "Version comparison library that offers utilities, version constraint parsing and validation.",
+            "author": "Nils Adermann, Jordi Boggiano, Rob Bast",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "purl": "pkg:composer/composer/semver@3.6.0",
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/composer/semver/zipball/d92543b7ede9c4ec6b59853cefb061e39866d2cf",
+                    "comment": "dist reference: d92543b7ede9c4ec6b59853cefb061e39866d2cf"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/composer/semver.git",
+                    "comment": "source reference: d92543b7ede9c4ec6b59853cefb061e39866d2cf"
+                },
+                {
+                    "type": "chat",
+                    "url": "ircs://irc.libera.chat:6697/composer",
+                    "comment": "as detected from Composer manifest 'support.irc'"
+                },
+                {
+                    "type": "issue-tracker",
+                    "url": "https://github.com/composer/semver/issues",
+                    "comment": "as detected from Composer manifest 'support.issues'"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/composer/semver/tree/3.6.0",
+                    "comment": "as detected from Composer manifest 'support.source'"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:composer:package:distReference",
+                    "value": "d92543b7ede9c4ec6b59853cefb061e39866d2cf"
+                },
+                {
+                    "name": "cdx:composer:package:sourceReference",
+                    "value": "d92543b7ede9c4ec6b59853cefb061e39866d2cf"
+                },
+                {
+                    "name": "cdx:composer:package:type",
+                    "value": "library"
+                },
+                {
+                    "name": "cdx:composer:package:isDevRequirement",
+                    "value": "true"
                 }
             ]
         },
@@ -2185,12 +2247,12 @@
             ]
         },
         {
-            "bom-ref": "filament/actions-4.15.1.0",
+            "bom-ref": "filament/actions-4.17.6.0",
             "type": "library",
             "name": "actions",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful action modals to any Livewire component.",
+            "description": "Encapsulate user interactions and business logic in reusable actions for Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2198,17 +2260,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/actions@v4.15.1",
+            "purl": "pkg:composer/filament/actions@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/actions/zipball/919045101a88813e096c3d838a2de0e62f80085a",
-                    "comment": "dist reference: 919045101a88813e096c3d838a2de0e62f80085a"
+                    "url": "https://api.github.com/repos/filamentphp/actions/zipball/a10af6386a43925bd9326b33d422d8917082819e",
+                    "comment": "dist reference: a10af6386a43925bd9326b33d422d8917082819e"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/actions.git",
-                    "comment": "source reference: 919045101a88813e096c3d838a2de0e62f80085a"
+                    "comment": "source reference: a10af6386a43925bd9326b33d422d8917082819e"
                 },
                 {
                     "type": "website",
@@ -2229,11 +2291,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "919045101a88813e096c3d838a2de0e62f80085a"
+                    "value": "a10af6386a43925bd9326b33d422d8917082819e"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "919045101a88813e096c3d838a2de0e62f80085a"
+                    "value": "a10af6386a43925bd9326b33d422d8917082819e"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2242,12 +2304,12 @@
             ]
         },
         {
-            "bom-ref": "filament/filament-4.15.1.0",
+            "bom-ref": "filament/filament-4.17.6.0",
             "type": "library",
             "name": "filament",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "A collection of full-stack components for accelerated Laravel app development.",
+            "description": "An open-source framework for building polished, maintainable business software with Laravel.",
             "licenses": [
                 {
                     "license": {
@@ -2255,17 +2317,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/filament@v4.15.1",
+            "purl": "pkg:composer/filament/filament@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/panels/zipball/8bba3eb577acbfcaa65c5a71a2abfe4427c9d285",
-                    "comment": "dist reference: 8bba3eb577acbfcaa65c5a71a2abfe4427c9d285"
+                    "url": "https://api.github.com/repos/filamentphp/panels/zipball/38629f9094f11c386fd5f6da924e884628cd8f30",
+                    "comment": "dist reference: 38629f9094f11c386fd5f6da924e884628cd8f30"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/panels.git",
-                    "comment": "source reference: 8bba3eb577acbfcaa65c5a71a2abfe4427c9d285"
+                    "comment": "source reference: 38629f9094f11c386fd5f6da924e884628cd8f30"
                 },
                 {
                     "type": "website",
@@ -2286,11 +2348,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "8bba3eb577acbfcaa65c5a71a2abfe4427c9d285"
+                    "value": "38629f9094f11c386fd5f6da924e884628cd8f30"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "8bba3eb577acbfcaa65c5a71a2abfe4427c9d285"
+                    "value": "38629f9094f11c386fd5f6da924e884628cd8f30"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2299,12 +2361,12 @@
             ]
         },
         {
-            "bom-ref": "filament/forms-4.15.1.0",
+            "bom-ref": "filament/forms-4.17.6.0",
             "type": "library",
             "name": "forms",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful forms to any Livewire component.",
+            "description": "Build reactive forms with reusable fields and validation for Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2312,17 +2374,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/forms@v4.15.1",
+            "purl": "pkg:composer/filament/forms@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/forms/zipball/98d5f4ac942d64f27041c64abb3c744b69a794be",
-                    "comment": "dist reference: 98d5f4ac942d64f27041c64abb3c744b69a794be"
+                    "url": "https://api.github.com/repos/filamentphp/forms/zipball/d070d88ef31e82c7dd0b0216bd9dcca4b830f7ef",
+                    "comment": "dist reference: d070d88ef31e82c7dd0b0216bd9dcca4b830f7ef"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/forms.git",
-                    "comment": "source reference: 98d5f4ac942d64f27041c64abb3c744b69a794be"
+                    "comment": "source reference: d070d88ef31e82c7dd0b0216bd9dcca4b830f7ef"
                 },
                 {
                     "type": "website",
@@ -2343,11 +2405,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "98d5f4ac942d64f27041c64abb3c744b69a794be"
+                    "value": "d070d88ef31e82c7dd0b0216bd9dcca4b830f7ef"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "98d5f4ac942d64f27041c64abb3c744b69a794be"
+                    "value": "d070d88ef31e82c7dd0b0216bd9dcca4b830f7ef"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2356,12 +2418,12 @@
             ]
         },
         {
-            "bom-ref": "filament/infolists-4.15.1.0",
+            "bom-ref": "filament/infolists-4.17.6.0",
             "type": "library",
             "name": "infolists",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful read-only infolists to any Livewire component.",
+            "description": "Display read-only information with reusable entries and layouts for Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2369,17 +2431,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/infolists@v4.15.1",
+            "purl": "pkg:composer/filament/infolists@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/infolists/zipball/c050d7102ce52a47fa7936655010d97f8ed0b3c3",
-                    "comment": "dist reference: c050d7102ce52a47fa7936655010d97f8ed0b3c3"
+                    "url": "https://api.github.com/repos/filamentphp/infolists/zipball/a0a32396d59f9683bf0675633c7285427eaf25b6",
+                    "comment": "dist reference: a0a32396d59f9683bf0675633c7285427eaf25b6"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/infolists.git",
-                    "comment": "source reference: c050d7102ce52a47fa7936655010d97f8ed0b3c3"
+                    "comment": "source reference: a0a32396d59f9683bf0675633c7285427eaf25b6"
                 },
                 {
                     "type": "website",
@@ -2400,11 +2462,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "c050d7102ce52a47fa7936655010d97f8ed0b3c3"
+                    "value": "a0a32396d59f9683bf0675633c7285427eaf25b6"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "c050d7102ce52a47fa7936655010d97f8ed0b3c3"
+                    "value": "a0a32396d59f9683bf0675633c7285427eaf25b6"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2413,12 +2475,12 @@
             ]
         },
         {
-            "bom-ref": "filament/notifications-4.15.1.0",
+            "bom-ref": "filament/notifications-4.17.6.0",
             "type": "library",
             "name": "notifications",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful notifications to any Livewire app.",
+            "description": "Send in-app, database, and broadcast notifications with Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2426,17 +2488,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/notifications@v4.15.1",
+            "purl": "pkg:composer/filament/notifications@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/notifications/zipball/296846de8c9e3e630dc00554004b258eebf7bb78",
-                    "comment": "dist reference: 296846de8c9e3e630dc00554004b258eebf7bb78"
+                    "url": "https://api.github.com/repos/filamentphp/notifications/zipball/f154bab08f6e44c89a52b0ae311849490ff5179e",
+                    "comment": "dist reference: f154bab08f6e44c89a52b0ae311849490ff5179e"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/notifications.git",
-                    "comment": "source reference: 296846de8c9e3e630dc00554004b258eebf7bb78"
+                    "comment": "source reference: f154bab08f6e44c89a52b0ae311849490ff5179e"
                 },
                 {
                     "type": "website",
@@ -2457,11 +2519,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "296846de8c9e3e630dc00554004b258eebf7bb78"
+                    "value": "f154bab08f6e44c89a52b0ae311849490ff5179e"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "296846de8c9e3e630dc00554004b258eebf7bb78"
+                    "value": "f154bab08f6e44c89a52b0ae311849490ff5179e"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2470,10 +2532,10 @@
             ]
         },
         {
-            "bom-ref": "filament/query-builder-4.15.1.0",
+            "bom-ref": "filament/query-builder-4.17.6.0",
             "type": "library",
             "name": "query-builder",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
             "description": "A powerful query builder component for Filament.",
             "licenses": [
@@ -2483,17 +2545,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/query-builder@v4.15.1",
+            "purl": "pkg:composer/filament/query-builder@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/fcd87ce7f69bfd599a8f61fcaf394a58c7790ad9",
-                    "comment": "dist reference: fcd87ce7f69bfd599a8f61fcaf394a58c7790ad9"
+                    "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/d7580fd080f882cdd1fca61a5ff5b9e9614f654e",
+                    "comment": "dist reference: d7580fd080f882cdd1fca61a5ff5b9e9614f654e"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/query-builder.git",
-                    "comment": "source reference: fcd87ce7f69bfd599a8f61fcaf394a58c7790ad9"
+                    "comment": "source reference: d7580fd080f882cdd1fca61a5ff5b9e9614f654e"
                 },
                 {
                     "type": "website",
@@ -2514,11 +2576,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "fcd87ce7f69bfd599a8f61fcaf394a58c7790ad9"
+                    "value": "d7580fd080f882cdd1fca61a5ff5b9e9614f654e"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "fcd87ce7f69bfd599a8f61fcaf394a58c7790ad9"
+                    "value": "d7580fd080f882cdd1fca61a5ff5b9e9614f654e"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2527,12 +2589,12 @@
             ]
         },
         {
-            "bom-ref": "filament/schemas-4.15.1.0",
+            "bom-ref": "filament/schemas-4.17.6.0",
             "type": "library",
             "name": "schemas",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful UI to any Livewire component.",
+            "description": "Compose interfaces with reusable schema and layout components for Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2540,17 +2602,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/schemas@v4.15.1",
+            "purl": "pkg:composer/filament/schemas@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/schemas/zipball/da6dd1727bd7f7219bca04c140af09ed55964855",
-                    "comment": "dist reference: da6dd1727bd7f7219bca04c140af09ed55964855"
+                    "url": "https://api.github.com/repos/filamentphp/schemas/zipball/0eb726037b99c0894ee1d1f0326315385dba555c",
+                    "comment": "dist reference: 0eb726037b99c0894ee1d1f0326315385dba555c"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/schemas.git",
-                    "comment": "source reference: da6dd1727bd7f7219bca04c140af09ed55964855"
+                    "comment": "source reference: 0eb726037b99c0894ee1d1f0326315385dba555c"
                 },
                 {
                     "type": "website",
@@ -2571,11 +2633,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "da6dd1727bd7f7219bca04c140af09ed55964855"
+                    "value": "0eb726037b99c0894ee1d1f0326315385dba555c"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "da6dd1727bd7f7219bca04c140af09ed55964855"
+                    "value": "0eb726037b99c0894ee1d1f0326315385dba555c"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2584,10 +2646,10 @@
             ]
         },
         {
-            "bom-ref": "filament/support-4.15.1.0",
+            "bom-ref": "filament/support-4.17.6.0",
             "type": "library",
             "name": "support",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
             "description": "Core helper methods and foundation code for all Filament packages.",
             "licenses": [
@@ -2597,17 +2659,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/support@v4.15.1",
+            "purl": "pkg:composer/filament/support@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/support/zipball/ecb8647ab08e7ca674282f47ff767e7b8feded48",
-                    "comment": "dist reference: ecb8647ab08e7ca674282f47ff767e7b8feded48"
+                    "url": "https://api.github.com/repos/filamentphp/support/zipball/603069b6ee1157796c04f9b8a1ef142331103c11",
+                    "comment": "dist reference: 603069b6ee1157796c04f9b8a1ef142331103c11"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/support.git",
-                    "comment": "source reference: ecb8647ab08e7ca674282f47ff767e7b8feded48"
+                    "comment": "source reference: 603069b6ee1157796c04f9b8a1ef142331103c11"
                 },
                 {
                     "type": "website",
@@ -2628,11 +2690,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "ecb8647ab08e7ca674282f47ff767e7b8feded48"
+                    "value": "603069b6ee1157796c04f9b8a1ef142331103c11"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "ecb8647ab08e7ca674282f47ff767e7b8feded48"
+                    "value": "603069b6ee1157796c04f9b8a1ef142331103c11"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2641,12 +2703,12 @@
             ]
         },
         {
-            "bom-ref": "filament/tables-4.15.1.0",
+            "bom-ref": "filament/tables-4.17.6.0",
             "type": "library",
             "name": "tables",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful tables to any Livewire component.",
+            "description": "Build interactive tables with filtering, sorting, actions, and pagination for Livewire.",
             "licenses": [
                 {
                     "license": {
@@ -2654,17 +2716,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/tables@v4.15.1",
+            "purl": "pkg:composer/filament/tables@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/tables/zipball/4f16bb1e2818b700898f089e0213f3cffcce69a7",
-                    "comment": "dist reference: 4f16bb1e2818b700898f089e0213f3cffcce69a7"
+                    "url": "https://api.github.com/repos/filamentphp/tables/zipball/07e74dd18a7e691604a1986807981ad4e4936baa",
+                    "comment": "dist reference: 07e74dd18a7e691604a1986807981ad4e4936baa"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/tables.git",
-                    "comment": "source reference: 4f16bb1e2818b700898f089e0213f3cffcce69a7"
+                    "comment": "source reference: 07e74dd18a7e691604a1986807981ad4e4936baa"
                 },
                 {
                     "type": "website",
@@ -2685,11 +2747,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "4f16bb1e2818b700898f089e0213f3cffcce69a7"
+                    "value": "07e74dd18a7e691604a1986807981ad4e4936baa"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "4f16bb1e2818b700898f089e0213f3cffcce69a7"
+                    "value": "07e74dd18a7e691604a1986807981ad4e4936baa"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -2759,12 +2821,12 @@
             ]
         },
         {
-            "bom-ref": "filament/widgets-4.15.1.0",
+            "bom-ref": "filament/widgets-4.17.6.0",
             "type": "library",
             "name": "widgets",
-            "version": "v4.15.1",
+            "version": "v4.17.6",
             "group": "filament",
-            "description": "Easily add beautiful dashboard widgets to any Livewire component.",
+            "description": "Build dashboards with charts, statistics, tables, and custom Livewire widgets.",
             "licenses": [
                 {
                     "license": {
@@ -2772,17 +2834,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/filament/widgets@v4.15.1",
+            "purl": "pkg:composer/filament/widgets@v4.17.6",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/filamentphp/widgets/zipball/0a546f8606d94770739936b93eb715cffe1d147d",
-                    "comment": "dist reference: 0a546f8606d94770739936b93eb715cffe1d147d"
+                    "url": "https://api.github.com/repos/filamentphp/widgets/zipball/19643ab368e3ac9f28728ef403542135d082068a",
+                    "comment": "dist reference: 19643ab368e3ac9f28728ef403542135d082068a"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/filamentphp/widgets.git",
-                    "comment": "source reference: 0a546f8606d94770739936b93eb715cffe1d147d"
+                    "comment": "source reference: 19643ab368e3ac9f28728ef403542135d082068a"
                 },
                 {
                     "type": "website",
@@ -2803,11 +2865,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "0a546f8606d94770739936b93eb715cffe1d147d"
+                    "value": "19643ab368e3ac9f28728ef403542135d082068a"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "0a546f8606d94770739936b93eb715cffe1d147d"
+                    "value": "19643ab368e3ac9f28728ef403542135d082068a"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3104,10 +3166,10 @@
             ]
         },
         {
-            "bom-ref": "guzzlehttp/guzzle-7.15.5.0",
+            "bom-ref": "guzzlehttp/guzzle-7.18.0.0",
             "type": "library",
             "name": "guzzle",
-            "version": "7.15.5",
+            "version": "7.18.0",
             "group": "guzzlehttp",
             "description": "Guzzle is a PHP HTTP client library",
             "author": "Graham Campbell, Michael Dowling, Jeremy Lindblom, George Mponos, Tobias Nyholm, M\u00e1rk S\u00e1gi-Kaz\u00e1r, Tobias Schultze",
@@ -3118,17 +3180,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/guzzlehttp/guzzle@7.15.5",
+            "purl": "pkg:composer/guzzlehttp/guzzle@7.18.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/guzzle/guzzle/zipball/ee80339fd9177ba44c49cdb653ff02a4d1106b9a",
-                    "comment": "dist reference: ee80339fd9177ba44c49cdb653ff02a4d1106b9a"
+                    "url": "https://api.github.com/repos/guzzle/guzzle/zipball/fbb22db4a1b4619163a68dc1a7e9ff24efac63f0",
+                    "comment": "dist reference: fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/guzzle/guzzle.git",
-                    "comment": "source reference: ee80339fd9177ba44c49cdb653ff02a4d1106b9a"
+                    "comment": "source reference: fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
                 },
                 {
                     "type": "issue-tracker",
@@ -3137,18 +3199,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/guzzle/guzzle/tree/7.15.5",
+                    "url": "https://github.com/guzzle/guzzle/tree/7.18.0",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "ee80339fd9177ba44c49cdb653ff02a4d1106b9a"
+                    "value": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "ee80339fd9177ba44c49cdb653ff02a4d1106b9a"
+                    "value": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3157,10 +3219,10 @@
             ]
         },
         {
-            "bom-ref": "guzzlehttp/promises-2.5.3.0",
+            "bom-ref": "guzzlehttp/promises-2.6.2.0",
             "type": "library",
             "name": "promises",
-            "version": "2.5.3",
+            "version": "2.6.2",
             "group": "guzzlehttp",
             "description": "Guzzle promises library",
             "author": "Graham Campbell, Michael Dowling, Tobias Nyholm, Tobias Schultze",
@@ -3171,17 +3233,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/guzzlehttp/promises@2.5.3",
+            "purl": "pkg:composer/guzzlehttp/promises@2.6.2",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/guzzle/promises/zipball/cde49999552d185d64715fe9c1f77a2aadd2f9f1",
-                    "comment": "dist reference: cde49999552d185d64715fe9c1f77a2aadd2f9f1"
+                    "url": "https://api.github.com/repos/guzzle/promises/zipball/72e93ed2b1f3d8c09d1460c950bd5726face7ccd",
+                    "comment": "dist reference: 72e93ed2b1f3d8c09d1460c950bd5726face7ccd"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/guzzle/promises.git",
-                    "comment": "source reference: cde49999552d185d64715fe9c1f77a2aadd2f9f1"
+                    "comment": "source reference: 72e93ed2b1f3d8c09d1460c950bd5726face7ccd"
                 },
                 {
                     "type": "issue-tracker",
@@ -3190,18 +3252,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/guzzle/promises/tree/2.5.3",
+                    "url": "https://github.com/guzzle/promises/tree/2.6.2",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "cde49999552d185d64715fe9c1f77a2aadd2f9f1"
+                    "value": "72e93ed2b1f3d8c09d1460c950bd5726face7ccd"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "cde49999552d185d64715fe9c1f77a2aadd2f9f1"
+                    "value": "72e93ed2b1f3d8c09d1460c950bd5726face7ccd"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3210,10 +3272,10 @@
             ]
         },
         {
-            "bom-ref": "guzzlehttp/psr7-2.13.1.0",
+            "bom-ref": "guzzlehttp/psr7-2.13.7.0",
             "type": "library",
             "name": "psr7",
-            "version": "2.13.1",
+            "version": "2.13.7",
             "group": "guzzlehttp",
             "description": "PSR-7 message implementation that also provides common utility methods",
             "author": "Graham Campbell, Michael Dowling, George Mponos, Tobias Nyholm, M\u00e1rk S\u00e1gi-Kaz\u00e1r, Tobias Schultze, M\u00e1rk S\u00e1gi-Kaz\u00e1r",
@@ -3224,17 +3286,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/guzzlehttp/psr7@2.13.1",
+            "purl": "pkg:composer/guzzlehttp/psr7@2.13.7",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/guzzle/psr7/zipball/95e7828100de18b4e269fb1703be530082d5166d",
-                    "comment": "dist reference: 95e7828100de18b4e269fb1703be530082d5166d"
+                    "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+                    "comment": "dist reference: efbd6638fa19e42cefbe89ed4f3467ed473991bb"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/guzzle/psr7.git",
-                    "comment": "source reference: 95e7828100de18b4e269fb1703be530082d5166d"
+                    "comment": "source reference: efbd6638fa19e42cefbe89ed4f3467ed473991bb"
                 },
                 {
                     "type": "issue-tracker",
@@ -3243,18 +3305,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/guzzle/psr7/tree/2.13.1",
+                    "url": "https://github.com/guzzle/psr7/tree/2.13.7",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "95e7828100de18b4e269fb1703be530082d5166d"
+                    "value": "efbd6638fa19e42cefbe89ed4f3467ed473991bb"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "95e7828100de18b4e269fb1703be530082d5166d"
+                    "value": "efbd6638fa19e42cefbe89ed4f3467ed473991bb"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3655,10 +3717,10 @@
             ]
         },
         {
-            "bom-ref": "laravel/boost-2.4.8.0",
+            "bom-ref": "laravel/boost-2.11.1.0",
             "type": "library",
             "name": "boost",
-            "version": "v2.4.8",
+            "version": "v2.11.1",
             "group": "laravel",
             "description": "Laravel Boost accelerates AI-assisted development by providing the essential context and structure that AI needs to generate high-quality, Laravel-specific code.",
             "licenses": [
@@ -3668,17 +3730,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/boost@v2.4.8",
+            "purl": "pkg:composer/laravel/boost@v2.11.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/laravel/boost/zipball/d11d720cf9537f8d236a11d973e99563a598ec9c",
-                    "comment": "dist reference: d11d720cf9537f8d236a11d973e99563a598ec9c"
+                    "url": "https://api.github.com/repos/laravel/boost/zipball/2491c9258645fe0fa12bfafeb1e90d40b96341b9",
+                    "comment": "dist reference: 2491c9258645fe0fa12bfafeb1e90d40b96341b9"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/laravel/boost.git",
-                    "comment": "source reference: d11d720cf9537f8d236a11d973e99563a598ec9c"
+                    "comment": "source reference: 2491c9258645fe0fa12bfafeb1e90d40b96341b9"
                 },
                 {
                     "type": "website",
@@ -3699,11 +3761,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "d11d720cf9537f8d236a11d973e99563a598ec9c"
+                    "value": "2491c9258645fe0fa12bfafeb1e90d40b96341b9"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "d11d720cf9537f8d236a11d973e99563a598ec9c"
+                    "value": "2491c9258645fe0fa12bfafeb1e90d40b96341b9"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3768,10 +3830,10 @@
             ]
         },
         {
-            "bom-ref": "laravel/framework-13.35.0.0",
+            "bom-ref": "laravel/framework-13.46.0.0",
             "type": "library",
             "name": "framework",
-            "version": "v13.35.0",
+            "version": "v13.46.0",
             "group": "laravel",
             "description": "The Laravel Framework.",
             "author": "Taylor Otwell",
@@ -3782,17 +3844,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/framework@v13.35.0",
+            "purl": "pkg:composer/laravel/framework@v13.46.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/laravel/framework/zipball/a413a9da94884e5e9d58f4e6612884f712827804",
-                    "comment": "dist reference: a413a9da94884e5e9d58f4e6612884f712827804"
+                    "url": "https://api.github.com/repos/laravel/framework/zipball/7129f8a374a0fa604800440050edb827a3d9113e",
+                    "comment": "dist reference: 7129f8a374a0fa604800440050edb827a3d9113e"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/laravel/framework.git",
-                    "comment": "source reference: a413a9da94884e5e9d58f4e6612884f712827804"
+                    "comment": "source reference: 7129f8a374a0fa604800440050edb827a3d9113e"
                 },
                 {
                     "type": "website",
@@ -3813,11 +3875,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "a413a9da94884e5e9d58f4e6612884f712827804"
+                    "value": "7129f8a374a0fa604800440050edb827a3d9113e"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "a413a9da94884e5e9d58f4e6612884f712827804"
+                    "value": "7129f8a374a0fa604800440050edb827a3d9113e"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3826,10 +3888,10 @@
             ]
         },
         {
-            "bom-ref": "laravel/mcp-0.5.9.0",
+            "bom-ref": "laravel/mcp-1.4.0.0",
             "type": "library",
             "name": "mcp",
-            "version": "v0.5.9",
+            "version": "v1.4.0",
             "group": "laravel",
             "description": "Rapidly build MCP servers for your Laravel applications.",
             "author": "Taylor Otwell",
@@ -3840,17 +3902,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/mcp@v0.5.9",
+            "purl": "pkg:composer/laravel/mcp@v1.4.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/laravel/mcp/zipball/39e8da60eb7bce4737c5d868d35a3fe78938c129",
-                    "comment": "dist reference: 39e8da60eb7bce4737c5d868d35a3fe78938c129"
+                    "url": "https://api.github.com/repos/laravel/mcp/zipball/27ef953f1e6b23e347964e573e1a03f6bd04f4e5",
+                    "comment": "dist reference: 27ef953f1e6b23e347964e573e1a03f6bd04f4e5"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/laravel/mcp.git",
-                    "comment": "source reference: 39e8da60eb7bce4737c5d868d35a3fe78938c129"
+                    "comment": "source reference: 27ef953f1e6b23e347964e573e1a03f6bd04f4e5"
                 },
                 {
                     "type": "website",
@@ -3871,11 +3933,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "39e8da60eb7bce4737c5d868d35a3fe78938c129"
+                    "value": "27ef953f1e6b23e347964e573e1a03f6bd04f4e5"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "39e8da60eb7bce4737c5d868d35a3fe78938c129"
+                    "value": "27ef953f1e6b23e347964e573e1a03f6bd04f4e5"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -3937,10 +3999,10 @@
             ]
         },
         {
-            "bom-ref": "laravel/pint-1.32.1.0",
+            "bom-ref": "laravel/pint-1.32.3.0",
             "type": "library",
             "name": "pint",
-            "version": "v1.32.1",
+            "version": "v1.32.3",
             "group": "laravel",
             "description": "An opinionated code formatter for PHP.",
             "author": "Nuno Maduro",
@@ -3951,17 +4013,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/pint@v1.32.1",
+            "purl": "pkg:composer/laravel/pint@v1.32.3",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/laravel/pint/zipball/006bd7825eb01daf92959d060b89cd9514fe4253",
-                    "comment": "dist reference: 006bd7825eb01daf92959d060b89cd9514fe4253"
+                    "url": "https://api.github.com/repos/laravel/pint/zipball/1cf8e0320bed4b3c6e51df92039a5636c3887728",
+                    "comment": "dist reference: 1cf8e0320bed4b3c6e51df92039a5636c3887728"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/laravel/pint.git",
-                    "comment": "source reference: 006bd7825eb01daf92959d060b89cd9514fe4253"
+                    "comment": "source reference: 1cf8e0320bed4b3c6e51df92039a5636c3887728"
                 },
                 {
                     "type": "website",
@@ -3982,11 +4044,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "006bd7825eb01daf92959d060b89cd9514fe4253"
+                    "value": "1cf8e0320bed4b3c6e51df92039a5636c3887728"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "006bd7825eb01daf92959d060b89cd9514fe4253"
+                    "value": "1cf8e0320bed4b3c6e51df92039a5636c3887728"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -4046,10 +4108,10 @@
             ]
         },
         {
-            "bom-ref": "laravel/roster-0.5.1.0",
+            "bom-ref": "laravel/roster-1.1.0.0",
             "type": "library",
             "name": "roster",
-            "version": "v0.5.1",
+            "version": "v1.1.0",
             "group": "laravel",
             "description": "Detect packages & approaches in use within a Laravel project",
             "licenses": [
@@ -4059,17 +4121,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/laravel/roster@v0.5.1",
+            "purl": "pkg:composer/laravel/roster@v1.1.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/laravel/roster/zipball/5089de7615f72f78e831590ff9d0435fed0102bb",
-                    "comment": "dist reference: 5089de7615f72f78e831590ff9d0435fed0102bb"
+                    "url": "https://api.github.com/repos/laravel/roster/zipball/a6d44659dc4c3351cee8e3f67ad7dd488e92864e",
+                    "comment": "dist reference: a6d44659dc4c3351cee8e3f67ad7dd488e92864e"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/laravel/roster.git",
-                    "comment": "source reference: 5089de7615f72f78e831590ff9d0435fed0102bb"
+                    "comment": "source reference: a6d44659dc4c3351cee8e3f67ad7dd488e92864e"
                 },
                 {
                     "type": "website",
@@ -4090,11 +4152,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "5089de7615f72f78e831590ff9d0435fed0102bb"
+                    "value": "a6d44659dc4c3351cee8e3f67ad7dd488e92864e"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "5089de7615f72f78e831590ff9d0435fed0102bb"
+                    "value": "a6d44659dc4c3351cee8e3f67ad7dd488e92864e"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -4381,10 +4443,10 @@
             ]
         },
         {
-            "bom-ref": "lcobucci/jwt-5.6.0.0",
+            "bom-ref": "lcobucci/jwt-5.7.0.0",
             "type": "library",
             "name": "jwt",
-            "version": "5.6.0",
+            "version": "5.7.0",
             "group": "lcobucci",
             "description": "A simple library to work with JSON Web Token and JSON Web Signature",
             "author": "Lu\u00eds Cobucci",
@@ -4395,17 +4457,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/lcobucci/jwt@5.6.0",
+            "purl": "pkg:composer/lcobucci/jwt@5.7.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/lcobucci/jwt/zipball/bb3e9f21e4196e8afc41def81ef649c164bca25e",
-                    "comment": "dist reference: bb3e9f21e4196e8afc41def81ef649c164bca25e"
+                    "url": "https://api.github.com/repos/lcobucci/jwt/zipball/d7e47accd18c44268e1dcf01eec19f24d6904862",
+                    "comment": "dist reference: d7e47accd18c44268e1dcf01eec19f24d6904862"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/lcobucci/jwt.git",
-                    "comment": "source reference: bb3e9f21e4196e8afc41def81ef649c164bca25e"
+                    "comment": "source reference: d7e47accd18c44268e1dcf01eec19f24d6904862"
                 },
                 {
                     "type": "issue-tracker",
@@ -4414,18 +4476,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/lcobucci/jwt/tree/5.6.0",
+                    "url": "https://github.com/lcobucci/jwt/tree/5.7.0",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "bb3e9f21e4196e8afc41def81ef649c164bca25e"
+                    "value": "d7e47accd18c44268e1dcf01eec19f24d6904862"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "bb3e9f21e4196e8afc41def81ef649c164bca25e"
+                    "value": "d7e47accd18c44268e1dcf01eec19f24d6904862"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -4434,10 +4496,10 @@
             ]
         },
         {
-            "bom-ref": "league/commonmark-2.10.3.0",
+            "bom-ref": "league/commonmark-2.10.12.0",
             "type": "library",
             "name": "commonmark",
-            "version": "2.10.3",
+            "version": "2.10.12",
             "group": "league",
             "description": "Highly-extensible PHP Markdown parser which fully supports the CommonMark spec and GitHub-Flavored Markdown (GFM)",
             "author": "Colin O'Dell",
@@ -4448,17 +4510,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/league/commonmark@2.10.3",
+            "purl": "pkg:composer/league/commonmark@2.10.12",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
-                    "comment": "dist reference: 6efbd9c472b91db0a3350fcd601c8332c2382e1f"
+                    "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/a5f8f142e6c17e01da2a1df5b4da00488cc77f47",
+                    "comment": "dist reference: a5f8f142e6c17e01da2a1df5b4da00488cc77f47"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/thephpleague/commonmark.git",
-                    "comment": "source reference: 6efbd9c472b91db0a3350fcd601c8332c2382e1f"
+                    "comment": "source reference: a5f8f142e6c17e01da2a1df5b4da00488cc77f47"
                 },
                 {
                     "type": "website",
@@ -4494,11 +4556,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "6efbd9c472b91db0a3350fcd601c8332c2382e1f"
+                    "value": "a5f8f142e6c17e01da2a1df5b4da00488cc77f47"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "6efbd9c472b91db0a3350fcd601c8332c2382e1f"
+                    "value": "a5f8f142e6c17e01da2a1df5b4da00488cc77f47"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -4575,10 +4637,10 @@
             ]
         },
         {
-            "bom-ref": "league/csv-9.28.0.0",
+            "bom-ref": "league/csv-9.31.1.0",
             "type": "library",
             "name": "csv",
-            "version": "9.28.0",
+            "version": "9.31.1",
             "group": "league",
             "description": "CSV data manipulation made easy in PHP",
             "author": "Ignace Nyamagana Butera",
@@ -4589,17 +4651,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/league/csv@9.28.0",
+            "purl": "pkg:composer/league/csv@9.31.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/thephpleague/csv/zipball/6582ace29ae09ba5b07049d40ea13eb19c8b5073",
-                    "comment": "dist reference: 6582ace29ae09ba5b07049d40ea13eb19c8b5073"
+                    "url": "https://api.github.com/repos/thephpleague/csv/zipball/e12434c912f478c5f5751ddcdfd2389326bf0aa0",
+                    "comment": "dist reference: e12434c912f478c5f5751ddcdfd2389326bf0aa0"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/thephpleague/csv.git",
-                    "comment": "source reference: 6582ace29ae09ba5b07049d40ea13eb19c8b5073"
+                    "comment": "source reference: e12434c912f478c5f5751ddcdfd2389326bf0aa0"
                 },
                 {
                     "type": "website",
@@ -4630,11 +4692,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "6582ace29ae09ba5b07049d40ea13eb19c8b5073"
+                    "value": "e12434c912f478c5f5751ddcdfd2389326bf0aa0"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "6582ace29ae09ba5b07049d40ea13eb19c8b5073"
+                    "value": "e12434c912f478c5f5751ddcdfd2389326bf0aa0"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -4845,10 +4907,10 @@
             ]
         },
         {
-            "bom-ref": "league/html-to-markdown-5.1.3.0",
+            "bom-ref": "league/html-to-markdown-5.2.4.0",
             "type": "library",
             "name": "html-to-markdown",
-            "version": "5.1.3",
+            "version": "5.2.4",
             "group": "league",
             "description": "An HTML-to-markdown conversion helper for PHP",
             "author": "Colin O'Dell, Nick Cernis",
@@ -4859,17 +4921,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/league/html-to-markdown@5.1.3",
+            "purl": "pkg:composer/league/html-to-markdown@5.2.4",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/thephpleague/html-to-markdown/zipball/5411b9650dd468be52267a6f4a2a26c31d2581be",
-                    "comment": "dist reference: 5411b9650dd468be52267a6f4a2a26c31d2581be"
+                    "url": "https://api.github.com/repos/thephpleague/html-to-markdown/zipball/18ab72b9c26d25ad43107632e8448a63c67e7483",
+                    "comment": "dist reference: 18ab72b9c26d25ad43107632e8448a63c67e7483"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/thephpleague/html-to-markdown.git",
-                    "comment": "source reference: 5411b9650dd468be52267a6f4a2a26c31d2581be"
+                    "comment": "source reference: 18ab72b9c26d25ad43107632e8448a63c67e7483"
                 },
                 {
                     "type": "website",
@@ -4883,18 +4945,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/thephpleague/html-to-markdown/tree/5.1.3",
+                    "url": "https://github.com/thephpleague/html-to-markdown/tree/5.2.4",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "5411b9650dd468be52267a6f4a2a26c31d2581be"
+                    "value": "18ab72b9c26d25ad43107632e8448a63c67e7483"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "5411b9650dd468be52267a6f4a2a26c31d2581be"
+                    "value": "18ab72b9c26d25ad43107632e8448a63c67e7483"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -5329,10 +5391,10 @@
             ]
         },
         {
-            "bom-ref": "livewire/livewire-3.8.10.0",
+            "bom-ref": "livewire/livewire-3.8.14.0",
             "type": "library",
             "name": "livewire",
-            "version": "v3.8.10",
+            "version": "v3.8.14",
             "group": "livewire",
             "description": "A front-end framework for Laravel.",
             "author": "Caleb Porzio",
@@ -5343,17 +5405,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/livewire/livewire@v3.8.10",
+            "purl": "pkg:composer/livewire/livewire@v3.8.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/livewire/livewire/zipball/3adc7ff5d0898876f9848ab155310a296c717c1b",
-                    "comment": "dist reference: 3adc7ff5d0898876f9848ab155310a296c717c1b"
+                    "url": "https://api.github.com/repos/livewire/livewire/zipball/599e132a1f157990f78da0f6e482a7d29f0eff73",
+                    "comment": "dist reference: 599e132a1f157990f78da0f6e482a7d29f0eff73"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/livewire/livewire.git",
-                    "comment": "source reference: 3adc7ff5d0898876f9848ab155310a296c717c1b"
+                    "comment": "source reference: 599e132a1f157990f78da0f6e482a7d29f0eff73"
                 },
                 {
                     "type": "issue-tracker",
@@ -5362,18 +5424,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/livewire/livewire/tree/v3.8.10",
+                    "url": "https://github.com/livewire/livewire/tree/v3.8.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "3adc7ff5d0898876f9848ab155310a296c717c1b"
+                    "value": "599e132a1f157990f78da0f6e482a7d29f0eff73"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "3adc7ff5d0898876f9848ab155310a296c717c1b"
+                    "value": "599e132a1f157990f78da0f6e482a7d29f0eff73"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -5493,10 +5555,10 @@
             ]
         },
         {
-            "bom-ref": "masterminds/html5-2.11.0.0",
+            "bom-ref": "masterminds/html5-2.13.0.0",
             "type": "library",
             "name": "html5",
-            "version": "2.11.0",
+            "version": "2.13.0",
             "group": "masterminds",
             "description": "An HTML5 parser and serializer.",
             "author": "Matt Butcher, Matt Farina, Asmir Mustafic",
@@ -5507,17 +5569,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/masterminds/html5@2.11.0",
+            "purl": "pkg:composer/masterminds/html5@2.13.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7",
-                    "comment": "dist reference: a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
+                    "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a0d4fa584963d60c6abef6606e1f11ad91df07fd",
+                    "comment": "dist reference: a0d4fa584963d60c6abef6606e1f11ad91df07fd"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/Masterminds/html5-php.git",
-                    "comment": "source reference: a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
+                    "comment": "source reference: a0d4fa584963d60c6abef6606e1f11ad91df07fd"
                 },
                 {
                     "type": "website",
@@ -5531,18 +5593,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/Masterminds/html5-php/tree/2.11.0",
+                    "url": "https://github.com/Masterminds/html5-php/tree/2.13.0",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
+                    "value": "a0d4fa584963d60c6abef6606e1f11ad91df07fd"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
+                    "value": "a0d4fa584963d60c6abef6606e1f11ad91df07fd"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -5849,10 +5911,10 @@
             ]
         },
         {
-            "bom-ref": "nesbot/carbon-3.14.2.0",
+            "bom-ref": "nesbot/carbon-3.15.2.0",
             "type": "library",
             "name": "carbon",
-            "version": "3.14.2",
+            "version": "3.15.2",
             "group": "nesbot",
             "description": "An API extension for DateTime that supports 281 different languages.",
             "author": "Brian Nesbitt, kylekatarnls",
@@ -5863,17 +5925,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/nesbot/carbon@3.14.2",
+            "purl": "pkg:composer/nesbot/carbon@3.15.2",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/94cfc34887f07ab5c0efa07914c8f527544e3224",
-                    "comment": "dist reference: 94cfc34887f07ab5c0efa07914c8f527544e3224"
+                    "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
+                    "comment": "dist reference: 43b160763c066ffa86450b215fde6253e5c866b1"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/CarbonPHP/carbon.git",
-                    "comment": "source reference: 94cfc34887f07ab5c0efa07914c8f527544e3224"
+                    "comment": "source reference: 43b160763c066ffa86450b215fde6253e5c866b1"
                 },
                 {
                     "type": "website",
@@ -5899,11 +5961,11 @@
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "94cfc34887f07ab5c0efa07914c8f527544e3224"
+                    "value": "43b160763c066ffa86450b215fde6253e5c866b1"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "94cfc34887f07ab5c0efa07914c8f527544e3224"
+                    "value": "43b160763c066ffa86450b215fde6253e5c866b1"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -6564,6 +6626,63 @@
                 {
                     "name": "cdx:composer:package:sourceReference",
                     "value": "0f3ca49ab1a5e4a6681c286e0b2cc081b93a7d5a"
+                },
+                {
+                    "name": "cdx:composer:package:type",
+                    "value": "library"
+                },
+                {
+                    "name": "cdx:composer:package:isDevRequirement",
+                    "value": "true"
+                }
+            ]
+        },
+        {
+            "bom-ref": "orchestra/sidekick-1.2.23.0",
+            "type": "library",
+            "name": "sidekick",
+            "version": "v1.2.23",
+            "group": "orchestra",
+            "description": "Packages Toolkit Utilities and Helpers for Laravel",
+            "author": "Mior Muhammad Zaki",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "purl": "pkg:composer/orchestra/sidekick@v1.2.23",
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/orchestral/sidekick/zipball/cbdfe583afc069be2ca6790489e9dda007d14d00",
+                    "comment": "dist reference: cbdfe583afc069be2ca6790489e9dda007d14d00"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/orchestral/sidekick.git",
+                    "comment": "source reference: cbdfe583afc069be2ca6790489e9dda007d14d00"
+                },
+                {
+                    "type": "issue-tracker",
+                    "url": "https://github.com/orchestral/sidekick/issues",
+                    "comment": "as detected from Composer manifest 'support.issues'"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/orchestral/sidekick/tree/v1.2.23",
+                    "comment": "as detected from Composer manifest 'support.source'"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:composer:package:distReference",
+                    "value": "cbdfe583afc069be2ca6790489e9dda007d14d00"
+                },
+                {
+                    "name": "cdx:composer:package:sourceReference",
+                    "value": "cbdfe583afc069be2ca6790489e9dda007d14d00"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -7450,10 +7569,10 @@
             ]
         },
         {
-            "bom-ref": "phpseclib/phpseclib-4.0.2.0",
+            "bom-ref": "phpseclib/phpseclib-4.0.4.0",
             "type": "library",
             "name": "phpseclib",
-            "version": "4.0.2",
+            "version": "4.0.4",
             "group": "phpseclib",
             "description": "PHP Secure Communications Library - Pure-PHP implementations of RSA, AES, SSH2, SFTP, X.509 etc.",
             "author": "Jim Wigginton, Patrick Monnerat, Andreas Fischer, Hans-J\u00fcrgen Petrich, Graham Campbell, Jack Worman",
@@ -7464,17 +7583,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/phpseclib/phpseclib@4.0.2",
+            "purl": "pkg:composer/phpseclib/phpseclib@4.0.4",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/1fe20b9acb08ce810cec24d8a9d02e7c13426e4c",
-                    "comment": "dist reference: 1fe20b9acb08ce810cec24d8a9d02e7c13426e4c"
+                    "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/44303c95a83b6071229cdea56cdcd52712730476",
+                    "comment": "dist reference: 44303c95a83b6071229cdea56cdcd52712730476"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/phpseclib/phpseclib.git",
-                    "comment": "source reference: 1fe20b9acb08ce810cec24d8a9d02e7c13426e4c"
+                    "comment": "source reference: 44303c95a83b6071229cdea56cdcd52712730476"
                 },
                 {
                     "type": "website",
@@ -7488,18 +7607,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/phpseclib/phpseclib/tree/4.0.2",
+                    "url": "https://github.com/phpseclib/phpseclib/tree/4.0.4",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "1fe20b9acb08ce810cec24d8a9d02e7c13426e4c"
+                    "value": "44303c95a83b6071229cdea56cdcd52712730476"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "1fe20b9acb08ce810cec24d8a9d02e7c13426e4c"
+                    "value": "44303c95a83b6071229cdea56cdcd52712730476"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11111,10 +11230,10 @@
             ]
         },
         {
-            "bom-ref": "spomky-labs/cbor-php-3.4.2.0",
+            "bom-ref": "spomky-labs/cbor-php-3.5.0.0",
             "type": "library",
             "name": "cbor-php",
-            "version": "3.4.2",
+            "version": "3.5.0",
             "group": "spomky-labs",
             "description": "CBOR Encoder/Decoder for PHP",
             "author": "Florent Morselli, All contributors",
@@ -11125,17 +11244,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/spomky-labs/cbor-php@3.4.2",
+            "purl": "pkg:composer/spomky-labs/cbor-php@3.5.0",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/Spomky-Labs/cbor-php/zipball/8f5ea00a07ad529d20886505cdbeb2b9ac7bb2d6",
-                    "comment": "dist reference: 8f5ea00a07ad529d20886505cdbeb2b9ac7bb2d6"
+                    "url": "https://api.github.com/repos/Spomky-Labs/cbor-php/zipball/bd9637e9dc31115c1616a419582425864a12e630",
+                    "comment": "dist reference: bd9637e9dc31115c1616a419582425864a12e630"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/Spomky-Labs/cbor-php.git",
-                    "comment": "source reference: 8f5ea00a07ad529d20886505cdbeb2b9ac7bb2d6"
+                    "comment": "source reference: bd9637e9dc31115c1616a419582425864a12e630"
                 },
                 {
                     "type": "issue-tracker",
@@ -11144,18 +11263,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/Spomky-Labs/cbor-php/tree/3.4.2",
+                    "url": "https://github.com/Spomky-Labs/cbor-php/tree/3.5.0",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "8f5ea00a07ad529d20886505cdbeb2b9ac7bb2d6"
+                    "value": "bd9637e9dc31115c1616a419582425864a12e630"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "8f5ea00a07ad529d20886505cdbeb2b9ac7bb2d6"
+                    "value": "bd9637e9dc31115c1616a419582425864a12e630"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11164,10 +11283,10 @@
             ]
         },
         {
-            "bom-ref": "spomky-labs/pki-framework-1.6.3.0",
+            "bom-ref": "spomky-labs/pki-framework-1.6.4.0",
             "type": "library",
             "name": "pki-framework",
-            "version": "1.6.3",
+            "version": "1.6.4",
             "group": "spomky-labs",
             "description": "A PHP framework for managing Public Key Infrastructures. It comprises X.509 public key certificates, attribute certificates, certification requests and certification path validation.",
             "author": "Joni Eskelinen, Florent Morselli",
@@ -11178,17 +11297,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/spomky-labs/pki-framework@1.6.3",
+            "purl": "pkg:composer/spomky-labs/pki-framework@1.6.4",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/Spomky-Labs/pki-framework/zipball/792e909d4e387adffe3c4f404451c7d57a3d2022",
-                    "comment": "dist reference: 792e909d4e387adffe3c4f404451c7d57a3d2022"
+                    "url": "https://api.github.com/repos/Spomky-Labs/pki-framework/zipball/7768557b0dfce77f4be5fa45085fedf195b3b589",
+                    "comment": "dist reference: 7768557b0dfce77f4be5fa45085fedf195b3b589"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/Spomky-Labs/pki-framework.git",
-                    "comment": "source reference: 792e909d4e387adffe3c4f404451c7d57a3d2022"
+                    "comment": "source reference: 7768557b0dfce77f4be5fa45085fedf195b3b589"
                 },
                 {
                     "type": "website",
@@ -11202,18 +11321,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/Spomky-Labs/pki-framework/tree/1.6.3",
+                    "url": "https://github.com/Spomky-Labs/pki-framework/tree/1.6.4",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "792e909d4e387adffe3c4f404451c7d57a3d2022"
+                    "value": "7768557b0dfce77f4be5fa45085fedf195b3b589"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "792e909d4e387adffe3c4f404451c7d57a3d2022"
+                    "value": "7768557b0dfce77f4be5fa45085fedf195b3b589"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11649,10 +11768,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/filesystem-8.1.6.0",
+            "bom-ref": "symfony/filesystem-8.2.1.0",
             "type": "library",
             "name": "filesystem",
-            "version": "v8.1.6",
+            "version": "v8.2.1",
             "group": "symfony",
             "description": "Provides basic utilities for the filesystem",
             "author": "Fabien Potencier, Symfony Community",
@@ -11663,17 +11782,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/filesystem@v8.1.6",
+            "purl": "pkg:composer/symfony/filesystem@v8.2.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/filesystem/zipball/7599ebb855fede59413ddb7f15198d67bfcae7ba",
-                    "comment": "dist reference: 7599ebb855fede59413ddb7f15198d67bfcae7ba"
+                    "url": "https://api.github.com/repos/symfony/filesystem/zipball/82878b4f7289184a4b6b4fb1faa7daed492703a3",
+                    "comment": "dist reference: 82878b4f7289184a4b6b4fb1faa7daed492703a3"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/filesystem.git",
-                    "comment": "source reference: 7599ebb855fede59413ddb7f15198d67bfcae7ba"
+                    "comment": "source reference: 82878b4f7289184a4b6b4fb1faa7daed492703a3"
                 },
                 {
                     "type": "website",
@@ -11682,18 +11801,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/filesystem/tree/v8.1.6",
+                    "url": "https://github.com/symfony/filesystem/tree/v8.2.1",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "7599ebb855fede59413ddb7f15198d67bfcae7ba"
+                    "value": "82878b4f7289184a4b6b4fb1faa7daed492703a3"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "7599ebb855fede59413ddb7f15198d67bfcae7ba"
+                    "value": "82878b4f7289184a4b6b4fb1faa7daed492703a3"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11755,10 +11874,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/html-sanitizer-8.1.8.0",
+            "bom-ref": "symfony/html-sanitizer-8.2.1.0",
             "type": "library",
             "name": "html-sanitizer",
-            "version": "v8.1.8",
+            "version": "v8.2.1",
             "group": "symfony",
             "description": "Provides an object-oriented API to sanitize untrusted HTML input for safe insertion into a document's DOM.",
             "author": "Titouan Galopin, Symfony Community",
@@ -11769,17 +11888,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/html-sanitizer@v8.1.8",
+            "purl": "pkg:composer/symfony/html-sanitizer@v8.2.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/c67061a71d3f8b55f899faee3167422efa4db027",
-                    "comment": "dist reference: c67061a71d3f8b55f899faee3167422efa4db027"
+                    "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/0476ee099b84b62dfe8feddb987cff04784a93f0",
+                    "comment": "dist reference: 0476ee099b84b62dfe8feddb987cff04784a93f0"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/html-sanitizer.git",
-                    "comment": "source reference: c67061a71d3f8b55f899faee3167422efa4db027"
+                    "comment": "source reference: 0476ee099b84b62dfe8feddb987cff04784a93f0"
                 },
                 {
                     "type": "website",
@@ -11788,18 +11907,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/html-sanitizer/tree/v8.1.8",
+                    "url": "https://github.com/symfony/html-sanitizer/tree/v8.2.1",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "c67061a71d3f8b55f899faee3167422efa4db027"
+                    "value": "0476ee099b84b62dfe8feddb987cff04784a93f0"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "c67061a71d3f8b55f899faee3167422efa4db027"
+                    "value": "0476ee099b84b62dfe8feddb987cff04784a93f0"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11808,10 +11927,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/http-foundation-8.1.8.0",
+            "bom-ref": "symfony/http-foundation-8.2.1.0",
             "type": "library",
             "name": "http-foundation",
-            "version": "v8.1.8",
+            "version": "v8.2.1",
             "group": "symfony",
             "description": "Defines an object-oriented layer for the HTTP specification",
             "author": "Fabien Potencier, Symfony Community",
@@ -11822,17 +11941,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/http-foundation@v8.1.8",
+            "purl": "pkg:composer/symfony/http-foundation@v8.2.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/http-foundation/zipball/662f5257658d4f60deff1bc790e9f2c68cb391bf",
-                    "comment": "dist reference: 662f5257658d4f60deff1bc790e9f2c68cb391bf"
+                    "url": "https://api.github.com/repos/symfony/http-foundation/zipball/2a68ac327560e61c5a9b609ec76a9a43277cd7ca",
+                    "comment": "dist reference: 2a68ac327560e61c5a9b609ec76a9a43277cd7ca"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/http-foundation.git",
-                    "comment": "source reference: 662f5257658d4f60deff1bc790e9f2c68cb391bf"
+                    "comment": "source reference: 2a68ac327560e61c5a9b609ec76a9a43277cd7ca"
                 },
                 {
                     "type": "website",
@@ -11841,18 +11960,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/http-foundation/tree/v8.1.8",
+                    "url": "https://github.com/symfony/http-foundation/tree/v8.2.1",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "662f5257658d4f60deff1bc790e9f2c68cb391bf"
+                    "value": "2a68ac327560e61c5a9b609ec76a9a43277cd7ca"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "662f5257658d4f60deff1bc790e9f2c68cb391bf"
+                    "value": "2a68ac327560e61c5a9b609ec76a9a43277cd7ca"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11861,10 +11980,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/http-kernel-8.1.8.0",
+            "bom-ref": "symfony/http-kernel-8.1.14.0",
             "type": "library",
             "name": "http-kernel",
-            "version": "v8.1.8",
+            "version": "v8.1.14",
             "group": "symfony",
             "description": "Provides a structured process for converting a Request into a Response",
             "author": "Fabien Potencier, Symfony Community",
@@ -11875,17 +11994,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/http-kernel@v8.1.8",
+            "purl": "pkg:composer/symfony/http-kernel@v8.1.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/http-kernel/zipball/51c014e881d8b4ce61e56c0d4105f65b50df786a",
-                    "comment": "dist reference: 51c014e881d8b4ce61e56c0d4105f65b50df786a"
+                    "url": "https://api.github.com/repos/symfony/http-kernel/zipball/edb1373a8696950a6c25b3599e9fc8be485c5170",
+                    "comment": "dist reference: edb1373a8696950a6c25b3599e9fc8be485c5170"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/http-kernel.git",
-                    "comment": "source reference: 51c014e881d8b4ce61e56c0d4105f65b50df786a"
+                    "comment": "source reference: edb1373a8696950a6c25b3599e9fc8be485c5170"
                 },
                 {
                     "type": "website",
@@ -11894,18 +12013,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/http-kernel/tree/v8.1.8",
+                    "url": "https://github.com/symfony/http-kernel/tree/v8.1.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "51c014e881d8b4ce61e56c0d4105f65b50df786a"
+                    "value": "edb1373a8696950a6c25b3599e9fc8be485c5170"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "51c014e881d8b4ce61e56c0d4105f65b50df786a"
+                    "value": "edb1373a8696950a6c25b3599e9fc8be485c5170"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11914,10 +12033,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/mailer-8.1.7.0",
+            "bom-ref": "symfony/mailer-8.1.14.0",
             "type": "library",
             "name": "mailer",
-            "version": "v8.1.7",
+            "version": "v8.1.14",
             "group": "symfony",
             "description": "Helps sending emails",
             "author": "Fabien Potencier, Symfony Community",
@@ -11928,17 +12047,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/mailer@v8.1.7",
+            "purl": "pkg:composer/symfony/mailer@v8.1.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/mailer/zipball/8783380ecdafa23d36fc90c5873fd44b635c6e10",
-                    "comment": "dist reference: 8783380ecdafa23d36fc90c5873fd44b635c6e10"
+                    "url": "https://api.github.com/repos/symfony/mailer/zipball/e6bd8b129575cf97f5b191c9940aaadac45a1125",
+                    "comment": "dist reference: e6bd8b129575cf97f5b191c9940aaadac45a1125"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/mailer.git",
-                    "comment": "source reference: 8783380ecdafa23d36fc90c5873fd44b635c6e10"
+                    "comment": "source reference: e6bd8b129575cf97f5b191c9940aaadac45a1125"
                 },
                 {
                     "type": "website",
@@ -11947,18 +12066,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/mailer/tree/v8.1.7",
+                    "url": "https://github.com/symfony/mailer/tree/v8.1.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "8783380ecdafa23d36fc90c5873fd44b635c6e10"
+                    "value": "e6bd8b129575cf97f5b191c9940aaadac45a1125"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "8783380ecdafa23d36fc90c5873fd44b635c6e10"
+                    "value": "e6bd8b129575cf97f5b191c9940aaadac45a1125"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -11967,10 +12086,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/mime-8.1.7.0",
+            "bom-ref": "symfony/mime-8.2.1.0",
             "type": "library",
             "name": "mime",
-            "version": "v8.1.7",
+            "version": "v8.2.1",
             "group": "symfony",
             "description": "Allows manipulating MIME messages",
             "author": "Fabien Potencier, Symfony Community",
@@ -11981,17 +12100,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/mime@v8.1.7",
+            "purl": "pkg:composer/symfony/mime@v8.2.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/mime/zipball/773ac57f20e2795bdadb65b5b1b5f4850d498283",
-                    "comment": "dist reference: 773ac57f20e2795bdadb65b5b1b5f4850d498283"
+                    "url": "https://api.github.com/repos/symfony/mime/zipball/aac301a6dec12979b3165fa7586059c6e664d2a0",
+                    "comment": "dist reference: aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/mime.git",
-                    "comment": "source reference: 773ac57f20e2795bdadb65b5b1b5f4850d498283"
+                    "comment": "source reference: aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "type": "website",
@@ -12000,18 +12119,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/mime/tree/v8.1.7",
+                    "url": "https://github.com/symfony/mime/tree/v8.2.1",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "773ac57f20e2795bdadb65b5b1b5f4850d498283"
+                    "value": "aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "773ac57f20e2795bdadb65b5b1b5f4850d498283"
+                    "value": "aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -12065,6 +12184,59 @@
                 {
                     "name": "cdx:composer:package:sourceReference",
                     "value": "141046a8f9477948ff284fa65be2095baafb94f2"
+                },
+                {
+                    "name": "cdx:composer:package:type",
+                    "value": "library"
+                }
+            ]
+        },
+        {
+            "bom-ref": "symfony/polyfill-deepclone-1.44.1.0",
+            "type": "library",
+            "name": "polyfill-deepclone",
+            "version": "v1.44.1",
+            "group": "symfony",
+            "description": "Symfony polyfill for the deepclone extension",
+            "author": "Nicolas Grekas, Symfony Community",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "purl": "pkg:composer/symfony/polyfill-deepclone@v1.44.1",
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-deepclone/zipball/cd7a13b7105f67b3a4c72fc1ba7809053804353a",
+                    "comment": "dist reference: cd7a13b7105f67b3a4c72fc1ba7809053804353a"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-deepclone.git",
+                    "comment": "source reference: cd7a13b7105f67b3a4c72fc1ba7809053804353a"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com",
+                    "comment": "as detected from Composer manifest 'homepage'"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-deepclone/tree/v1.44.1",
+                    "comment": "as detected from Composer manifest 'support.source'"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:composer:package:distReference",
+                    "value": "cd7a13b7105f67b3a4c72fc1ba7809053804353a"
+                },
+                {
+                    "name": "cdx:composer:package:sourceReference",
+                    "value": "cd7a13b7105f67b3a4c72fc1ba7809053804353a"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -12501,6 +12673,63 @@
             ]
         },
         {
+            "bom-ref": "symfony/polyfill-php83-1.44.1.0",
+            "type": "library",
+            "name": "polyfill-php83",
+            "version": "v1.44.1",
+            "group": "symfony",
+            "description": "Symfony polyfill backporting some PHP 8.3+ features to lower PHP versions",
+            "author": "Nicolas Grekas, Symfony Community",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "purl": "pkg:composer/symfony/polyfill-php83@v1.44.1",
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-php83/zipball/8d93f651f4021e21a5f4bf8d993062bd7665d1b0",
+                    "comment": "dist reference: 8d93f651f4021e21a5f4bf8d993062bd7665d1b0"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-php83.git",
+                    "comment": "source reference: 8d93f651f4021e21a5f4bf8d993062bd7665d1b0"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com",
+                    "comment": "as detected from Composer manifest 'homepage'"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-php83/tree/v1.44.1",
+                    "comment": "as detected from Composer manifest 'support.source'"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:composer:package:distReference",
+                    "value": "8d93f651f4021e21a5f4bf8d993062bd7665d1b0"
+                },
+                {
+                    "name": "cdx:composer:package:sourceReference",
+                    "value": "8d93f651f4021e21a5f4bf8d993062bd7665d1b0"
+                },
+                {
+                    "name": "cdx:composer:package:type",
+                    "value": "library"
+                },
+                {
+                    "name": "cdx:composer:package:isDevRequirement",
+                    "value": "true"
+                }
+            ]
+        },
+        {
             "bom-ref": "symfony/polyfill-php84-1.43.0.0",
             "type": "library",
             "name": "polyfill-php84",
@@ -12652,6 +12881,59 @@
                 {
                     "name": "cdx:composer:package:sourceReference",
                     "value": "8840df45b24f33a49dc419fa18dc0057231ae1d8"
+                },
+                {
+                    "name": "cdx:composer:package:type",
+                    "value": "library"
+                }
+            ]
+        },
+        {
+            "bom-ref": "symfony/polyfill-time-1.42.0.0",
+            "type": "library",
+            "name": "polyfill-time",
+            "version": "v1.42.0",
+            "group": "symfony",
+            "description": "Symfony polyfill for the Time API added to PHP 8.6",
+            "author": "Ignace Philippe Nyamagana Butera, Tim D\u00fcsterhus, Symfony Community",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "purl": "pkg:composer/symfony/polyfill-time@v1.42.0",
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-time/zipball/ac9f1ed802dd58f37e720388130c088434aa09fc",
+                    "comment": "dist reference: ac9f1ed802dd58f37e720388130c088434aa09fc"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-time.git",
+                    "comment": "source reference: ac9f1ed802dd58f37e720388130c088434aa09fc"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com",
+                    "comment": "as detected from Composer manifest 'homepage'"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-time/tree/v1.42.0",
+                    "comment": "as detected from Composer manifest 'support.source'"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:composer:package:distReference",
+                    "value": "ac9f1ed802dd58f37e720388130c088434aa09fc"
+                },
+                {
+                    "name": "cdx:composer:package:sourceReference",
+                    "value": "ac9f1ed802dd58f37e720388130c088434aa09fc"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -12925,10 +13207,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/routing-8.1.8.0",
+            "bom-ref": "symfony/routing-8.1.14.0",
             "type": "library",
             "name": "routing",
-            "version": "v8.1.8",
+            "version": "v8.1.14",
             "group": "symfony",
             "description": "Maps an HTTP request to a set of configuration variables",
             "author": "Fabien Potencier, Symfony Community",
@@ -12939,17 +13221,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/routing@v8.1.8",
+            "purl": "pkg:composer/symfony/routing@v8.1.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/routing/zipball/e46d741c56485441f37104a3e7eace4e17ed91f9",
-                    "comment": "dist reference: e46d741c56485441f37104a3e7eace4e17ed91f9"
+                    "url": "https://api.github.com/repos/symfony/routing/zipball/f140ed0ce57917ff47fb4569edcea9030183f424",
+                    "comment": "dist reference: f140ed0ce57917ff47fb4569edcea9030183f424"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/routing.git",
-                    "comment": "source reference: e46d741c56485441f37104a3e7eace4e17ed91f9"
+                    "comment": "source reference: f140ed0ce57917ff47fb4569edcea9030183f424"
                 },
                 {
                     "type": "website",
@@ -12958,18 +13240,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/routing/tree/v8.1.8",
+                    "url": "https://github.com/symfony/routing/tree/v8.1.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "e46d741c56485441f37104a3e7eace4e17ed91f9"
+                    "value": "f140ed0ce57917ff47fb4569edcea9030183f424"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "e46d741c56485441f37104a3e7eace4e17ed91f9"
+                    "value": "f140ed0ce57917ff47fb4569edcea9030183f424"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -12978,10 +13260,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/serializer-8.1.8.0",
+            "bom-ref": "symfony/serializer-8.1.14.0",
             "type": "library",
             "name": "serializer",
-            "version": "v8.1.8",
+            "version": "v8.1.14",
             "group": "symfony",
             "description": "Handles serializing and deserializing data structures, including object graphs, into array structures or other formats like XML and JSON.",
             "author": "Fabien Potencier, Symfony Community",
@@ -12992,17 +13274,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/serializer@v8.1.8",
+            "purl": "pkg:composer/symfony/serializer@v8.1.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/serializer/zipball/df54c4fe859d945eb633d2c5e6a410ce535f21e4",
-                    "comment": "dist reference: df54c4fe859d945eb633d2c5e6a410ce535f21e4"
+                    "url": "https://api.github.com/repos/symfony/serializer/zipball/79eabc785d63913ce14ff1c02aefaa12cc53c579",
+                    "comment": "dist reference: 79eabc785d63913ce14ff1c02aefaa12cc53c579"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/serializer.git",
-                    "comment": "source reference: df54c4fe859d945eb633d2c5e6a410ce535f21e4"
+                    "comment": "source reference: 79eabc785d63913ce14ff1c02aefaa12cc53c579"
                 },
                 {
                     "type": "website",
@@ -13011,18 +13293,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/serializer/tree/v8.1.8",
+                    "url": "https://github.com/symfony/serializer/tree/v8.1.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "df54c4fe859d945eb633d2c5e6a410ce535f21e4"
+                    "value": "79eabc785d63913ce14ff1c02aefaa12cc53c579"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "df54c4fe859d945eb633d2c5e6a410ce535f21e4"
+                    "value": "79eabc785d63913ce14ff1c02aefaa12cc53c579"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -13459,10 +13741,10 @@
             ]
         },
         {
-            "bom-ref": "symfony/yaml-8.1.8.0",
+            "bom-ref": "symfony/yaml-8.1.14.0",
             "type": "library",
             "name": "yaml",
-            "version": "v8.1.8",
+            "version": "v8.1.14",
             "group": "symfony",
             "description": "Loads and dumps YAML files",
             "author": "Fabien Potencier, Symfony Community",
@@ -13473,17 +13755,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/symfony/yaml@v8.1.8",
+            "purl": "pkg:composer/symfony/yaml@v8.1.14",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/yaml/zipball/030e96eed0303223bfca3af9109e9e64830b6ec3",
-                    "comment": "dist reference: 030e96eed0303223bfca3af9109e9e64830b6ec3"
+                    "url": "https://api.github.com/repos/symfony/yaml/zipball/b6e733299bb83667fbe4cb06f155ac1b5481784f",
+                    "comment": "dist reference: b6e733299bb83667fbe4cb06f155ac1b5481784f"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/symfony/yaml.git",
-                    "comment": "source reference: 030e96eed0303223bfca3af9109e9e64830b6ec3"
+                    "comment": "source reference: b6e733299bb83667fbe4cb06f155ac1b5481784f"
                 },
                 {
                     "type": "website",
@@ -13492,26 +13774,22 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/symfony/yaml/tree/v8.1.8",
+                    "url": "https://github.com/symfony/yaml/tree/v8.1.14",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "030e96eed0303223bfca3af9109e9e64830b6ec3"
+                    "value": "b6e733299bb83667fbe4cb06f155ac1b5481784f"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "030e96eed0303223bfca3af9109e9e64830b6ec3"
+                    "value": "b6e733299bb83667fbe4cb06f155ac1b5481784f"
                 },
                 {
                     "name": "cdx:composer:package:type",
                     "value": "library"
-                },
-                {
-                    "name": "cdx:composer:package:isDevRequirement",
-                    "value": "true"
                 }
             ]
         },
@@ -13631,10 +13909,10 @@
             ]
         },
         {
-            "bom-ref": "ueberdosis/tiptap-php-2.2.0.0",
+            "bom-ref": "ueberdosis/tiptap-php-2.2.1.0",
             "type": "library",
             "name": "tiptap-php",
-            "version": "2.2.0",
+            "version": "2.2.1",
             "group": "ueberdosis",
             "description": "A PHP package to work with Tiptap output",
             "author": "Hans Pagel",
@@ -13645,17 +13923,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/ueberdosis/tiptap-php@2.2.0",
+            "purl": "pkg:composer/ueberdosis/tiptap-php@2.2.1",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/ueberdosis/tiptap-php/zipball/5a2e8155c5b09c9ad4efd480550270a6924865b9",
-                    "comment": "dist reference: 5a2e8155c5b09c9ad4efd480550270a6924865b9"
+                    "url": "https://api.github.com/repos/ueberdosis/tiptap-php/zipball/242a7a150c1233a01622e050152699382fb20bea",
+                    "comment": "dist reference: 242a7a150c1233a01622e050152699382fb20bea"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/ueberdosis/tiptap-php.git",
-                    "comment": "source reference: 5a2e8155c5b09c9ad4efd480550270a6924865b9"
+                    "comment": "source reference: 242a7a150c1233a01622e050152699382fb20bea"
                 },
                 {
                     "type": "website",
@@ -13669,18 +13947,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/ueberdosis/tiptap-php/tree/2.2.0",
+                    "url": "https://github.com/ueberdosis/tiptap-php/tree/2.2.1",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "5a2e8155c5b09c9ad4efd480550270a6924865b9"
+                    "value": "242a7a150c1233a01622e050152699382fb20bea"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "5a2e8155c5b09c9ad4efd480550270a6924865b9"
+                    "value": "242a7a150c1233a01622e050152699382fb20bea"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -13707,12 +13985,12 @@
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/vlucas/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
+                    "url": "https://api.github.com/repos/phpdotenv/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
                     "comment": "dist reference: 301c07936b16d88628b126b01d082ba153cf4c40"
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/vlucas/phpdotenv.git",
+                    "url": "https://github.com/phpdotenv/phpdotenv.git",
                     "comment": "source reference: 301c07936b16d88628b126b01d082ba153cf4c40"
                 },
                 {
@@ -13858,10 +14136,10 @@
             ]
         },
         {
-            "bom-ref": "web-auth/webauthn-lib-5.3.9.0",
+            "bom-ref": "web-auth/webauthn-lib-5.3.19.0",
             "type": "library",
             "name": "webauthn-lib",
-            "version": "5.3.9",
+            "version": "5.3.19",
             "group": "web-auth",
             "description": "FIDO2/Webauthn Support For PHP",
             "author": "Florent Morselli, All contributors",
@@ -13872,17 +14150,17 @@
                     }
                 }
             ],
-            "purl": "pkg:composer/web-auth/webauthn-lib@5.3.9",
+            "purl": "pkg:composer/web-auth/webauthn-lib@5.3.19",
             "externalReferences": [
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/web-auth/webauthn-lib/zipball/727e378fb7a36c26be5c911e4a0120c146741ce7",
-                    "comment": "dist reference: 727e378fb7a36c26be5c911e4a0120c146741ce7"
+                    "url": "https://api.github.com/repos/web-auth/webauthn-lib/zipball/5fb645912480c0bb4d33b4c3fe5895dc97f83237",
+                    "comment": "dist reference: 5fb645912480c0bb4d33b4c3fe5895dc97f83237"
                 },
                 {
                     "type": "vcs",
                     "url": "https://github.com/web-auth/webauthn-lib.git",
-                    "comment": "source reference: 727e378fb7a36c26be5c911e4a0120c146741ce7"
+                    "comment": "source reference: 5fb645912480c0bb4d33b4c3fe5895dc97f83237"
                 },
                 {
                     "type": "website",
@@ -13891,18 +14169,18 @@
                 },
                 {
                     "type": "vcs",
-                    "url": "https://github.com/web-auth/webauthn-lib/tree/5.3.9",
+                    "url": "https://github.com/web-auth/webauthn-lib/tree/5.3.19",
                     "comment": "as detected from Composer manifest 'support.source'"
                 }
             ],
             "properties": [
                 {
                     "name": "cdx:composer:package:distReference",
-                    "value": "727e378fb7a36c26be5c911e4a0120c146741ce7"
+                    "value": "5fb645912480c0bb4d33b4c3fe5895dc97f83237"
                 },
                 {
                     "name": "cdx:composer:package:sourceReference",
-                    "value": "727e378fb7a36c26be5c911e4a0120c146741ce7"
+                    "value": "5fb645912480c0bb4d33b4c3fe5895dc97f83237"
                 },
                 {
                     "name": "cdx:composer:package:type",
@@ -14258,13 +14536,13 @@
         {
             "ref": "aliziodev/laravel-taxonomy-2.12.0.0",
             "dependsOn": [
-                "laravel/framework-13.35.0.0"
+                "laravel/framework-13.46.0.0"
             ]
         },
         {
             "ref": "anourvalar/eloquent-serialize-1.3.12.0",
             "dependsOn": [
-                "laravel/framework-13.35.0.0"
+                "laravel/framework-13.46.0.0"
             ]
         },
         {
@@ -14274,12 +14552,12 @@
             "ref": "aws/aws-sdk-php-3.399.2.0",
             "dependsOn": [
                 "aws/aws-crt-php-1.2.7.0",
-                "guzzlehttp/guzzle-7.15.5.0",
-                "guzzlehttp/promises-2.5.3.0",
-                "guzzlehttp/psr7-2.13.1.0",
+                "guzzlehttp/guzzle-7.18.0.0",
+                "guzzlehttp/promises-2.6.2.0",
+                "guzzlehttp/psr7-2.13.7.0",
                 "mtdowling/jmespath.php-2.9.2.0",
                 "psr/http-message-2.0.0.0",
-                "symfony/filesystem-8.1.6.0"
+                "symfony/filesystem-8.2.1.0"
             ]
         },
         {
@@ -14297,7 +14575,7 @@
         {
             "ref": "bezhansalleh/filament-language-switch-4.3.0.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
+                "filament/filament-4.17.6.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
         },
@@ -14338,6 +14616,9 @@
         },
         {
             "ref": "composer/pcre-3.4.0.0"
+        },
+        {
+            "ref": "composer/semver-3.6.0.0"
         },
         {
             "ref": "composer/spdx-licenses-1.6.0.0"
@@ -14398,7 +14679,7 @@
             "dependsOn": [
                 "dompdf/php-font-lib-1.0.2.0",
                 "dompdf/php-svg-lib-1.0.2.0",
-                "masterminds/html5-2.11.0.0"
+                "masterminds/html5-2.13.0.0"
             ]
         },
         {
@@ -14416,7 +14697,7 @@
         {
             "ref": "dutchcodingcompany/filament-socialite-3.2.1.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
+                "filament/filament-4.17.6.0",
                 "laravel/socialite-5.31.0.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
@@ -14431,8 +14712,8 @@
         {
             "ref": "eightcedars/filament-inactivity-guard-1.1.0.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
-                "livewire/livewire-3.8.10.0",
+                "filament/filament-4.17.6.0",
+                "livewire/livewire-3.8.14.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
         },
@@ -14447,99 +14728,100 @@
             ]
         },
         {
-            "ref": "filament/actions-4.15.1.0",
+            "ref": "filament/actions-4.17.6.0",
             "dependsOn": [
                 "anourvalar/eloquent-serialize-1.3.12.0",
-                "filament/forms-4.15.1.0",
-                "filament/infolists-4.15.1.0",
-                "filament/notifications-4.15.1.0",
-                "filament/support-4.15.1.0",
-                "league/csv-9.28.0.0",
+                "filament/forms-4.17.6.0",
+                "filament/infolists-4.17.6.0",
+                "filament/notifications-4.17.6.0",
+                "filament/support-4.17.6.0",
+                "league/csv-9.31.1.0",
                 "openspout/openspout-4.32.0.0"
             ]
         },
         {
-            "ref": "filament/filament-4.15.1.0",
+            "ref": "filament/filament-4.17.6.0",
             "dependsOn": [
                 "chillerlan/php-qrcode-5.0.5.0",
-                "filament/actions-4.15.1.0",
-                "filament/forms-4.15.1.0",
-                "filament/infolists-4.15.1.0",
-                "filament/notifications-4.15.1.0",
-                "filament/schemas-4.15.1.0",
-                "filament/support-4.15.1.0",
-                "filament/tables-4.15.1.0",
-                "filament/widgets-4.15.1.0",
+                "filament/actions-4.17.6.0",
+                "filament/forms-4.17.6.0",
+                "filament/infolists-4.17.6.0",
+                "filament/notifications-4.17.6.0",
+                "filament/schemas-4.17.6.0",
+                "filament/support-4.17.6.0",
+                "filament/tables-4.17.6.0",
+                "filament/widgets-4.17.6.0",
                 "pragmarx/google2fa-9.1.0.0",
                 "pragmarx/google2fa-qrcode-4.0.0.0"
             ]
         },
         {
-            "ref": "filament/forms-4.15.1.0",
+            "ref": "filament/forms-4.17.6.0",
             "dependsOn": [
                 "danharrin/date-format-converter-0.3.1.0",
-                "filament/actions-4.15.1.0",
-                "filament/schemas-4.15.1.0",
-                "filament/support-4.15.1.0",
-                "ueberdosis/tiptap-php-2.2.0.0"
+                "filament/actions-4.17.6.0",
+                "filament/schemas-4.17.6.0",
+                "filament/support-4.17.6.0",
+                "ueberdosis/tiptap-php-2.2.1.0"
             ]
         },
         {
-            "ref": "filament/infolists-4.15.1.0",
+            "ref": "filament/infolists-4.17.6.0",
             "dependsOn": [
-                "filament/actions-4.15.1.0",
-                "filament/schemas-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/actions-4.17.6.0",
+                "filament/schemas-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
-            "ref": "filament/notifications-4.15.1.0",
+            "ref": "filament/notifications-4.17.6.0",
             "dependsOn": [
-                "filament/actions-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/actions-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
-            "ref": "filament/query-builder-4.15.1.0",
+            "ref": "filament/query-builder-4.17.6.0",
             "dependsOn": [
-                "filament/actions-4.15.1.0",
-                "filament/forms-4.15.1.0",
-                "filament/schemas-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/actions-4.17.6.0",
+                "filament/forms-4.17.6.0",
+                "filament/schemas-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
-            "ref": "filament/schemas-4.15.1.0",
+            "ref": "filament/schemas-4.17.6.0",
             "dependsOn": [
                 "danharrin/date-format-converter-0.3.1.0",
-                "filament/actions-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/actions-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
-            "ref": "filament/support-4.15.1.0",
+            "ref": "filament/support-4.17.6.0",
             "dependsOn": [
                 "blade-ui-kit/blade-heroicons-2.7.0.0",
                 "composer/class-map-generator-1.8.0.0",
                 "danharrin/livewire-rate-limiting-2.3.0.0",
                 "kirschbaum-development/eloquent-power-joins-4.3.4.0",
+                "league/flysystem-3.36.0.0",
                 "league/uri-components-7.8.1.0",
-                "livewire/livewire-3.8.10.0",
+                "livewire/livewire-3.8.14.0",
                 "nette/php-generator-4.2.2.0",
                 "ryangjchandler/blade-capture-directive-1.1.1.0",
                 "spatie/invade-2.1.1.0",
                 "spatie/laravel-package-tools-1.93.3.0",
                 "symfony/console-8.1.8.0",
-                "symfony/html-sanitizer-8.1.8.0"
+                "symfony/html-sanitizer-8.2.1.0"
             ]
         },
         {
-            "ref": "filament/tables-4.15.1.0",
+            "ref": "filament/tables-4.17.6.0",
             "dependsOn": [
-                "filament/actions-4.15.1.0",
-                "filament/forms-4.15.1.0",
-                "filament/query-builder-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/actions-4.17.6.0",
+                "filament/forms-4.17.6.0",
+                "filament/query-builder-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
@@ -14550,10 +14832,10 @@
             ]
         },
         {
-            "ref": "filament/widgets-4.15.1.0",
+            "ref": "filament/widgets-4.17.6.0",
             "dependsOn": [
-                "filament/schemas-4.15.1.0",
-                "filament/support-4.15.1.0"
+                "filament/schemas-4.17.6.0",
+                "filament/support-4.17.6.0"
             ]
         },
         {
@@ -14575,7 +14857,7 @@
         {
             "ref": "fruitcake/php-cors-1.4.0.0",
             "dependsOn": [
-                "symfony/http-foundation-8.1.8.0"
+                "symfony/http-foundation-8.2.1.0"
             ]
         },
         {
@@ -14585,23 +14867,23 @@
             ]
         },
         {
-            "ref": "guzzlehttp/guzzle-7.15.5.0",
+            "ref": "guzzlehttp/guzzle-7.18.0.0",
             "dependsOn": [
-                "guzzlehttp/promises-2.5.3.0",
-                "guzzlehttp/psr7-2.13.1.0",
+                "guzzlehttp/promises-2.6.2.0",
+                "guzzlehttp/psr7-2.13.7.0",
                 "psr/http-client-1.0.3.0",
                 "symfony/deprecation-contracts-3.7.1.0",
                 "symfony/polyfill-php80-1.43.0.0"
             ]
         },
         {
-            "ref": "guzzlehttp/promises-2.5.3.0",
+            "ref": "guzzlehttp/promises-2.6.2.0",
             "dependsOn": [
                 "symfony/deprecation-contracts-3.7.1.0"
             ]
         },
         {
-            "ref": "guzzlehttp/psr7-2.13.1.0",
+            "ref": "guzzlehttp/psr7-2.13.7.0",
             "dependsOn": [
                 "psr/http-factory-1.1.0.0",
                 "psr/http-message-2.0.0.0",
@@ -14626,21 +14908,21 @@
             "ref": "jeffgreco13/filament-breezy-3.2.8.0",
             "dependsOn": [
                 "bacon/bacon-qr-code-3.1.1.0",
-                "filament/filament-4.15.1.0",
+                "filament/filament-4.17.6.0",
                 "mobiledetect/mobiledetectlib-4.11.0.0",
                 "pragmarx/google2fa-9.1.0.0",
                 "spatie/laravel-package-tools-1.93.3.0",
-                "web-auth/webauthn-lib-5.3.9.0"
+                "web-auth/webauthn-lib-5.3.19.0"
             ]
         },
         {
             "ref": "kirschbaum-development/commentions-0.7.10.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
-                "filament/notifications-4.15.1.0",
-                "filament/support-4.15.1.0",
-                "league/html-to-markdown-5.1.3.0",
-                "livewire/livewire-3.8.10.0",
+                "filament/filament-4.17.6.0",
+                "filament/notifications-4.17.6.0",
+                "filament/support-4.17.6.0",
+                "league/html-to-markdown-5.2.4.0",
+                "livewire/livewire-3.8.14.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
         },
@@ -14655,18 +14937,19 @@
             ]
         },
         {
-            "ref": "laravel/boost-2.4.8.0",
+            "ref": "laravel/boost-2.11.1.0",
             "dependsOn": [
-                "guzzlehttp/guzzle-7.15.5.0",
-                "laravel/mcp-0.5.9.0",
+                "guzzlehttp/guzzle-7.18.0.0",
+                "laravel/mcp-1.4.0.0",
                 "laravel/prompts-0.3.25.0",
-                "laravel/roster-0.5.1.0"
+                "laravel/roster-1.1.0.0",
+                "orchestra/sidekick-1.2.23.0"
             ]
         },
         {
             "ref": "laravel/dusk-8.7.1.0",
             "dependsOn": [
-                "guzzlehttp/guzzle-7.15.5.0",
+                "guzzlehttp/guzzle-7.18.0.0",
                 "php-webdriver/webdriver-1.16.0.0",
                 "symfony/console-8.1.8.0",
                 "symfony/finder-8.1.8.0",
@@ -14675,25 +14958,25 @@
             ]
         },
         {
-            "ref": "laravel/framework-13.35.0.0",
+            "ref": "laravel/framework-13.46.0.0",
             "dependsOn": [
                 "brick/math-1.0.0.0",
                 "doctrine/inflector-2.1.0.0",
                 "dragonmantank/cron-expression-3.6.0.0",
                 "egulias/email-validator-4.0.4.0",
                 "fruitcake/php-cors-1.4.0.0",
-                "guzzlehttp/guzzle-7.15.5.0",
-                "guzzlehttp/promises-2.5.3.0",
-                "guzzlehttp/psr7-2.13.1.0",
+                "guzzlehttp/guzzle-7.18.0.0",
+                "guzzlehttp/promises-2.6.2.0",
+                "guzzlehttp/psr7-2.13.7.0",
                 "guzzlehttp/uri-template-2.0.1.0",
                 "laravel/prompts-0.3.25.0",
                 "laravel/serializable-closure-2.1.0.0",
-                "league/commonmark-2.10.3.0",
+                "league/commonmark-2.10.12.0",
                 "league/flysystem-3.36.0.0",
                 "league/flysystem-local-3.35.3.0",
                 "league/uri-7.8.1.0",
                 "monolog/monolog-3.12.1.0",
-                "nesbot/carbon-3.14.2.0",
+                "nesbot/carbon-3.15.2.0",
                 "nunomaduro/termwind-2.4.0.0",
                 "psr/container-2.0.2.0",
                 "psr/http-message-2.0.0.0",
@@ -14703,15 +14986,15 @@
                 "symfony/console-8.1.8.0",
                 "symfony/error-handler-8.1.8.0",
                 "symfony/finder-8.1.8.0",
-                "symfony/http-foundation-8.1.8.0",
-                "symfony/http-kernel-8.1.8.0",
-                "symfony/mailer-8.1.7.0",
-                "symfony/mime-8.1.7.0",
+                "symfony/http-foundation-8.2.1.0",
+                "symfony/http-kernel-8.1.14.0",
+                "symfony/mailer-8.1.14.0",
+                "symfony/mime-8.2.1.0",
                 "symfony/polyfill-php84-1.43.0.0",
                 "symfony/polyfill-php85-1.43.0.0",
                 "symfony/polyfill-php86-1.43.0.0",
                 "symfony/process-8.1.7.0",
-                "symfony/routing-8.1.8.0",
+                "symfony/routing-8.1.14.0",
                 "symfony/uid-8.1.8.0",
                 "symfony/var-dumper-8.1.7.0",
                 "tijsverkoyen/css-to-inline-styles-2.4.0.0",
@@ -14720,7 +15003,12 @@
             ]
         },
         {
-            "ref": "laravel/mcp-0.5.9.0"
+            "ref": "laravel/mcp-1.4.0.0",
+            "dependsOn": [
+                "symfony/mime-8.2.1.0",
+                "symfony/process-8.1.7.0",
+                "symfony/yaml-8.1.14.0"
+            ]
         },
         {
             "ref": "laravel/passport-13.9.0.0",
@@ -14728,13 +15016,13 @@
                 "firebase/php-jwt-7.2.1.0",
                 "league/oauth2-server-9.4.1.0",
                 "php-http/discovery-1.20.0.0",
-                "phpseclib/phpseclib-4.0.2.0",
+                "phpseclib/phpseclib-4.0.4.0",
                 "symfony/console-8.1.8.0",
                 "symfony/psr-http-message-bridge-8.1.0.0"
             ]
         },
         {
-            "ref": "laravel/pint-1.32.1.0"
+            "ref": "laravel/pint-1.32.3.0"
         },
         {
             "ref": "laravel/prompts-0.3.25.0",
@@ -14743,16 +15031,17 @@
             ]
         },
         {
-            "ref": "laravel/roster-0.5.1.0",
+            "ref": "laravel/roster-1.1.0.0",
             "dependsOn": [
-                "symfony/yaml-8.1.8.0"
+                "composer/semver-3.6.0.0",
+                "symfony/yaml-8.1.14.0"
             ]
         },
         {
             "ref": "laravel/sail-1.68.0.0",
             "dependsOn": [
                 "symfony/console-8.1.8.0",
-                "symfony/yaml-8.1.8.0"
+                "symfony/yaml-8.1.14.0"
             ]
         },
         {
@@ -14768,9 +15057,9 @@
             "ref": "laravel/socialite-5.31.0.0",
             "dependsOn": [
                 "firebase/php-jwt-7.2.1.0",
-                "guzzlehttp/guzzle-7.15.5.0",
+                "guzzlehttp/guzzle-7.18.0.0",
                 "league/oauth1-client-1.12.0.0",
-                "phpseclib/phpseclib-4.0.2.0"
+                "phpseclib/phpseclib-4.0.4.0"
             ]
         },
         {
@@ -14781,13 +15070,13 @@
             ]
         },
         {
-            "ref": "lcobucci/jwt-5.6.0.0",
+            "ref": "lcobucci/jwt-5.7.0.0",
             "dependsOn": [
                 "psr/clock-1.0.0.0"
             ]
         },
         {
-            "ref": "league/commonmark-2.10.3.0",
+            "ref": "league/commonmark-2.10.12.0",
             "dependsOn": [
                 "league/config-1.2.0.0",
                 "psr/event-dispatcher-1.0.0.0",
@@ -14803,7 +15092,7 @@
             ]
         },
         {
-            "ref": "league/csv-9.28.0.0"
+            "ref": "league/csv-9.31.1.0"
         },
         {
             "ref": "league/event-3.0.3.0",
@@ -14834,7 +15123,7 @@
             ]
         },
         {
-            "ref": "league/html-to-markdown-5.1.3.0"
+            "ref": "league/html-to-markdown-5.2.4.0"
         },
         {
             "ref": "league/mime-type-detection-1.17.0.0"
@@ -14842,15 +15131,15 @@
         {
             "ref": "league/oauth1-client-1.12.0.0",
             "dependsOn": [
-                "guzzlehttp/guzzle-7.15.5.0",
-                "guzzlehttp/psr7-2.13.1.0"
+                "guzzlehttp/guzzle-7.18.0.0",
+                "guzzlehttp/psr7-2.13.7.0"
             ]
         },
         {
             "ref": "league/oauth2-server-9.4.1.0",
             "dependsOn": [
                 "defuse/php-encryption-2.4.0.0",
-                "lcobucci/jwt-5.6.0.0",
+                "lcobucci/jwt-5.7.0.0",
                 "league/event-3.0.3.0",
                 "league/uri-7.8.1.0",
                 "psr/clock-1.0.0.0",
@@ -14880,25 +15169,25 @@
         {
             "ref": "leandrocfe/filament-apex-charts-5.1.4.0",
             "dependsOn": [
-                "filament/schemas-4.15.1.0",
-                "filament/widgets-4.15.1.0",
-                "livewire/livewire-3.8.10.0",
+                "filament/schemas-4.17.6.0",
+                "filament/widgets-4.17.6.0",
+                "livewire/livewire-3.8.14.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
         },
         {
-            "ref": "livewire/livewire-3.8.10.0",
+            "ref": "livewire/livewire-3.8.14.0",
             "dependsOn": [
                 "laravel/prompts-0.3.25.0",
                 "league/mime-type-detection-1.17.0.0",
                 "symfony/console-8.1.8.0",
-                "symfony/http-kernel-8.1.8.0"
+                "symfony/http-kernel-8.1.14.0"
             ]
         },
         {
             "ref": "mangoldsecurity/filament-settings-2.4.0.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
+                "filament/filament-4.17.6.0",
                 "mangoldsecurity/settings-2.2.0.0",
                 "spatie/laravel-package-tools-1.93.3.0"
             ]
@@ -14910,7 +15199,7 @@
             ]
         },
         {
-            "ref": "masterminds/html5-2.11.0.0"
+            "ref": "masterminds/html5-2.13.0.0"
         },
         {
             "ref": "mobiledetect/mobiledetectlib-4.11.0.0",
@@ -14940,12 +15229,13 @@
             "ref": "myclabs/deep-copy-1.14.0.0"
         },
         {
-            "ref": "nesbot/carbon-3.14.2.0",
+            "ref": "nesbot/carbon-3.15.2.0",
             "dependsOn": [
                 "carbonphp/carbon-doctrine-types-3.2.1.0",
                 "psr/clock-1.0.0.0",
                 "symfony/clock-8.1.0.0",
                 "symfony/polyfill-mbstring-1.43.0.0",
+                "symfony/polyfill-time-1.42.0.0",
                 "symfony/translation-8.1.5.0"
             ]
         },
@@ -15007,6 +15297,13 @@
             ]
         },
         {
+            "ref": "orchestra/sidekick-1.2.23.0",
+            "dependsOn": [
+                "composer/semver-3.6.0.0",
+                "symfony/polyfill-php83-1.44.1.0"
+            ]
+        },
+        {
             "ref": "package-url/packageurl-php-1.1.2.0"
         },
         {
@@ -15035,7 +15332,7 @@
             "ref": "php-debugbar/symfony-bridge-1.1.0.0",
             "dependsOn": [
                 "php-debugbar/php-debugbar-3.8.0.0",
-                "symfony/http-foundation-8.1.8.0"
+                "symfony/http-foundation-8.2.1.0"
             ]
         },
         {
@@ -15087,7 +15384,7 @@
             "ref": "phpoption/phpoption-1.10.0.0"
         },
         {
-            "ref": "phpseclib/phpseclib-4.0.2.0",
+            "ref": "phpseclib/phpseclib-4.0.4.0",
             "dependsOn": [
                 "paragonie/constant_time_encoding-3.1.3.0",
                 "symfony/polyfill-php82-1.43.0.0"
@@ -15213,7 +15510,7 @@
         {
             "ref": "pxlrbt/filament-activity-log-2.2.0.0",
             "dependsOn": [
-                "filament/filament-4.15.1.0",
+                "filament/filament-4.17.6.0",
                 "spatie/laravel-activitylog-5.1.1.0"
             ]
         },
@@ -15348,8 +15645,8 @@
             "ref": "spatie/flare-client-php-1.11.1.0",
             "dependsOn": [
                 "spatie/backtrace-1.8.2.0",
-                "symfony/http-foundation-8.1.8.0",
-                "symfony/mime-8.1.7.0",
+                "symfony/http-foundation-8.2.1.0",
+                "symfony/mime-8.2.1.0",
                 "symfony/process-8.1.7.0",
                 "symfony/var-dumper-8.1.7.0"
             ]
@@ -15361,8 +15658,8 @@
                 "spatie/error-solutions-1.1.3.0",
                 "spatie/flare-client-php-1.11.1.0",
                 "symfony/console-8.1.8.0",
-                "symfony/http-foundation-8.1.8.0",
-                "symfony/mime-8.1.7.0",
+                "symfony/http-foundation-8.2.1.0",
+                "symfony/mime-8.2.1.0",
                 "symfony/var-dumper-8.1.7.0"
             ]
         },
@@ -15378,7 +15675,7 @@
         {
             "ref": "spatie/laravel-ignition-2.12.0.0",
             "dependsOn": [
-                "nesbot/carbon-3.14.2.0",
+                "nesbot/carbon-3.15.2.0",
                 "spatie/ignition-1.16.0.0",
                 "symfony/console-8.1.8.0",
                 "symfony/var-dumper-8.1.7.0"
@@ -15419,14 +15716,14 @@
             ]
         },
         {
-            "ref": "spomky-labs/cbor-php-3.4.2.0",
+            "ref": "spomky-labs/cbor-php-3.5.0.0",
             "dependsOn": [
                 "brick/math-1.0.0.0",
                 "symfony/polyfill-php81-1.38.1.0"
             ]
         },
         {
-            "ref": "spomky-labs/pki-framework-1.6.3.0",
+            "ref": "spomky-labs/pki-framework-1.6.4.0",
             "dependsOn": [
                 "brick/math-1.0.0.0"
             ]
@@ -15478,7 +15775,7 @@
             ]
         },
         {
-            "ref": "symfony/filesystem-8.1.6.0",
+            "ref": "symfony/filesystem-8.2.1.0",
             "dependsOn": [
                 "symfony/deprecation-contracts-3.7.1.0",
                 "symfony/polyfill-ctype-1.37.0.0",
@@ -15489,42 +15786,43 @@
             "ref": "symfony/finder-8.1.8.0"
         },
         {
-            "ref": "symfony/html-sanitizer-8.1.8.0",
+            "ref": "symfony/html-sanitizer-8.2.1.0",
             "dependsOn": [
                 "league/uri-7.8.1.0"
             ]
         },
         {
-            "ref": "symfony/http-foundation-8.1.8.0",
+            "ref": "symfony/http-foundation-8.2.1.0",
             "dependsOn": [
                 "symfony/deprecation-contracts-3.7.1.0",
+                "symfony/polyfill-deepclone-1.44.1.0",
                 "symfony/polyfill-mbstring-1.43.0.0"
             ]
         },
         {
-            "ref": "symfony/http-kernel-8.1.8.0",
+            "ref": "symfony/http-kernel-8.1.14.0",
             "dependsOn": [
                 "psr/log-3.0.2.0",
                 "symfony/deprecation-contracts-3.7.1.0",
                 "symfony/error-handler-8.1.8.0",
                 "symfony/event-dispatcher-8.1.5.0",
-                "symfony/http-foundation-8.1.8.0",
+                "symfony/http-foundation-8.2.1.0",
                 "symfony/polyfill-ctype-1.37.0.0"
             ]
         },
         {
-            "ref": "symfony/mailer-8.1.7.0",
+            "ref": "symfony/mailer-8.1.14.0",
             "dependsOn": [
                 "egulias/email-validator-4.0.4.0",
                 "psr/event-dispatcher-1.0.0.0",
                 "psr/log-3.0.2.0",
                 "symfony/event-dispatcher-8.1.5.0",
-                "symfony/mime-8.1.7.0",
+                "symfony/mime-8.2.1.0",
                 "symfony/service-contracts-3.7.3.0"
             ]
         },
         {
-            "ref": "symfony/mime-8.1.7.0",
+            "ref": "symfony/mime-8.2.1.0",
             "dependsOn": [
                 "symfony/polyfill-intl-idn-1.43.0.0",
                 "symfony/polyfill-mbstring-1.43.0.0"
@@ -15532,6 +15830,9 @@
         },
         {
             "ref": "symfony/polyfill-ctype-1.37.0.0"
+        },
+        {
+            "ref": "symfony/polyfill-deepclone-1.44.1.0"
         },
         {
             "ref": "symfony/polyfill-iconv-1.43.0.0"
@@ -15561,6 +15862,9 @@
             "ref": "symfony/polyfill-php82-1.43.0.0"
         },
         {
+            "ref": "symfony/polyfill-php83-1.44.1.0"
+        },
+        {
             "ref": "symfony/polyfill-php84-1.43.0.0"
         },
         {
@@ -15568,6 +15872,9 @@
         },
         {
             "ref": "symfony/polyfill-php86-1.43.0.0"
+        },
+        {
+            "ref": "symfony/polyfill-time-1.42.0.0"
         },
         {
             "ref": "symfony/polyfill-uuid-1.43.0.0"
@@ -15592,17 +15899,17 @@
             "ref": "symfony/psr-http-message-bridge-8.1.0.0",
             "dependsOn": [
                 "psr/http-message-2.0.0.0",
-                "symfony/http-foundation-8.1.8.0"
+                "symfony/http-foundation-8.2.1.0"
             ]
         },
         {
-            "ref": "symfony/routing-8.1.8.0",
+            "ref": "symfony/routing-8.1.14.0",
             "dependsOn": [
                 "symfony/deprecation-contracts-3.7.1.0"
             ]
         },
         {
-            "ref": "symfony/serializer-8.1.8.0",
+            "ref": "symfony/serializer-8.1.14.0",
             "dependsOn": [
                 "symfony/deprecation-contracts-3.7.1.0",
                 "symfony/polyfill-ctype-1.37.0.0"
@@ -15659,7 +15966,7 @@
             ]
         },
         {
-            "ref": "symfony/yaml-8.1.8.0",
+            "ref": "symfony/yaml-8.1.14.0",
             "dependsOn": [
                 "symfony/polyfill-ctype-1.37.0.0"
             ]
@@ -15674,7 +15981,7 @@
             ]
         },
         {
-            "ref": "ueberdosis/tiptap-php-2.2.0.0",
+            "ref": "ueberdosis/tiptap-php-2.2.1.0",
             "dependsOn": [
                 "scrivo/highlight.php-9.18.1.10",
                 "spatie/shiki-php-2.4.0.0"
@@ -15697,24 +16004,24 @@
             "ref": "web-auth/cose-lib-4.8.2.0",
             "dependsOn": [
                 "brick/math-1.0.0.0",
-                "spomky-labs/pki-framework-1.6.3.0"
+                "spomky-labs/pki-framework-1.6.4.0"
             ]
         },
         {
-            "ref": "web-auth/webauthn-lib-5.3.9.0",
+            "ref": "web-auth/webauthn-lib-5.3.19.0",
             "dependsOn": [
                 "paragonie/constant_time_encoding-3.1.3.0",
                 "phpdocumentor/reflection-docblock-6.0.3.0",
                 "psr/clock-1.0.0.0",
                 "psr/event-dispatcher-1.0.0.0",
                 "psr/log-3.0.2.0",
-                "spomky-labs/cbor-php-3.4.2.0",
-                "spomky-labs/pki-framework-1.6.3.0",
+                "spomky-labs/cbor-php-3.5.0.0",
+                "spomky-labs/pki-framework-1.6.4.0",
                 "symfony/clock-8.1.0.0",
                 "symfony/deprecation-contracts-3.7.1.0",
                 "symfony/property-access-8.1.4.0",
                 "symfony/property-info-8.1.8.0",
-                "symfony/serializer-8.1.8.0",
+                "symfony/serializer-8.1.14.0",
                 "symfony/uid-8.1.8.0",
                 "web-auth/cose-lib-4.8.2.0"
             ]
@@ -15734,7 +16041,7 @@
         {
             "ref": "zbateson/mail-mime-parser-4.0.6.0",
             "dependsOn": [
-                "guzzlehttp/psr7-2.13.1.0",
+                "guzzlehttp/psr7-2.13.7.0",
                 "php-di/php-di-7.1.1.0",
                 "psr/log-3.0.2.0",
                 "zbateson/mb-wrapper-3.0.1.0",
@@ -15751,7 +16058,7 @@
         {
             "ref": "zbateson/stream-decorators-3.0.2.0",
             "dependsOn": [
-                "guzzlehttp/psr7-2.13.1.0",
+                "guzzlehttp/psr7-2.13.7.0",
                 "zbateson/mb-wrapper-3.0.1.0"
             ]
         },
@@ -15765,23 +16072,23 @@
                 "dutchcodingcompany/filament-socialite-3.2.1.0",
                 "eightcedars/filament-inactivity-guard-1.1.0.0",
                 "erusev/parsedown-1.8.0.0",
-                "filament/actions-4.15.1.0",
-                "filament/filament-4.15.1.0",
-                "filament/forms-4.15.1.0",
-                "filament/notifications-4.15.1.0",
-                "filament/tables-4.15.1.0",
-                "guzzlehttp/guzzle-7.15.5.0",
+                "filament/actions-4.17.6.0",
+                "filament/filament-4.17.6.0",
+                "filament/forms-4.17.6.0",
+                "filament/notifications-4.17.6.0",
+                "filament/tables-4.17.6.0",
+                "guzzlehttp/guzzle-7.18.0.0",
                 "jeffgreco13/filament-breezy-3.2.8.0",
                 "kirschbaum-development/commentions-0.7.10.0",
-                "laravel/framework-13.35.0.0",
-                "laravel/mcp-0.5.9.0",
+                "laravel/framework-13.46.0.0",
+                "laravel/mcp-1.4.0.0",
                 "laravel/passport-13.9.0.0",
                 "laravel/prompts-0.3.25.0",
                 "laravel/sanctum-4.3.3.0",
                 "laravel/tinker-3.0.2.0",
                 "league/flysystem-aws-s3-v3-3.35.3.0",
                 "leandrocfe/filament-apex-charts-5.1.4.0",
-                "livewire/livewire-3.8.10.0",
+                "livewire/livewire-3.8.14.0",
                 "mangoldsecurity/filament-settings-2.4.0.0",
                 "nwidart/laravel-modules-11.1.10.0",
                 "pxlrbt/filament-activity-log-2.2.0.0",
@@ -15795,9 +16102,9 @@
                 "filament/upgrade-4.15.1.0",
                 "fruitcake/laravel-debugbar-4.4.4.0",
                 "larastan/larastan-3.13.0.0",
-                "laravel/boost-2.4.8.0",
+                "laravel/boost-2.11.1.0",
                 "laravel/dusk-8.7.1.0",
-                "laravel/pint-1.32.1.0",
+                "laravel/pint-1.32.3.0",
                 "laravel/sail-1.68.0.0",
                 "mockery/mockery-1.6.15.0",
                 "nunomaduro/collision-8.9.5.0",

@@ -71,6 +71,20 @@ abstract class BaseManageEntityTool extends Tool
     }
 
     /**
+     * Get the tool's display title.
+     * Kept short because it is sent twice per tool in tools/list
+     * (ManageAuditItemTool → Audit Items).
+     */
+    public function title(): string
+    {
+        if ($this->title !== '') {
+            return $this->title;
+        }
+
+        return Str::headline(Str::plural($this->entityType()));
+    }
+
+    /**
      * Get the tool description.
      * Derived from EntityConfig by default.
      */

@@ -23,6 +23,8 @@ class ManageChecklistTool extends Tool
 {
     protected string $name = 'ManageChecklist';
 
+    protected string $title = 'Checklists';
+
     protected string $description = 'Manage checklists: list, get, create, update, delete, approve.';
 
     /**
