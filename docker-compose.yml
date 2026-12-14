@@ -26,7 +26,7 @@ services:
     environment:
       APP_NAME: OpenGRC
       APP_ENV: local
-      APP_DEBUG: "true"
+      APP_DEBUG: ${APP_DEBUG:-false}
       APP_KEY: ${APP_KEY:-}
       APP_URL: http://localhost:8080
 
@@ -37,8 +37,9 @@ services:
       DB_USERNAME: opengrc_user
       DB_PASSWORD: opengrc_password
 
-      ADMIN_EMAIL: admin@opengrc.local
-      ADMIN_PASSWORD: admin123
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@opengrc.local}
+      # Empty means a random password is generated and printed once in the log.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
 
       CACHE_DRIVER: file
       SESSION_DRIVER: file

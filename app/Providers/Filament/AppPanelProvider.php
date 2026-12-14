@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
+use App\Http\Middleware\CheckPasswordReset;
 use DB;
 use DutchCodingCompany\FilamentSocialite\FilamentSocialitePlugin;
 use DutchCodingCompany\FilamentSocialite\Provider;
@@ -165,6 +166,8 @@ class AppPanelProvider extends PanelProvider
             ->authGuard('web')
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+                // Persistent, so Livewire updates from panel pages are checked too.
+                CheckPasswordReset::class,
+            ], isPersistent: true);
     }
 }

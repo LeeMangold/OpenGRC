@@ -61,6 +61,9 @@ cp .env.docker.example .env
 docker compose up -d
 ```
 
+On first start the container creates an admin account with a random password and prints
+it once in `docker compose logs app`. You will be asked to change it at first sign-in.
+
 To install directly onto a server instead:
 
 ```bash
