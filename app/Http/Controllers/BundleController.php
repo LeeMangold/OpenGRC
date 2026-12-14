@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ControlCategory;
+use App\Enums\ControlEnforcementCategory;
+use App\Enums\ControlType;
 use App\Models\Bundle;
 use App\Models\Standard;
+use BackedEnum;
 use Exception;
 use Filament\Notifications\Notification;
 use Http;
@@ -129,9 +133,9 @@ class BundleController extends Controller
                         'description' => $control['description'],
                         'discussion' => $control['discussion'] ?? null,
                         'test' => $control['test'] ?? null,
-                        'type' => $control['type'],
-                        'category' => $control['category'],
-                        'enforcement' => $control['enforcement'],
+                        'type' => self::normalizeEnum(ControlType::class, $control['type'] ?? null, ControlType::OTHER),
+                        'category' => self::normalizeEnum(ControlCategory::class, $control['category'] ?? null, ControlCategory::OTHER),
+                        'enforcement' => self::normalizeEnum(ControlEnforcementCategory::class, $control['enforcement'] ?? null, ControlEnforcementCategory::OTHER),
                     ]
                 );
             }
@@ -176,5 +180,35 @@ class BundleController extends Controller
             ->body('Latest Repository content has been retrieved successfully!')
             ->send();
 
+    }
+
+    /**
+     * Map a bundle value onto one of the app's control enums.
+     *
+     * Bundles carry their framework's own vocabulary (OWASP SAMM business
+     * functions, ASVS levels and so on), which the enum-backed control columns
+     * cannot store. Values match case-insensitively; anything else falls back.
+     *
+     * @template T of BackedEnum
+     *
+     * @param  class-string<T>  $enum
+     * @param  T  $fallback
+     * @return T
+     */
+    public static function normalizeEnum(string $enum, mixed $value, BackedEnum $fallback): BackedEnum
+    {
+        if (! is_string($value)) {
+            return $fallback;
+        }
+
+        $value = trim($value);
+
+        foreach ($enum::cases() as $case) {
+            if (strcasecmp((string) $case->value, $value) === 0) {
+                return $case;
+            }
+        }
+
+        return $fallback;
     }
 }
