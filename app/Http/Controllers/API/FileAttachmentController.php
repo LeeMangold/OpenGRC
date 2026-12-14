@@ -15,6 +15,8 @@ class FileAttachmentController extends BaseApiController
 
     protected array $showRelations = [];
 
+    protected array $allowedWith = ['audit', 'auditItem', 'dataRequest'];
+
     protected array $searchableFields = ['filename', 'original_filename'];
 
     protected array $sortableFields = ['id', 'filename', 'created_at', 'updated_at'];

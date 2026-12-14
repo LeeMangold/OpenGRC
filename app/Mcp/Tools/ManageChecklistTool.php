@@ -3,11 +3,13 @@
 namespace App\Mcp\Tools;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\Survey;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -161,7 +163,15 @@ class ManageChecklistTool extends Tool
 
         try {
             validator($validated, [
-                'data.survey_template_id' => 'required|exists:survey_templates,id',
+                // Same choice as the Filament checklist form: active internal checklist templates only.
+                'data.survey_template_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('survey_templates', 'id')
+                        ->where('type', SurveyType::INTERNAL_CHECKLIST->value)
+                        ->where('status', SurveyTemplateStatus::ACTIVE->value)
+                        ->whereNull('deleted_at'),
+                ],
                 'data.title' => 'nullable|string|max:255',
                 'data.description' => 'nullable|string',
                 'data.assigned_to_id' => 'nullable|exists:users,id',

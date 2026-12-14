@@ -5,7 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\SurveyTemplate;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class ChecklistTemplateController extends BaseApiController
@@ -18,16 +18,23 @@ class ChecklistTemplateController extends BaseApiController
 
     protected array $showRelations = ['questions', 'defaultAssignee', 'createdBy'];
 
+    protected array $allowedWith = ['questions', 'defaultAssignee', 'createdBy'];
+
+    protected array $parentAuthorizedRelations = ['questions'];
+
     protected array $searchableFields = ['title', 'description'];
 
     protected array $sortableFields = ['id', 'title', 'status', 'recurrence_frequency', 'next_checklist_due_at', 'created_at', 'updated_at'];
 
     /**
-     * Filter to only show checklist templates (INTERNAL_CHECKLIST type).
+     * Checklist templates are survey templates of the internal checklist type: every
+     * lookup is scoped to it, so another template type's id is a 404 here.
+     *
+     * @return Builder<SurveyTemplate>
      */
-    protected function applyIndexFilters($query, Request $request)
+    protected function baseQuery(): Builder
     {
-        return $query->where('type', SurveyType::INTERNAL_CHECKLIST);
+        return SurveyTemplate::query()->checklists();
     }
 
     protected function validateStore(Request $request): array
@@ -63,21 +70,5 @@ class ChecklistTemplateController extends BaseApiController
             'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
             'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
         ]);
-    }
-
-    /**
-     * Override show to filter by type.
-     */
-    public function show(Request $request, int $id): JsonResponse
-    {
-        $this->authorize('view', SurveyTemplate::class);
-
-        $template = SurveyTemplate::checklists()
-            ->with($this->showRelations)
-            ->findOrFail($id);
-
-        return response()->json([
-            'data' => $template,
-        ], JsonResponse::HTTP_OK);
     }
 }

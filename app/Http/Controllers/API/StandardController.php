@@ -16,6 +16,8 @@ class StandardController extends BaseApiController
 
     protected array $showRelations = ['controls', 'programs'];
 
+    protected array $allowedWith = ['controls', 'programs', 'audits'];
+
     protected array $searchableFields = ['code', 'title', 'description'];
 
     protected array $sortableFields = ['id', 'code', 'title', 'status', 'created_at', 'updated_at'];
