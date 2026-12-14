@@ -7,9 +7,9 @@ use App\Enums\SurveyStatus;
 use App\Filament\Vendor\Resources\SurveyResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
-use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use App\Notifications\DropdownNotification;
+use App\Services\SurveyAttachmentSync;
 use App\Services\VendorRiskScoringService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -26,7 +26,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 class RespondToSurvey extends Page implements HasForms
 {
@@ -175,6 +174,8 @@ class RespondToSurvey extends Page implements HasForms
                 ->disk(config('filesystems.default'))
                 ->directory('survey-attachments')
                 ->visibility('private')
+                ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
+                    && SurveyAttachmentSync::isAttached($this->record, $question, $file))
                 ->maxSize(10240), // 10MB
 
             default => TextInput::make($fieldName)
@@ -267,40 +268,19 @@ class RespondToSurvey extends Page implements HasForms
 
     /**
      * Sync file attachments for a survey answer.
+     *
+     * @param  list<string>  $freshPaths  paths this request stored from new uploads
      */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths): void
+    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths = []): void
     {
-        $filePaths = is_array($filePaths) ? $filePaths : ($filePaths ? [$filePaths] : []);
-        $disk = config('filesystems.default');
-
-        // Get current attachment paths
-        $existingPaths = $answer->attachments->pluck('file_path')->toArray();
-
-        // Delete attachments that are no longer in the form
-        foreach ($answer->attachments as $attachment) {
-            if (! in_array($attachment->file_path, $filePaths)) {
-                // Delete the file from storage
-                Storage::disk($disk)->delete($attachment->file_path);
-                $attachment->delete();
-            }
-        }
-
-        // Add new attachments
-        foreach ($filePaths as $filePath) {
-            if (! in_array($filePath, $existingPaths) && Storage::disk($disk)->exists($filePath)) {
-                SurveyAttachment::create([
-                    'survey_answer_id' => $answer->id,
-                    'file_name' => basename($filePath),
-                    'file_path' => $filePath,
-                    'file_size' => Storage::disk($disk)->size($filePath),
-                    'uploaded_by' => null, // Vendor user, not a User model
-                ]);
-            }
-        }
+        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'survey-attachments', null);
     }
 
     public function submit(): void
     {
+        // Raw form state (statePath 'data') before getState() stores new uploads,
+        // to tell the stored uploads apart from paths the client submitted.
+        $rawState = $this->data ?? [];
         $data = $this->form->getState();
 
         // Validate required questions
@@ -347,7 +327,7 @@ class RespondToSurvey extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
             } else {
                 SurveyAnswer::updateOrCreate(
                     [

@@ -153,6 +153,7 @@ class VendorResource extends Resource
                             ->maxLength(65535)
                             ->columnSpanFull(),
                         FileUpload::make('logo')
+                            ->preventFilePathTampering()
                             ->label(__('Logo'))
                             ->disk(config('filesystems.default'))
                             ->directory('vendor-logos')

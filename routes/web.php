@@ -1,8 +1,9 @@
 <?php
 
+use App\Http\Controllers\MediaProxyController;
+use App\Http\Controllers\PrivateFileController;
 use App\Livewire\PasswordResetPage;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Socialite\Facades\Socialite;
 
 // Health check endpoint for load balancers and Docker health checks
@@ -23,12 +24,13 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/app/reset-password', PasswordResetPage::class)->name('password-reset-page');
 
-    Route::get('/app/priv-storage/{filepath}', function ($filepath) {
-        return Storage::disk('private')->download($filepath);
-    })->where('filepath', '.*')->name('priv-storage');
+    // The private disk's `url`: Filament upload previews and download links point here.
+    Route::get('/app/priv-storage/{filepath}', [PrivateFileController::class, 'show'])
+        ->where('filepath', '.*')
+        ->name('priv-storage');
 
     // Media proxy route for serving private S3/cloud storage files
-    Route::get('/media/{path}', [\App\Http\Controllers\MediaProxyController::class, 'show'])
+    Route::get('/media/{path}', [MediaProxyController::class, 'show'])
         ->where('path', '.*')
         ->name('media.show');
 

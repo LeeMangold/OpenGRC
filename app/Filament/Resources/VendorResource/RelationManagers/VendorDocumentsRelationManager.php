@@ -55,6 +55,7 @@ class VendorDocumentsRelationManager extends RelationManager
                     ->columnSpanFull(),
 
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->label('Document File')
                     ->required()
                     ->disk(config('filesystems.default'))

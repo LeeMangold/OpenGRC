@@ -436,6 +436,7 @@ class AssetResource extends Resource
                             ->columnSpanFull(),
 
                         FileUpload::make('image_url')
+                            ->preventFilePathTampering()
                             ->image()
                             ->label('Asset Image')
                             ->columnSpanFull(),

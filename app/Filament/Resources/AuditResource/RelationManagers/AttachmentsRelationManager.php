@@ -31,6 +31,7 @@ class AttachmentsRelationManager extends RelationManager
                     ->columnSpanFull()
                     ->required(),
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->downloadable()
                     ->openable()
                     ->columnSpanFull()

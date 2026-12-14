@@ -7,8 +7,8 @@ use App\Enums\SurveyStatus;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
-use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
+use App\Services\SurveyAttachmentSync;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
@@ -23,7 +23,6 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 
 class RespondToChecklist extends Page implements HasForms
@@ -169,6 +168,8 @@ class RespondToChecklist extends Page implements HasForms
                 ->disk(config('filesystems.default'))
                 ->directory('checklist-attachments')
                 ->visibility('private')
+                ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
+                    && SurveyAttachmentSync::isAttached($this->record, $question, $file))
                 ->maxSize(10240),
 
             default => TextInput::make($fieldName)
@@ -255,35 +256,21 @@ class RespondToChecklist extends Page implements HasForms
             ->send();
     }
 
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths): void
+    /**
+     * Sync file attachments for a survey answer.
+     *
+     * @param  list<string>  $freshPaths  paths this request stored from new uploads
+     */
+    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths = []): void
     {
-        $filePaths = is_array($filePaths) ? $filePaths : ($filePaths ? [$filePaths] : []);
-        $disk = config('filesystems.default');
-
-        $existingPaths = $answer->attachments->pluck('file_path')->toArray();
-
-        foreach ($answer->attachments as $attachment) {
-            if (! in_array($attachment->file_path, $filePaths)) {
-                Storage::disk($disk)->delete($attachment->file_path);
-                $attachment->delete();
-            }
-        }
-
-        foreach ($filePaths as $filePath) {
-            if (! in_array($filePath, $existingPaths) && Storage::disk($disk)->exists($filePath)) {
-                SurveyAttachment::create([
-                    'survey_answer_id' => $answer->id,
-                    'file_name' => basename($filePath),
-                    'file_path' => $filePath,
-                    'file_size' => Storage::disk($disk)->size($filePath),
-                    'uploaded_by' => auth()->id(),
-                ]);
-            }
-        }
+        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'checklist-attachments', auth()->id());
     }
 
     public function submit(): void
     {
+        // Raw form state (statePath 'data') before getState() stores new uploads,
+        // to tell the stored uploads apart from paths the client submitted.
+        $rawState = $this->data ?? [];
         $data = $this->form->getState();
 
         // Validate required questions
@@ -329,7 +316,7 @@ class RespondToChecklist extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
             } else {
                 SurveyAnswer::updateOrCreate(
                     [

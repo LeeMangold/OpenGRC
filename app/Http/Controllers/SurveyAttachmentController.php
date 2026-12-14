@@ -2,28 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Responses\StoredFileResponse;
 use App\Models\SurveyAttachment;
+use App\Models\User;
+use App\Services\StoredFileAuthorizer;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SurveyAttachmentController extends Controller
 {
     /**
-     * Download a survey attachment (authenticated users only).
+     * Download a survey attachment for a user who may view its survey.
      */
-    public function download(Request $request, SurveyAttachment $attachment): StreamedResponse
+    public function download(Request $request, StoredFileAuthorizer $authorizer, SurveyAttachment $attachment): StreamedResponse
     {
-        // Verify the file exists
-        $disk = $attachment->getStorageDisk();
+        $user = $request->user();
 
-        if (! Storage::disk($disk)->exists($attachment->file_path)) {
-            abort(404, 'File not found');
-        }
+        abort_unless($user instanceof User && $authorizer->canViewSurveyAttachment($user, $attachment), 404);
 
-        return Storage::disk($disk)->download(
-            $attachment->file_path,
-            $attachment->file_name
-        );
+        return StoredFileResponse::make($attachment->getStorageDisk(), $attachment->file_path, $attachment->file_name, forceDownload: true);
     }
 }

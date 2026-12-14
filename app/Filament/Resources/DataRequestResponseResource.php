@@ -32,9 +32,16 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class DataRequestResponseResource extends Resource
 {
+    /**
+     * Request attribute listing the attachment paths stored from uploads in
+     * the current request.
+     */
+    private const STORED_UPLOADS = 'data_request_response.stored_uploads';
+
     protected static ?string $model = DataRequestResponse::class;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
@@ -235,6 +242,19 @@ class DataRequestResponseResource extends Resource
                                     ->maxLength(1024)
                                     ->required(),
                                 FileUpload::make('file_path')
+                                    // The relationship repeater validates each item again after
+                                    // its uploads are stored, so also accept a path stored by this
+                                    // field earlier in the same request.
+                                    ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => in_array($file, request()->attributes->get(self::STORED_UPLOADS, []), true))
+                                    ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): ?string {
+                                        $path = $component->saveUploadedFile($file);
+
+                                        if ($path !== null) {
+                                            request()->attributes->set(self::STORED_UPLOADS, [...request()->attributes->get(self::STORED_UPLOADS, []), $path]);
+                                        }
+
+                                        return $path;
+                                    })
                                     ->label('File')
                                     ->required()
                                     ->preserveFilenames()

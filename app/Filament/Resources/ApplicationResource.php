@@ -99,6 +99,7 @@ class ApplicationResource extends Resource
                     ->preload()
                     ->required(),
                 FileUpload::make('logo')
+                    ->preventFilePathTampering()
                     ->label(__('Logo'))
                     ->disk(config('filesystems.default'))
                     ->directory('application-logos')

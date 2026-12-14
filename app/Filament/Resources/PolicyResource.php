@@ -152,6 +152,7 @@ class PolicyResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         FileUpload::make('document_path')
+                            ->preventFilePathTampering()
                             ->label('Upload Policy Document')
                             ->acceptedFileTypes(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
                             ->maxSize(10240)
