@@ -2,10 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Models\Bundle;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Bundle>
+ * @extends Factory<Bundle>
  */
 class BundleFactory extends Factory
 {
@@ -17,14 +18,14 @@ class BundleFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => 'Bundle-'.$this->faker->unique()->numberBetween(1, 100),
+            'code' => 'Bundle-'.$this->faker->unique()->bothify('????-####'),
             'name' => $this->faker->sentence,
             'version' => $this->faker->numerify('#.#.#'),
             'description' => $this->faker->paragraph,
             'authority' => $this->faker->name,
             'source_url' => $this->faker->url,
-            'filename' => $this->faker->slug.'.zip',
             'image' => $this->faker->slug.'.jpg',
+            'repo_url' => 'https://example.com/bundles/'.$this->faker->slug.'.json',
             'type' => 'Standard',
         ];
     }
