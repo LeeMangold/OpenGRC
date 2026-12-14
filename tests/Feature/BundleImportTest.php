@@ -18,12 +18,8 @@ class BundleImportTest extends TestCase
 
     private function importBundleWithControls(array $controls): Bundle
     {
-        $bundle = Bundle::forceCreate([
+        $bundle = Bundle::factory()->create([
             'code' => 'TEST-BUNDLE',
-            'name' => 'Test Bundle',
-            'version' => '1.0',
-            'description' => 'A bundle for tests',
-            'authority' => 'Test Authority',
             'repo_url' => 'https://bundles.example.test/TEST-BUNDLE.json',
         ]);
 
