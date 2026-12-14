@@ -42,6 +42,9 @@ class EditDataRequestResponse extends EditRecord
         return Action::make('submit')
             ->label('Submit Response')
             ->color('success')
+            // Validate before the confirmation modal opens. A validation error thrown
+            // from action() leaves the modal open over the form, hiding the error.
+            ->mountUsing(fn () => $this->form->validate())
             ->action(function () {
                 $this->shouldSubmit = true;
                 $this->save(false);
