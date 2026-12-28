@@ -100,6 +100,21 @@ Questions and ideas are best raised in
 
 ## Security
 
+OpenGRC holds sensitive information about your security program, including risks, control
+gaps and audit evidence. If you host it yourself, we encourage you to:
+
+- Keep it off the open internet. Run it on an internal network, or put it behind a VPN or
+  zero-trust access.
+- Put a web application firewall (WAF) in front of it, even when access is already
+  restricted.
+- Update often. Updates include security fixes for OpenGRC and for the packages it depends
+  on.
+
+If you installed directly onto a server from a git clone, `./update.sh` pulls the latest
+code, installs dependencies, runs database migrations and rebuilds the frontend. Back up
+your database and `.env` file first. The script runs `git stash`, so local changes to
+tracked files are set aside and not restored.
+
 Please do not report security issues in public issues. See [SECURITY.md](SECURITY.md) for
 how to report a vulnerability, or use the contact details published at
 [opengrc.com/.well-known/security.txt](https://opengrc.com/.well-known/security.txt).
