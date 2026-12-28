@@ -3,56 +3,30 @@ set -e
 
 echo "Starting OpenGRC container..."
 
-# Refuse an operator-supplied ADMIN_PASSWORD that is a published default or
-# too short. An empty ADMIN_PASSWORD is fine: one is generated.
-check_admin_password() {
-    if [ -z "${ADMIN_PASSWORD:-}" ]; then
-        return 0
-    fi
+# A key generated here would be lost with the container, along with everything encrypted by it
+if [ -z "$APP_KEY" ]; then
+    echo "Error: APP_KEY is not set. Generate one with: echo \"base64:\$(openssl rand -base64 32)\"" >&2
+    exit 1
+fi
 
-    case "$ADMIN_PASSWORD" in
+# The first administrator's password must be set, not a published default, and
+# long enough.
+check_admin_password() {
+    case "${ADMIN_PASSWORD:-}" in
+        "")
+            echo "Error: ADMIN_PASSWORD is not set. It is needed to create the first administrator." >&2
+            return 1
+            ;;
         admin123|secure-admin-password)
-            echo "Error: ADMIN_PASSWORD is a published default password. Set another one, or leave it empty to have one generated." >&2
+            echo "Error: ADMIN_PASSWORD is a published default password. Set another one." >&2
             return 1
             ;;
     esac
 
     if [ "${#ADMIN_PASSWORD}" -lt 12 ]; then
-        echo "Error: ADMIN_PASSWORD must be at least 12 characters. Set a longer one, or leave it empty to have one generated." >&2
+        echo "Error: ADMIN_PASSWORD must be at least 12 characters." >&2
         return 1
     fi
-}
-
-# Create the first admin user. With no ADMIN_PASSWORD set, generate a random one
-# and print it once, before the account is created, so an interrupted start
-# cannot lose it. A password the operator supplied is never printed. Either way
-# the admin must change the password at first sign-in.
-create_admin_user() {
-    admin_email="${ADMIN_EMAIL:-admin@opengrc.local}"
-    admin_password="${ADMIN_PASSWORD:-}"
-
-    if [ -z "$admin_password" ]; then
-        admin_password=$(php -r 'echo bin2hex(random_bytes(12));')
-        if [ -z "$admin_password" ]; then
-            echo "Error: could not generate an admin password." >&2
-            return 1
-        fi
-
-        echo "=================================================================="
-        echo " OpenGRC admin account"
-        echo ""
-        echo "   Email:    $admin_email"
-        echo "   Password: $admin_password"
-        echo ""
-        echo " Sign in with this password. You will be asked to change it at"
-        echo " first sign-in. It is shown only this once. If this first start"
-        echo " fails, the next start generates a new one."
-        echo "=================================================================="
-    fi
-
-    php artisan opengrc:create-user --require-password-reset -- "$admin_email" "$admin_password"
-
-    unset admin_password
 }
 
 # Wait for database to be ready (if using external database)
@@ -104,14 +78,8 @@ if [ "$USER_COUNT" = "0" ]; then
     # Stop before anything is created if the supplied password is weak.
     check_admin_password || exit 1
 
-    # Generate APP_KEY if not set
-    if [ -z "$APP_KEY" ]; then
-        echo "Generating application key..."
-        php artisan key:generate --force
-    fi
-
     php artisan db:seed --class=SettingsSeeder --force
-    create_admin_user
+    php artisan opengrc:create-user --require-password-reset -- "${ADMIN_EMAIL:-admin@opengrc.local}" "$ADMIN_PASSWORD"
     php artisan db:seed --class=RolePermissionSeeder --force
     php artisan settings:set general.name "${APP_NAME:-OpenGRC}"
     php artisan settings:set general.url "${APP_URL:-http://localhost}"

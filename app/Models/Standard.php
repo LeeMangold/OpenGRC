@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Aliziodev\LaravelTaxonomy\Traits\HasTaxonomy;
+use App\Casts\SanitizedHtml;
 use App\Enums\StandardStatus;
 use App\Mcp\Traits\HasMcpSupport;
 use Eloquent;
@@ -14,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * Class Standard
@@ -54,6 +55,7 @@ class Standard extends Model
     protected $casts = [
         'id' => 'integer',
         'status' => StandardStatus::class,
+        'description' => SanitizedHtml::class,
     ];
 
     /**
