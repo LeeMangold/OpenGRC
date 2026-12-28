@@ -23,10 +23,10 @@ class SurveyPolicy
 
     public function view(Authenticatable $user, Survey $survey): bool
     {
-        // VendorUsers can view surveys assigned to their vendor OR where they are the respondent
+        // VendorUsers can view surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
             return $survey->vendor_id === $user->vendor_id
-                || $survey->respondent_email === $user->email;
+                || $user->isRespondentOf($survey);
         }
 
         return $user->can('Read '.Str::plural(class_basename($this->model)));
@@ -44,10 +44,10 @@ class SurveyPolicy
 
     public function update(Authenticatable $user, Survey $survey): bool
     {
-        // VendorUsers can update (respond to) surveys assigned to their vendor OR where they are the respondent
+        // VendorUsers can update (respond to) surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
             return $survey->vendor_id === $user->vendor_id
-                || $survey->respondent_email === $user->email;
+                || $user->isRespondentOf($survey);
         }
 
         return $user->can('Update '.Str::plural(class_basename($this->model)));

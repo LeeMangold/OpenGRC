@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\VendorSurveyAccess;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -11,8 +12,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\URL;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class VendorUser extends Authenticatable implements FilamentUser
 {
@@ -64,6 +65,39 @@ class VendorUser extends Authenticatable implements FilamentUser
     public function isPending(): bool
     {
         return ! $this->hasPassword();
+    }
+
+    /**
+     * Whether this user is the respondent a survey was sent to, which gives access to
+     * it even across vendors. An address nobody has confirmed proves nothing.
+     */
+    public function isRespondentOf(Survey $survey): bool
+    {
+        $email = VendorSurveyAccess::normalizeEmail($this->email);
+
+        return $this->email_verified_at !== null
+            && $email !== null
+            && $email === VendorSurveyAccess::normalizeEmail($survey->respondent_email);
+    }
+
+    /**
+     * The surveys isRespondentOf() accepts. The database may treat different addresses
+     * as equal (MySQL ignores accents), so it only preselects.
+     *
+     * @return array<int, int>
+     */
+    public function respondentSurveyIds(): array
+    {
+        if ($this->email_verified_at === null) {
+            return [];
+        }
+
+        return Survey::query()
+            ->where('respondent_email', $this->email)
+            ->orWhereRaw('lower(respondent_email) = ?', [VendorSurveyAccess::normalizeEmail($this->email)])
+            ->get(['id', 'respondent_email'])
+            ->filter(fn (Survey $survey): bool => $this->isRespondentOf($survey))
+            ->modelKeys();
     }
 
     public function getActivitylogOptions(): LogOptions

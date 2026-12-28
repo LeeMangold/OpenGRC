@@ -34,6 +34,8 @@ class VendorPanelProvider extends PanelProvider
             ->login(Login::class)
             ->passwordReset()
             ->emailVerification()
+            // Surveys are matched to users by email, so a new address must be confirmed before it is used
+            ->emailChangeVerification()
             ->profile()
             ->colors([
                 'primary' => Color::Teal,

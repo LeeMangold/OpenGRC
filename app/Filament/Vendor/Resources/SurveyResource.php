@@ -37,10 +37,11 @@ class SurveyResource extends Resource
     {
         $vendorUser = Auth::guard('vendor')->user();
 
-        // Show surveys where the user is the respondent OR surveys for their vendor
+        // Show surveys where the user is the respondent OR surveys for their vendor,
+        // the same rule as SurveyPolicy::view()
         return parent::getEloquentQuery()
             ->where(function (Builder $query) use ($vendorUser) {
-                $query->where('respondent_email', $vendorUser?->email)
+                $query->whereIn('id', $vendorUser?->respondentSurveyIds() ?? [])
                     ->orWhere('vendor_id', $vendorUser?->vendor_id);
             })
             ->whereIn('status', [

@@ -4,6 +4,7 @@ namespace App\Filament\Vendor\Pages\Auth;
 
 use App\Models\Survey;
 use App\Models\VendorUser;
+use App\Services\VendorSurveyAccess;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Facades\Filament;
@@ -15,11 +16,20 @@ use Filament\Notifications\Notification;
 use Filament\Pages\SimplePage;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
-use Livewire\Attributes\Url;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
+/**
+ * Public page where a survey respondent signs in, registers or sets a first
+ * password. Only visitors who opened the survey's signed link may use it. Any
+ * visitor can call the public methods below directly, so each of them goes
+ * through authorizedSurvey() first.
+ */
 class SurveyAccess extends SimplePage implements HasForms
 {
     use InteractsWithForms;
@@ -29,16 +39,13 @@ class SurveyAccess extends SimplePage implements HasForms
 
     protected static string $layout = 'filament-panels::components.layout.simple';
 
-    #[Url]
+    #[Locked]
     public ?int $survey = null;
 
-    #[Url]
-    public ?string $email = null;
-
+    #[Locked]
     public ?Survey $surveyRecord = null;
 
-    public ?VendorUser $existingUser = null;
-
+    #[Locked]
     public string $mode = 'login'; // 'login', 'register', 'set-password'
 
     public ?array $loginData = [];
@@ -52,52 +59,102 @@ class SurveyAccess extends SimplePage implements HasForms
         // Set the vendor panel context
         Filament::setCurrentPanel(Filament::getPanel('vendor'));
 
-        // Load the survey
-        if ($this->survey) {
-            $this->surveyRecord = Survey::with('vendor')->find($this->survey);
+        $surveyId = filter_var(request()->query('survey'), FILTER_VALIDATE_INT);
+        $survey = $surveyId === false ? null : Survey::find($surveyId);
+
+        // Already logged in with access to this survey (vendor member or respondent)
+        if ($survey?->vendor_id && Auth::guard('vendor')->user()?->can('view', $survey)) {
+            $this->redirectToSurvey($survey);
+
+            return;
         }
 
-        if (! $this->surveyRecord || ! $this->surveyRecord->vendor_id) {
-            abort(404, 'Survey not found.');
+        // Same answer whether the survey is missing or the visitor did not come through its signed link
+        if (! $survey || ! app(VendorSurveyAccess::class)->allows($survey)) {
+            $this->redirect(route('filament.vendor.auth.login'));
+
+            return;
         }
 
-        // Check if already logged in as vendor
+        // User doesn't have access to this survey - log them out
         if (Auth::guard('vendor')->check()) {
-            $vendorUser = Auth::guard('vendor')->user();
-
-            // Verify user can access this survey (belongs to vendor OR is the respondent)
-            if ($vendorUser->vendor_id === $this->surveyRecord->vendor_id
-                || $vendorUser->email === $this->surveyRecord->respondent_email) {
-                $this->redirectToSurvey();
-
-                return;
-            }
-
-            // User doesn't have access to this survey - log them out
             Auth::guard('vendor')->logout();
         }
 
-        // Pre-fill email from URL or survey respondent
-        $prefillEmail = $this->email ?? $this->surveyRecord->respondent_email;
+        $this->survey = $survey->id;
+        $this->surveyRecord = $survey;
 
-        // Check if a vendor user exists for this email (not scoped to survey's vendor,
+        // Check if a vendor user exists for the respondent (not scoped to survey's vendor,
         // since users can be assigned surveys for vendors they don't belong to)
-        if ($prefillEmail) {
-            $this->existingUser = VendorUser::where('email', $prefillEmail)->first();
+        if ($email = $survey->respondent_email) {
+            $existingUser = $this->findAccount($email);
 
-            if ($this->existingUser) {
-                $this->loginData['email'] = $prefillEmail;
+            $this->loginData['email'] = $existingUser->email ?? $email;
+            $this->registerData['email'] = $email;
+            $this->passwordData['email'] = $email;
 
-                if ($this->existingUser->hasPassword()) {
-                    $this->mode = 'login';
-                } else {
-                    $this->mode = 'set-password';
-                    $this->passwordData['email'] = $prefillEmail;
-                }
-            } else {
-                $this->mode = 'register';
-                $this->registerData['email'] = $prefillEmail;
-            }
+            $this->mode = match (true) {
+                $existingUser === null => 'register',
+                $existingUser->hasPassword() => 'login',
+                default => 'set-password',
+            };
+        }
+    }
+
+    /**
+     * The survey as it is now, for a visitor who still holds access to it.
+     * mount() only covers the first request, so every action calls this.
+     */
+    protected function authorizedSurvey(): Survey
+    {
+        $survey = Survey::find($this->survey);
+
+        abort_unless($survey && app(VendorSurveyAccess::class)->allows($survey), 403);
+
+        return $survey;
+    }
+
+    /**
+     * Accounts that rule out registering this address, whatever its case. The database
+     * may also match other people's addresses here (MySQL ignores accents), so use
+     * findAccount() to pick the account to act on.
+     *
+     * @return Builder<VendorUser>
+     */
+    protected function accountQuery(string $email): Builder
+    {
+        return VendorUser::query()
+            ->whereRaw('lower(email) = ?', [VendorSurveyAccess::normalizeEmail($email)]);
+    }
+
+    /**
+     * The account that uses exactly this address apart from its case. An account with
+     * the same case wins, because some databases can hold both.
+     */
+    protected function findAccount(string $email): ?VendorUser
+    {
+        $accounts = $this->accountQuery($email)
+            ->orWhere('email', $email)
+            ->get()
+            ->filter(fn (VendorUser $user): bool => VendorSurveyAccess::normalizeEmail($user->email)
+                === VendorSurveyAccess::normalizeEmail($email));
+
+        return $accounts->firstWhere('email', $email) ?? $accounts->first();
+    }
+
+    /**
+     * The visitor holds the link that was issued for the respondent's address, which
+     * confirms that address for the respondent's account. Call this only with the survey
+     * authorizedSurvey() returned and a user who has just proven to own the account.
+     */
+    protected function confirmRespondentEmail(VendorUser $user, Survey $survey): void
+    {
+        $email = VendorSurveyAccess::normalizeEmail($survey->respondent_email);
+
+        if ($user->email_verified_at === null
+            && $email !== null
+            && $email === VendorSurveyAccess::normalizeEmail($user->email)) {
+            $user->update(['email_verified_at' => now()]);
         }
     }
 
@@ -153,7 +210,7 @@ class SurveyAccess extends SimplePage implements HasForms
             ->components([
                 Placeholder::make('vendor_info')
                     ->label('')
-                    ->content(fn () => "Creating an account for {$this->surveyRecord->vendor->name}"),
+                    ->content(fn () => "Creating an account for {$this->surveyRecord?->vendor?->name}"),
                 TextInput::make('name')
                     ->label('Full Name')
                     ->required()
@@ -165,10 +222,9 @@ class SurveyAccess extends SimplePage implements HasForms
                     ->required()
                     ->maxLength(255)
                     ->autocomplete('email')
-                    ->unique(table: 'vendor_users', column: 'email', ignoreRecord: true)
-                    ->validationMessages([
-                        'unique' => 'This email is already registered. Please sign in instead.',
-                    ]),
+                    // Presentation only: register() enforces the respondent's address
+                    ->disabled(fn (): bool => filled($this->surveyRecord?->respondent_email))
+                    ->dehydrated(),
                 TextInput::make('password')
                     ->label('Password')
                     ->password()
@@ -195,8 +251,7 @@ class SurveyAccess extends SimplePage implements HasForms
                 TextInput::make('email')
                     ->label('Email')
                     ->email()
-                    ->disabled()
-                    ->dehydrated(),
+                    ->disabled(),
                 TextInput::make('password')
                     ->label('Password')
                     ->password()
@@ -215,6 +270,8 @@ class SurveyAccess extends SimplePage implements HasForms
 
     public function login(): void
     {
+        $survey = $this->authorizedSurvey();
+
         try {
             $this->rateLimit(5);
         } catch (TooManyRequestsException $exception) {
@@ -230,7 +287,7 @@ class SurveyAccess extends SimplePage implements HasForms
         $data = $this->loginForm->getState();
 
         // Find user by email (not scoped to vendor)
-        $user = VendorUser::where('email', $data['email'])->first();
+        $user = $this->findAccount($data['email']);
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             Notification::make()
@@ -242,9 +299,10 @@ class SurveyAccess extends SimplePage implements HasForms
             return;
         }
 
+        $this->confirmRespondentEmail($user, $survey);
+
         // Verify user can access this survey (belongs to vendor OR is the respondent)
-        if ($user->vendor_id !== $this->surveyRecord->vendor_id
-            && $user->email !== $this->surveyRecord->respondent_email) {
+        if (! $user->can('view', $survey)) {
             Notification::make()
                 ->title('Access denied')
                 ->body('You do not have permission to access this survey.')
@@ -254,11 +312,13 @@ class SurveyAccess extends SimplePage implements HasForms
             return;
         }
 
-        $this->loginUser($user);
+        $this->loginUser($user, $survey);
     }
 
     public function register(): void
     {
+        $survey = $this->authorizedSurvey();
+
         try {
             $this->rateLimit(3);
         } catch (TooManyRequestsException $exception) {
@@ -273,12 +333,21 @@ class SurveyAccess extends SimplePage implements HasForms
 
         $data = $this->registerForm->getState();
 
-        // Check if user already exists for this vendor
-        $existingUserForVendor = VendorUser::where('vendor_id', $this->surveyRecord->vendor_id)
-            ->where('email', $data['email'])
-            ->first();
+        $email = trim($data['email']);
 
-        if ($existingUserForVendor) {
+        // The invitation is for the respondent only, whatever the client submitted
+        if (filled($survey->respondent_email)) {
+            if (VendorSurveyAccess::normalizeEmail($email) !== VendorSurveyAccess::normalizeEmail($survey->respondent_email)) {
+                throw ValidationException::withMessages([
+                    'registerData.email' => 'Please register with the email address this survey was sent to.',
+                ]);
+            }
+
+            $email = $survey->respondent_email;
+        }
+
+        // Emails are unique across all vendors
+        if ($this->accountQuery($email)->exists()) {
             Notification::make()
                 ->title('Account already exists')
                 ->body('An account with this email already exists. Please sign in instead.')
@@ -286,35 +355,33 @@ class SurveyAccess extends SimplePage implements HasForms
                 ->send();
 
             $this->mode = 'login';
-            $this->loginData['email'] = $data['email'];
+            $this->loginData['email'] = $email;
 
             return;
         }
 
-        // Check if email exists for any vendor (database has unique constraint on email)
-        $existingUserGlobal = VendorUser::where('email', $data['email'])->first();
-
-        if ($existingUserGlobal) {
-            Notification::make()
-                ->title('Email already registered')
-                ->body('This email is already registered. Please sign in with your existing account or use a different email address.')
-                ->warning()
-                ->send();
-
-            $this->mode = 'login';
-            $this->loginData['email'] = $data['email'];
+        if (! $this->canClaimEmail($email, $survey)) {
+            $this->notifyEmailCannotBeRegistered();
 
             return;
         }
 
-        // Create the vendor user
-        $user = VendorUser::create([
-            'vendor_id' => $this->surveyRecord->vendor_id,
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => Hash::make($data['password']),
-            'email_verified_at' => now(),
-        ]);
+        try {
+            $user = VendorUser::create([
+                'vendor_id' => $survey->vendor_id,
+                'name' => $data['name'],
+                'email' => $email,
+                'password' => Hash::make($data['password']),
+                // Stays empty for an address the visitor typed in: nothing proves who owns it
+                'email_verified_at' => null,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $this->notifyEmailCannotBeRegistered();
+
+            return;
+        }
+
+        $this->confirmRespondentEmail($user, $survey);
 
         Notification::make()
             ->title('Account created')
@@ -322,27 +389,73 @@ class SurveyAccess extends SimplePage implements HasForms
             ->success()
             ->send();
 
-        $this->loginUser($user);
+        $this->loginUser($user, $survey);
+    }
+
+    /**
+     * Whether a new account may use this address: it does not belong to a revoked
+     * account and, when typed in by the visitor, is not the respondent of another
+     * vendor's survey, so nobody can occupy it before that respondent registers.
+     */
+    protected function canClaimEmail(string $email, Survey $survey): bool
+    {
+        if ($this->accountQuery($email)->withTrashed()->exists()) {
+            return false;
+        }
+
+        return filled($survey->respondent_email)
+            || ! Survey::query()
+                ->whereRaw('lower(respondent_email) = ?', [VendorSurveyAccess::normalizeEmail($email)])
+                ->where('vendor_id', '!=', $survey->vendor_id)
+                ->exists();
+    }
+
+    protected function notifyEmailCannotBeRegistered(): void
+    {
+        Notification::make()
+            ->title('Email cannot be registered')
+            ->body('This email address cannot be registered here. Please contact the person who sent you this survey.')
+            ->danger()
+            ->send();
     }
 
     public function setPassword(): void
     {
-        $data = $this->setPasswordForm->getState();
+        $survey = $this->authorizedSurvey();
 
-        if (! $this->existingUser) {
+        try {
+            $this->rateLimit(5);
+        } catch (TooManyRequestsException $exception) {
             Notification::make()
-                ->title('Error')
-                ->body('User not found. Please try again.')
+                ->title('Too many attempts')
+                ->body("Please wait {$exception->secondsUntilAvailable} seconds before trying again.")
                 ->danger()
                 ->send();
 
             return;
         }
 
-        // Update password
-        $this->existingUser->update([
-            'password' => Hash::make($data['password']),
-        ]);
+        // Only the respondent's own account, and only while it has never had a password
+        $user = filled($survey->respondent_email)
+            ? $this->findAccount($survey->respondent_email)
+            : null;
+
+        abort_unless($user && ! $user->hasPassword(), 403);
+
+        $data = $this->setPasswordForm->getState();
+
+        // Conditional, so that a password set by another request in the meantime is never
+        // replaced. A query does not apply the model's `hashed` cast.
+        $updated = VendorUser::query()
+            ->whereKey($user->getKey())
+            ->whereNull('password')
+            ->update(['password' => Hash::make($data['password'])]);
+
+        abort_unless($updated === 1, 403);
+
+        $user->refresh();
+
+        $this->confirmRespondentEmail($user, $survey);
 
         Notification::make()
             ->title('Password set')
@@ -350,32 +463,39 @@ class SurveyAccess extends SimplePage implements HasForms
             ->success()
             ->send();
 
-        $this->loginUser($this->existingUser);
+        $this->loginUser($user, $survey);
     }
 
-    protected function loginUser(VendorUser $user): void
+    protected function loginUser(VendorUser $user, Survey $survey): void
     {
+        // The account now has its own credentials
+        app(VendorSurveyAccess::class)->revoke($survey);
+
         Auth::guard('vendor')->login($user);
 
         $user->update(['last_login_at' => now()]);
 
         session()->regenerate();
 
-        $this->redirectToSurvey();
+        $this->redirectToSurvey($survey);
     }
 
-    protected function redirectToSurvey(): void
+    protected function redirectToSurvey(Survey $survey): void
     {
-        $this->redirect(route('filament.vendor.resources.surveys.respond', ['record' => $this->surveyRecord->id]));
+        $this->redirect(route('filament.vendor.resources.surveys.respond', ['record' => $survey->id]));
     }
 
     public function switchToLogin(): void
     {
+        $this->authorizedSurvey();
+
         $this->mode = 'login';
     }
 
     public function switchToRegister(): void
     {
+        $this->authorizedSurvey();
+
         $this->mode = 'register';
     }
 
