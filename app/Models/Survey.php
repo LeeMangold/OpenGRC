@@ -6,6 +6,7 @@ use App\Casts\SanitizedHtml;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Models\Concerns\Approvable;
+use App\Services\VendorSurveyAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +57,16 @@ class Survey extends Model
     {
         static::creating(function (Survey $survey) {
             if (empty($survey->access_token)) {
+                $survey->access_token = Str::random(64);
+            }
+        });
+
+        // The token link always leads to the current respondent, so whoever had it before must lose it
+        static::updating(function (Survey $survey) {
+            $respondentChanged = VendorSurveyAccess::normalizeEmail($survey->getOriginal('respondent_email'))
+                !== VendorSurveyAccess::normalizeEmail($survey->respondent_email);
+
+            if ($respondentChanged || $survey->isDirty('vendor_id')) {
                 $survey->access_token = Str::random(64);
             }
         });
@@ -181,7 +192,7 @@ class Survey extends Model
         return URL::temporarySignedRoute(
             'vendor.survey.magic-link',
             now()->addHours($expiryHours),
-            ['survey' => $this->id]
+            ['survey' => $this->id, 'respondent' => VendorSurveyAccess::respondentKey($this)]
         );
     }
 
