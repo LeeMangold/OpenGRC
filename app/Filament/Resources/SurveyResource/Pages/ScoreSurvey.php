@@ -42,6 +42,9 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
+
+        abort_unless(auth()->user()->can('update', $this->record), 403);
+
         $this->record->load(['template.questions', 'answers.question', 'vendor']);
 
         // Only allow scoring completed or pending_scoring surveys
@@ -382,12 +385,14 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
     {
         return [
             Action::make('save_scores')
+                ->authorize('update')
                 ->label(__('Save Scores'))
                 ->icon('heroicon-o-bookmark')
                 ->color('gray')
                 ->action('saveScoresOnly')
                 ->visible(fn () => $this->record->status === SurveyStatus::PENDING_SCORING),
             Action::make('complete_assessment')
+                ->authorize('update')
                 ->label(__('Complete Assessment'))
                 ->icon('heroicon-o-check-circle')
                 ->color('primary')
@@ -398,6 +403,7 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
                 ->action('completeAssessment')
                 ->visible(fn () => $this->record->status === SurveyStatus::PENDING_SCORING),
             Action::make('recalculate')
+                ->authorize('update')
                 ->label(__('Recalculate Risk Score'))
                 ->icon('heroicon-o-calculator')
                 ->color('warning')
@@ -438,6 +444,8 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
 
     public function saveScoresOnly(): void
     {
+        abort_unless(auth()->user()->can('update', $this->record), 403);
+
         $updated = $this->saveScores();
 
         Notification::make()
@@ -449,6 +457,8 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
 
     public function completeAssessment(): void
     {
+        abort_unless(auth()->user()->can('update', $this->record), 403);
+
         // Save the scores
         $this->saveScores();
 
@@ -493,6 +503,8 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
 
     public function saveAndCalculate(): void
     {
+        abort_unless(auth()->user()->can('update', $this->record), 403);
+
         // Save the scores
         $this->saveScores();
 

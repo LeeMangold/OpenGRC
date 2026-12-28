@@ -2,12 +2,14 @@
 
 namespace App\Policies;
 
-use App\Models\Audit;
 use App\Models\AuditItem;
 use App\Models\User;
 use Illuminate\Support\Str;
-use Livewire;
 
+/**
+ * Reading depends on the permission alone. Changing or deleting also takes a place on the audit
+ * team of the record itself, so both are refused when there is no record to judge.
+ */
 class AuditItemPolicy
 {
     protected string $model = AuditItem::class;
@@ -27,55 +29,49 @@ class AuditItemPolicy
         return $user->can('Create '.Str::plural(class_basename($this->model)));
     }
 
-    public function update(User $user): bool
+    public function update(User $user, ?AuditItem $auditItem = null): bool
     {
-        return $user->can('Update '.Str::plural(class_basename($this->model))) && ($this->isOwner() || $this->isMember());
+        return $user->can('Update '.Str::plural(class_basename($this->model))) && $this->isOnAuditTeam($user, $auditItem);
     }
 
-    public function delete(User $user): bool
+    public function delete(User $user, ?AuditItem $auditItem = null): bool
     {
-        return $user->can('Delete '.Str::plural(class_basename($this->model))) && ($this->isOwner() || $this->isMember());
+        return $user->can('Delete '.Str::plural(class_basename($this->model))) && $this->isOnAuditTeam($user, $auditItem);
     }
 
-    private function isOwner(): bool
+    /**
+     * Whether bulk deletion is offered at all. Each selected record is still judged by delete().
+     */
+    public function deleteAny(User $user): bool
     {
-        $type = explode('/', Livewire::originalPath())[1];
-        $audit_id = null;
-
-        if ($type === 'audits') {
-            $audit_id = explode('/', Livewire::originalPath())[2] ?? null;
-        } elseif ($type == 'audit-items') {
-            $audit_item_id = explode('/', Livewire::originalPath())[2] ?? null;
-            $audit_id = AuditItem::find($audit_item_id)->audit_id;
-        }
-
-        if (! $audit_id) {
-            return false;
-        }
-
-        $audit = Audit::find($audit_id);
-
-        return $audit && $audit->manager_id === auth()->id();
+        return $user->can('Delete '.Str::plural(class_basename($this->model)));
     }
 
-    private function isMember(): bool
+    /**
+     * Nothing to restore: these records are deleted for good.
+     */
+    public function restore(User $user): bool
     {
-        $type = explode('/', Livewire::originalPath())[1];
-        $audit_id = null;
+        return false;
+    }
 
-        if ($type === 'audits') {
-            $audit_id = explode('/', Livewire::originalPath())[2] ?? null;
-        } elseif ($type == 'audit-items') {
-            $audit_item_id = explode('/', Livewire::originalPath())[2] ?? null;
-            $audit_id = AuditItem::find($audit_item_id)->audit_id;
-        }
+    public function restoreAny(User $user): bool
+    {
+        return false;
+    }
 
-        if (! $audit_id) {
-            return false;
-        }
+    public function forceDelete(User $user, ?AuditItem $auditItem = null): bool
+    {
+        return $this->delete($user, $auditItem);
+    }
 
-        $audit = Audit::find($audit_id);
+    public function forceDeleteAny(User $user): bool
+    {
+        return $this->deleteAny($user);
+    }
 
-        return $audit && $audit->members->contains(auth()->id());
+    private function isOnAuditTeam(User $user, ?AuditItem $auditItem): bool
+    {
+        return (bool) $auditItem?->audit?->hasTeamMember($user);
     }
 }

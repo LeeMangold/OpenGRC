@@ -43,4 +43,24 @@ class TrustCenterContentBlockPolicy
     {
         return $user->can('Manage Trust Center');
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
+
+    public function reorder(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
 }

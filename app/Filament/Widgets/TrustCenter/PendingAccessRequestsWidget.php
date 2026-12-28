@@ -67,6 +67,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                 ViewAction::make()
                     ->url(fn (TrustCenterAccessRequest $record) => TrustCenterAccessRequestResource::getUrl('view', ['record' => $record])),
                 Action::make('approve')
+                    ->authorize('update')
                     ->label(__('Approve'))
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
@@ -94,6 +95,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                         }
                     }),
                 Action::make('reject')
+                    ->authorize('update')
                     ->label(__('Reject'))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
@@ -121,6 +123,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                         }
                     }),
                 Action::make('revoke')
+                    ->authorize('update')
                     ->label(__('Revoke'))
                     ->icon('heroicon-o-no-symbol')
                     ->color('danger')
@@ -146,6 +149,7 @@ class PendingAccessRequestsWidget extends BaseWidget
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('bulk_approve')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Approve Selected'))
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
@@ -188,6 +192,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('bulk_reject')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Reject Selected'))
                         ->icon('heroicon-o-x-circle')
                         ->color('danger')
@@ -234,7 +239,8 @@ class PendingAccessRequestsWidget extends BaseWidget
                                 ->success()
                                 ->send();
                         }),
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ])
             ->emptyStateHeading(__('No Access Requests'))

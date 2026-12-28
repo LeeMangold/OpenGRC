@@ -142,6 +142,7 @@ class ProgramResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(ProgramExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -153,6 +154,7 @@ class ProgramResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(ProgramExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ImplementationResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DetachAction;
@@ -12,6 +13,8 @@ use Filament\Tables\Table;
 
 class RisksRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'risks';
 
     public function table(Table $table): Table

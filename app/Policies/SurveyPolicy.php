@@ -82,4 +82,19 @@ class SurveyPolicy
 
         return $user->can('Delete '.Str::plural(class_basename($this->model)));
     }
+
+    public function deleteAny(Authenticatable $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function restoreAny(Authenticatable $user): bool
+    {
+        return $this->restore($user);
+    }
+
+    public function forceDeleteAny(Authenticatable $user): bool
+    {
+        return $this->forceDelete($user);
+    }
 }

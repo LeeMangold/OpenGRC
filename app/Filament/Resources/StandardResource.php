@@ -181,6 +181,7 @@ class StandardResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(StandardExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -188,6 +189,7 @@ class StandardResource extends Resource
                 ViewAction::make()->hiddenLabel(),
                 ActionGroup::make([
                     Action::make('set_in_scope')
+                        ->authorize('update')
                         ->label(__('standard.table.actions.set_in_scope.label'))
                         ->icon('heroicon-o-check-circle')
                         ->modalHeading(__('standard.table.actions.set_in_scope.modal_heading'))
@@ -198,6 +200,7 @@ class StandardResource extends Resource
                         )
                         ->action(fn ($record) => $record->update(['status' => StandardStatus::IN_SCOPE])),
                     Action::make('set_out_scope')
+                        ->authorize('update')
                         ->label(__('standard.table.actions.set_out_scope.label'))
                         ->icon('heroicon-o-check-circle')
                         ->modalHeading(__('standard.table.actions.set_out_scope.modal_heading'))
@@ -215,6 +218,7 @@ class StandardResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(StandardExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

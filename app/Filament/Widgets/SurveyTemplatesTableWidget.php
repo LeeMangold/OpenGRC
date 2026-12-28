@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Enums\SurveyTemplateStatus;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\SurveyTemplateResource;
+use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -84,6 +85,7 @@ class SurveyTemplatesTableWidget extends BaseWidget
                         ->url(fn (SurveyTemplate $record): string => SurveyResource::getUrl('create', ['template' => $record->id]))
                         ->visible(fn (SurveyTemplate $record): bool => $record->status === SurveyTemplateStatus::ACTIVE),
                     Action::make('duplicate')
+                        ->authorize('create')
                         ->label(__('survey.template.actions.duplicate'))
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
@@ -95,7 +97,7 @@ class SurveyTemplatesTableWidget extends BaseWidget
                             $newTemplate->save();
 
                             foreach ($record->questions as $question) {
-                                /** @var \App\Models\SurveyQuestion $question */
+                                /** @var SurveyQuestion $question */
                                 $newQuestion = $question->replicate();
                                 $newQuestion->survey_template_id = $newTemplate->id;
                                 $newQuestion->save();
@@ -103,12 +105,14 @@ class SurveyTemplatesTableWidget extends BaseWidget
 
                             return redirect(SurveyTemplateResource::getUrl('edit', ['record' => $newTemplate]));
                         }),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->authorize('delete'),
                 ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ])
             ->headerActions([

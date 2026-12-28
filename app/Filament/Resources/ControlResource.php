@@ -252,12 +252,14 @@ class ControlResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(ControlExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(ControlExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

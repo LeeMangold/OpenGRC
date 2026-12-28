@@ -204,6 +204,8 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     public function save(): void
     {
+        abort_unless(auth()->user()->can('Update Surveys'), 403);
+
         $data = $this->form->getRawState();
 
         // Update status to in progress if it was draft or sent
@@ -290,6 +292,8 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     public function submit(): void
     {
+        abort_unless(auth()->user()->can('Update Surveys'), 403);
+
         $data = $this->form->getState();
 
         // Validate required questions
@@ -453,11 +457,13 @@ class RespondToSurveyInternal extends Page implements HasForms
     {
         return [
             Action::make('save')
+                ->authorize(fn (): bool => auth()->user()->can('Update Surveys'))
                 ->label(__('Save Progress'))
                 ->icon('heroicon-o-bookmark')
                 ->color('gray')
                 ->action('save'),
             Action::make('submit')
+                ->authorize(fn (): bool => auth()->user()->can('Update Surveys'))
                 ->label(__('Submit Assessment'))
                 ->icon('heroicon-o-check-circle')
                 ->color('primary')

@@ -149,19 +149,23 @@ class ExceptionsRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord()))
                     ->label('Add Exception'),
             ])
             ->recordActions([
                 ViewAction::make()
                     ->hiddenLabel(),
                 EditAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord()))
                     ->hiddenLabel(),
                 DeleteAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord()))
                     ->hiddenLabel(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord())),
                 ]),
             ]);
     }

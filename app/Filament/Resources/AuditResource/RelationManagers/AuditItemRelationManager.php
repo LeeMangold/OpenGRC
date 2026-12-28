@@ -290,6 +290,7 @@ class AuditItemRelationManager extends RelationManager
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('bulk_edit_status')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Status')
                         ->icon('heroicon-o-pencil-square')
                         ->form([
@@ -305,6 +306,7 @@ class AuditItemRelationManager extends RelationManager
                             });
                         }),
                     BulkAction::make('bulk_edit_applicability')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Applicability')
                         ->icon('heroicon-o-check-circle')
                         ->form([
@@ -320,6 +322,7 @@ class AuditItemRelationManager extends RelationManager
                             });
                         }),
                     BulkAction::make('bulk_edit_effectiveness')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Effectiveness')
                         ->icon('heroicon-o-star')
                         ->form([
@@ -335,6 +338,7 @@ class AuditItemRelationManager extends RelationManager
                             });
                         }),
                     BulkAction::make('bulk_delete')
+                        ->authorizeIndividualRecords('delete')
                         ->label('Delete')
                         ->icon('heroicon-o-trash')
                         ->color('danger')

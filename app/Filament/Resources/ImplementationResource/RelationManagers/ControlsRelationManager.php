@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ImplementationResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ControlsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'controls';
 
     public function table(Table $table): Table

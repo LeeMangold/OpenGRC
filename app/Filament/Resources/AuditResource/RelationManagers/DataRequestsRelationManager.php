@@ -78,7 +78,7 @@ class DataRequestsRelationManager extends RelationManager
 
                         // Fallback to single relationship for backwards compatibility
                         if (empty($codes) && $record->auditItem?->auditable) {
-                            $codes = [$record->auditItem->auditable->code];
+                            $codes = [$record->auditItem->auditable->getAttribute('code')];
                         }
 
                         return ! empty($codes) ? implode(', ', $codes) : '-';
@@ -239,6 +239,7 @@ class DataRequestsRelationManager extends RelationManager
                             ->body('The data request has been created and assigned successfully.')
                     ),
                 Action::make('import_irl')
+                    ->authorize(fn (): bool => auth()->user()->can('importRequests', $this->getOwnerRecord()))
                     ->label('Import IRL')
                     ->color('primary')
                     ->disabled(function () {
@@ -253,6 +254,7 @@ class DataRequestsRelationManager extends RelationManager
                         return redirect()->route('filament.app.resources.audits.import-irl', $audit);
                     }),
                 Action::make('ExportAuditEvidence')
+                    ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                     ->label(function () {
                         $audit = $this->getOwnerRecord();
                         $isExporting = $this->isExportInProgress($audit->id);
@@ -333,8 +335,10 @@ class DataRequestsRelationManager extends RelationManager
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                     BulkAction::make('bulk_assign_requestee')
+                        ->authorizeIndividualRecords('update')
                         ->label('Bulk Assign Requestee')
                         ->icon('heroicon-o-user-plus')
                         ->color('primary')
@@ -371,6 +375,7 @@ class DataRequestsRelationManager extends RelationManager
                             return $this->getOwnerRecord()->status != WorkflowStatus::INPROGRESS;
                         }),
                     BulkAction::make('bulk_update_status')
+                        ->authorizeIndividualRecords('update')
                         ->label('Bulk Update Status')
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
@@ -406,6 +411,7 @@ class DataRequestsRelationManager extends RelationManager
                             return $this->getOwnerRecord()->status != WorkflowStatus::INPROGRESS;
                         }),
                     BulkAction::make('bulk_change_due_date')
+                        ->authorizeIndividualRecords('update')
                         ->label('Bulk Change Due Date')
                         ->icon('heroicon-o-calendar')
                         ->color('warning')
@@ -466,6 +472,7 @@ class DataRequestsRelationManager extends RelationManager
                             return $this->getOwnerRecord()->status != WorkflowStatus::INPROGRESS;
                         }),
                     BulkAction::make('export_selected_evidence')
+                        ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                         ->label('Export Selected Evidence')
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('primary')

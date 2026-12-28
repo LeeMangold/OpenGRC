@@ -15,7 +15,6 @@ use App\Filament\Resources\PolicyResource\RelationManagers\ExceptionsRelationMan
 use App\Filament\Resources\PolicyResource\RelationManagers\ImplementationsRelationManager;
 use App\Filament\Resources\PolicyResource\RelationManagers\RisksRelationManager;
 use App\Models\Policy;
-use App\Models\User;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -319,6 +318,7 @@ class PolicyResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(PolicyExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -330,6 +330,7 @@ class PolicyResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('updateDocumentType')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Document Type')
                         ->icon('heroicon-o-document-text')
                         ->form([
@@ -344,6 +345,7 @@ class PolicyResource extends Resource
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('updateStatus')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Status')
                         ->icon('heroicon-o-flag')
                         ->form([
@@ -358,6 +360,7 @@ class PolicyResource extends Resource
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('updateDepartment')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Department')
                         ->icon('heroicon-o-building-office')
                         ->form([
@@ -372,6 +375,7 @@ class PolicyResource extends Resource
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('updateOwner')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Owner')
                         ->icon('heroicon-o-user')
                         ->form([
@@ -388,6 +392,7 @@ class PolicyResource extends Resource
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('updateScope')
+                        ->authorizeIndividualRecords('update')
                         ->label('Update Scope')
                         ->icon('heroicon-o-globe-alt')
                         ->form([
@@ -402,6 +407,7 @@ class PolicyResource extends Resource
                         ->deselectRecordsAfterCompletion(),
 
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(PolicyExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

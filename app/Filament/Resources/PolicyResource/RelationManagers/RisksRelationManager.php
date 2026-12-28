@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PolicyResource\RelationManagers;
 
 use App\Enums\RiskLevel;
+use App\Filament\Concerns\AuthorizesPivotActions;
 use App\Models\Risk;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class RisksRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'risks';
 
     public function table(Table $table): Table

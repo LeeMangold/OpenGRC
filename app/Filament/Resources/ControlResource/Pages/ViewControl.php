@@ -35,6 +35,7 @@ class ViewControl extends ViewRecord
         return [
             EditAction::make(),
             Action::make('Get Suggestions')
+                ->authorize('view')
                 ->label('Get AI Suggestions')
                 ->hidden(function () {
                     return setting('ai.enabled') != true;
@@ -46,6 +47,7 @@ class ViewControl extends ViewRecord
                 ->modalSubmitAction(false)
                 ->closeModalByEscaping(true),
             Action::make('Check Implementations')
+                ->authorize('view')
                 ->label('Check Implementations')
                 ->hidden(function () {
                     return setting('ai.enabled') != true;

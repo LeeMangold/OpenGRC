@@ -22,6 +22,17 @@ use Illuminate\Support\Facades\Mail;
 class VendorAssessmentService
 {
     /**
+     * Assessing a vendor creates a survey for it. People who maintain vendors may do that as well
+     * as people who create surveys: fresh installs grant the survey permissions to nobody.
+     */
+    public static function canAssess(Vendor $vendor): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->can('update', $vendor) || $user->can('create', Survey::class));
+    }
+
+    /**
      * Get the form schema for the Assess Risk action.
      */
     public static function getAssessRiskFormSchema(): array

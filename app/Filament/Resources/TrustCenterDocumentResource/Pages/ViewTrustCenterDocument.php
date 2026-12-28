@@ -17,6 +17,7 @@ class ViewTrustCenterDocument extends ViewRecord
         return [
             EditAction::make(),
             Action::make('download')
+                ->authorize('view')
                 ->label(__('Download'))
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('gray')

@@ -102,6 +102,7 @@ class AuditItemResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(AuditItemExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -111,10 +112,12 @@ class AuditItemResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                     ForceDeleteBulkAction::make(),
                     RestoreBulkAction::make(),
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(AuditItemExporter::class)
                         ->icon('heroicon-o-arrow-down-tray'),
                 ]),

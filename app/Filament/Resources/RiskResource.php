@@ -203,6 +203,7 @@ class RiskResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(RiskExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
                 Action::make('reset_filters')
@@ -220,6 +221,7 @@ class RiskResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(RiskExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

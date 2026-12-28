@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class DataRequest extends Model
 {
@@ -41,6 +41,9 @@ class DataRequest extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * @return BelongsTo<AuditItem, $this>
+     */
     public function auditItem(): BelongsTo
     {
         return $this->belongsTo(AuditItem::class);
@@ -51,6 +54,9 @@ class DataRequest extends Model
         return $this->belongsToMany(AuditItem::class, 'audit_item_data_request');
     }
 
+    /**
+     * @return BelongsTo<Audit, $this>
+     */
     public function audit(): BelongsTo
     {
         return $this->belongsTo(Audit::class);

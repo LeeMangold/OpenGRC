@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ChecklistResource\Pages;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use Filament\Actions\Action;
@@ -34,7 +35,9 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
 
     public function mount(int|string $record): void
     {
-        $this->record = Survey::with(['template.questions', 'answers', 'assignedTo', 'createdBy'])->findOrFail($record);
+        $this->record = Survey::with(['template.questions', 'answers', 'assignedTo', 'createdBy'])
+            ->where('type', SurveyType::INTERNAL_CHECKLIST)
+            ->findOrFail($record);
 
         // Check if user has permission
         if (! auth()->user()->can('Update Checklists')) {
@@ -133,8 +136,24 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             ]);
     }
 
+    /**
+     * mount() ran once. The permission, the approver and the status may have changed since.
+     */
+    protected function mayApprove(): bool
+    {
+        $record = $this->record;
+
+        return $record instanceof Survey
+            && auth()->user()->can('Update Checklists')
+            && $record->canBeApprovedBy(auth()->user())
+            && $record->status === SurveyStatus::COMPLETED
+            && ! $record->isApproved();
+    }
+
     public function approve(): void
     {
+        abort_unless($this->mayApprove(), 403);
+
         /** @phpstan-ignore-next-line */
         $data = $this->form->getState();
 
@@ -173,12 +192,14 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
     public function getSubheading(): ?string
     {
         assert($this->record instanceof Survey);
+
         return $this->record->display_title;
     }
 
     public function getBreadcrumbs(): array
     {
         assert($this->record instanceof Survey);
+
         return [
             ChecklistResource::getUrl() => __('checklist.checklist.navigation.label'),
             ChecklistResource::getUrl('view', ['record' => $this->record]) => $this->record?->display_title ?? __('Checklist'),
@@ -201,6 +222,7 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
     {
         return [
             Action::make('approve')
+                ->authorize(fn (): bool => $this->mayApprove())
                 ->label(__('checklist.checklist.actions.approve'))
                 ->icon('heroicon-o-check-badge')
                 ->color('success')

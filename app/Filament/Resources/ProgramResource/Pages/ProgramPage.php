@@ -46,6 +46,7 @@ class ProgramPage extends ViewRecord
                 ->button(),
             ActionGroup::make([
                 Action::make('download_ssp')
+                    ->authorize('view')
                     ->label('Download SSP')
                     ->size(Size::Small)
                     ->color('primary')

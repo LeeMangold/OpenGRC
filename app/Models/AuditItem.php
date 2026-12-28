@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class AuditItem extends Model
 {
@@ -32,6 +32,9 @@ class AuditItem extends Model
         'effectiveness' => Effectiveness::class,
     ];
 
+    /**
+     * @return BelongsTo<Audit, $this>
+     */
     public function audit(): BelongsTo
     {
         return $this->belongsTo(Audit::class);

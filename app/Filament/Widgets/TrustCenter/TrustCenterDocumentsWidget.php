@@ -85,6 +85,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('activate')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Activate'))
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
@@ -97,6 +98,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('deactivate')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Deactivate'))
                         ->icon('heroicon-o-x-circle')
                         ->color('warning')
@@ -109,6 +111,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('set_public')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Set to Public'))
                         ->icon('heroicon-o-globe-alt')
                         ->color('info')
@@ -121,6 +124,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('set_protected')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Set to Protected'))
                         ->icon('heroicon-o-lock-closed')
                         ->color('danger')
@@ -133,6 +137,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('require_nda')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Require NDA'))
                         ->icon('heroicon-o-document-check')
                         ->requiresConfirmation()
@@ -144,6 +149,7 @@ class TrustCenterDocumentsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('remove_nda')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Remove NDA Requirement'))
                         ->icon('heroicon-o-document-minus')
                         ->requiresConfirmation()

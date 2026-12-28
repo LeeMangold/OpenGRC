@@ -80,15 +80,19 @@ class MitigationsRelationManager extends RelationManager
                     ->options(MitigationType::class),
             ])
             ->headerActions([
-                CreateAction::make(),
+                CreateAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord())),
             ])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord())),
+                DeleteAction::make()
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord())),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord())),
                 ]),
             ]);
     }

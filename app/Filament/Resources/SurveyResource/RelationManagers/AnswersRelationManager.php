@@ -121,6 +121,7 @@ class AnswersRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('score_answer')
+                    ->authorize(fn (RelationManager $livewire): bool => auth()->user()->can('update', $livewire->getOwnerRecord()))
                     ->label('Score')
                     ->icon('heroicon-o-calculator')
                     ->color('warning')

@@ -21,6 +21,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
     {
         return [
             Action::make('approve')
+                ->authorize('update')
                 ->label(__('Approve'))
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
@@ -53,6 +54,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                 })
                 ->visible(fn () => $this->record->isPending()),
             Action::make('reject')
+                ->authorize('update')
                 ->label(__('Reject'))
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
@@ -85,6 +87,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                 })
                 ->visible(fn () => $this->record->isPending()),
             Action::make('revoke')
+                ->authorize('update')
                 ->label(__('Revoke Access'))
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
