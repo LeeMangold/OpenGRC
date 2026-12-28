@@ -17,10 +17,11 @@ class InternalAuditorPermissionMigrationTest extends TestCase
     private const GRANTED = [
         'List AuditItems', 'Read AuditItems', 'Update AuditItems',
         'List DataRequests', 'Read DataRequests', 'Update DataRequests',
+        'List FileAttachments',
     ];
 
     #[Test]
-    public function an_existing_role_gains_the_six_permissions_and_keeps_its_own(): void
+    public function an_existing_role_gains_the_seven_permissions_and_keeps_its_own(): void
     {
         $role = $this->customizedRole();
         $user = User::factory()->create()->assignRole($role);
@@ -37,7 +38,7 @@ class InternalAuditorPermissionMigrationTest extends TestCase
 
         $this->runMigration();
 
-        $this->assertCount(7, $role->fresh()->permissions);
+        $this->assertCount(8, $role->fresh()->permissions);
     }
 
     #[Test]

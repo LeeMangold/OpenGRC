@@ -25,6 +25,7 @@ return new class extends Migration
             'List DataRequests' => 'DataRequests',
             'Read DataRequests' => 'DataRequests',
             'Update DataRequests' => 'DataRequests',
+            'List FileAttachments' => 'FileAttachments',
         ];
 
         foreach ($permissions as $name => $category) {
