@@ -2,6 +2,7 @@
 
 namespace Modules\DataManager\Services;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use League\Csv\Reader;
@@ -127,7 +128,8 @@ class ImportService
             throw new \InvalidArgumentException("Unknown entity: {$entityKey}");
         }
 
-        $fields = $this->schemaInspector->getFields($modelClass);
+        // The mapping comes from the browser and models are unguarded, so only the offered fields count.
+        $fields = $this->schemaInspector->getImportableFields($modelClass);
         $relationships = $this->schemaInspector->getManyToManyRelationships($modelClass);
 
         $reader = Reader::createFromPath($filePath);
@@ -310,10 +312,10 @@ class ImportService
     /**
      * Convert string to date.
      */
-    protected function convertDate(string $value): ?\Carbon\Carbon
+    protected function convertDate(string $value): ?Carbon
     {
         try {
-            return \Carbon\Carbon::parse($value)->startOfDay();
+            return Carbon::parse($value)->startOfDay();
         } catch (\Exception $e) {
             throw new \InvalidArgumentException("'{$value}' is not a valid date.");
         }
@@ -322,10 +324,10 @@ class ImportService
     /**
      * Convert string to datetime.
      */
-    protected function convertDateTime(string $value): ?\Carbon\Carbon
+    protected function convertDateTime(string $value): ?Carbon
     {
         try {
-            return \Carbon\Carbon::parse($value);
+            return Carbon::parse($value);
         } catch (\Exception $e) {
             throw new \InvalidArgumentException("'{$value}' is not a valid datetime.");
         }
