@@ -2,13 +2,21 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+OpenGRC is a supported application, maintained by OpenGRC, LLC. Most updates are maintenance
+fixes, including security fixes for OpenGRC and the packages it depends on.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | ⚠️ :white_check_mark: This is an Alpha Release! Not for Production use! |
+Fixes are made on the `main` branch. Update to the latest code to receive them. See
+[Updating OpenGRC](https://docs.opengrc.com/updating/) for the steps.
 
+## Running OpenGRC in Production
+
+You can run OpenGRC in production, provided you give it a secure environment:
+
+- Keep it off the open internet. Run it on an internal network, or put it behind a VPN or
+  zero-trust access.
+- Put a web application firewall (WAF) in front of it, and serve it over HTTPS.
+- Update often.
+- Back up the database, uploaded files and `.env` file, and restrict who can read them.
 
 ## Reporting a Vulnerability
 
