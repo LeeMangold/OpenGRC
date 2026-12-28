@@ -169,6 +169,38 @@ abstract class BaseManageEntityTool extends Tool
     }
 
     /**
+     * Check the policy of the record itself. Audit items also take a place on the
+     * audit team, which the permission name alone does not say.
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $config
+     */
+    protected function authorizeRecord(Request $request, string $ability, array $validated, array $config): ?Response
+    {
+        $record = $config['model']::find($validated['id'] ?? null);
+
+        if ($record === null) {
+            return null;
+        }
+
+        // An update must also be allowed where the record would end up, not only where it is now.
+        $changed = $record->withoutRelations();
+        if ($ability === 'update') {
+            $changes = array_intersect_key($validated['data'] ?? [], array_flip($config['update_fields'] ?? []));
+            $changed->setRawAttributes([...$record->getAttributes(), ...$changes]);
+        }
+
+        if ($request->user()->can($ability, $record) && $request->user()->can($ability, $changed)) {
+            return null;
+        }
+
+        return Response::text(json_encode([
+            'success' => false,
+            'error' => "You do not have permission to {$ability} this {$config['label']}.",
+        ], JSON_PRETTY_PRINT));
+    }
+
+    /**
      * Handle the tool request.
      */
     public function handle(Request $request): Response
@@ -197,6 +229,10 @@ abstract class BaseManageEntityTool extends Tool
                 'success' => false,
                 'error' => "Unknown entity type: {$type}",
             ], JSON_PRETTY_PRINT));
+        }
+
+        if (in_array($action, ['update', 'delete'], true) && $error = $this->authorizeRecord($request, $action, $validated, $config)) {
+            return $error;
         }
 
         $relations = $this->relationAuthorizer($request, $config['model'], $config['owned_relations'] ?? [], $config['morph_targets'] ?? []);

@@ -52,6 +52,7 @@ class EditAuditItem extends EditRecord
                 ->icon('heroicon-m-arrow-left')
                 ->url(route('filament.app.resources.audits.view', $this->record->audit_id)),
             Action::make('request_evidence')
+                ->authorize(fn (): bool => auth()->user()->can('create', DataRequest::class) && auth()->user()->can('update', $this->record))
                 ->label('Request Evidence')
                 ->icon('heroicon-m-document')
                 ->action(function ($data) {

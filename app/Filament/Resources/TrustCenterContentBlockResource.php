@@ -179,7 +179,7 @@ class TrustCenterContentBlockResource extends Resource
             ])
             ->toolbarActions([])
             ->defaultSort('sort_order', 'asc')
-            ->reorderable('sort_order');
+            ->reorderable('sort_order', condition: fn (): bool => auth()->user()?->can('reorder', TrustCenterContentBlock::class) ?? false);
     }
 
     public static function getRelations(): array

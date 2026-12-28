@@ -24,6 +24,7 @@ class ViewPolicy extends ViewRecord
     {
         return [
             Action::make('download_policy')
+                ->authorize('view')
                 ->label('Download PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 // ->size(Size::Small)

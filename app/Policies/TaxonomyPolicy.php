@@ -33,4 +33,29 @@ class TaxonomyPolicy
     {
         return $user->can('Delete Taxonomy');
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function restore(User $user): bool
+    {
+        return $this->update($user);
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $this->update($user);
+    }
+
+    public function forceDelete(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
 }

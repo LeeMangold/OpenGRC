@@ -26,7 +26,7 @@ class AttachmentsRelationManager extends RelationManager
     {
         return $schema
             ->components([
-                TextArea::make('description')
+                Textarea::make('description')
                     ->label('Description')
                     ->columnSpanFull()
                     ->required(),
@@ -105,6 +105,7 @@ class AttachmentsRelationManager extends RelationManager
             ->headerActions([
                 ActionGroup::make([
                     Action::make('DownloadDraftReport')
+                        ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                         ->label('Download Draft Report')
                         ->icon('heroicon-o-document')
                         ->action(function ($record) {
@@ -122,6 +123,7 @@ class AttachmentsRelationManager extends RelationManager
                             );
                         }),
                     Action::make('DownloadFinalReport')
+                        ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                         ->label('Download Final Report')
                         ->icon('heroicon-o-document')
                         ->action(function ($record) {

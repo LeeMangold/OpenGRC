@@ -30,6 +30,11 @@ class QueueMonitor extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'System';
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->can('Manage Preferences') ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -65,6 +70,7 @@ class QueueMonitor extends Page implements HasTable
             ])
             ->recordActions([
                 DeleteAction::make()
+                    ->authorize(fn (): bool => static::canAccess())
                     ->requiresConfirmation()
                     ->modalHeading('Delete Job')
                     ->modalDescription('Are you sure you want to delete this job from the queue? This action cannot be undone.'),
@@ -72,6 +78,7 @@ class QueueMonitor extends Page implements HasTable
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
+                        ->authorize(fn (): bool => static::canAccess())
                         ->requiresConfirmation()
                         ->modalHeading('Delete Jobs')
                         ->modalDescription('Are you sure you want to delete the selected jobs from the queue? This action cannot be undone.'),

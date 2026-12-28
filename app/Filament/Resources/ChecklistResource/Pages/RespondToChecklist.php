@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ChecklistResource\Pages;
 
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
@@ -41,7 +42,7 @@ class RespondToChecklist extends Page implements HasForms
 
     public function mount(int|string $record): void
     {
-        $this->record = Survey::findOrFail($record);
+        $this->record = Survey::where('type', SurveyType::INTERNAL_CHECKLIST)->findOrFail($record);
 
         // Check if user has permission
         if (! auth()->user()->can('Update Checklists')) {
@@ -209,6 +210,8 @@ class RespondToChecklist extends Page implements HasForms
 
     public function save(): void
     {
+        abort_unless(auth()->user()->can('Update Checklists'), 403);
+
         $data = $this->form->getRawState();
 
         if (in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT])) {
@@ -285,6 +288,8 @@ class RespondToChecklist extends Page implements HasForms
 
     public function submit(): void
     {
+        abort_unless(auth()->user()->can('Update Checklists'), 403);
+
         $data = $this->form->getState();
 
         // Validate required questions
@@ -394,11 +399,13 @@ class RespondToChecklist extends Page implements HasForms
     {
         return [
             Action::make('save')
+                ->authorize(fn (): bool => auth()->user()->can('Update Checklists'))
                 ->label(__('checklist.checklist.actions.save_progress'))
                 ->icon('heroicon-o-bookmark')
                 ->color('gray')
                 ->action('save'),
             Action::make('submit')
+                ->authorize(fn (): bool => auth()->user()->can('Update Checklists'))
                 ->label(__('checklist.checklist.actions.submit'))
                 ->icon('heroicon-o-check-circle')
                 ->color('primary')

@@ -57,4 +57,19 @@ class ChecklistTemplatePolicy
 
         return $user->can('Delete '.$this->permissionEntity);
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->can('Delete '.$this->permissionEntity);
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $user->can('Update '.$this->permissionEntity);
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $user->can('Delete '.$this->permissionEntity);
+    }
 }

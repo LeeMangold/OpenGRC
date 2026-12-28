@@ -42,6 +42,7 @@ class ListRisks extends ListRecords
         return [
             CreateAction::make()->label('Track New Risk'),
             Action::make('download_risk_report')
+                ->authorize('view')
                 ->label('Download Risk Report')
                 ->icon('heroicon-o-document-arrow-down')
                 ->size(Size::Small)

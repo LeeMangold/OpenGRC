@@ -102,6 +102,7 @@ class BundleResource extends Resource
                     ->button()
                     ->label('Details'),
                 Action::make('Import')
+                    ->authorize(fn (): bool => auth()->user()->can('Manage Bundles'))
                     ->label(function ($record) {
                         $status = Bundle::where('code', $record->code)->first();
                         if ($status->status == 'imported') {
@@ -130,6 +131,7 @@ class BundleResource extends Resource
             ])
             ->headerActions([
                 Action::make('fetch')
+                    ->authorize(fn (): bool => auth()->user()->can('Manage Bundles'))
                     ->label('Fetch Bundles Updates')
                     ->button()
                     ->visible(fn () => auth()->check() && auth()->user()->can('Manage Bundles'))

@@ -81,6 +81,7 @@ class CertificationsWidget extends BaseWidget
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('activate')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Activate'))
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
@@ -93,6 +94,7 @@ class CertificationsWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('deactivate')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Deactivate'))
                         ->icon('heroicon-o-x-circle')
                         ->color('warning')

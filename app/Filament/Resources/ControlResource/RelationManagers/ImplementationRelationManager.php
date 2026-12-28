@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ControlResource\RelationManagers;
 
 use App\Enums\Effectiveness;
 use App\Enums\ImplementationStatus;
+use App\Filament\Concerns\AuthorizesPivotActions;
 use App\Filament\Resources\ImplementationResource;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
@@ -22,6 +23,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ImplementationRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'Implementations';
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool

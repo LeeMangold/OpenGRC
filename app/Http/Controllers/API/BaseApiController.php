@@ -202,6 +202,12 @@ abstract class BaseApiController extends Controller
 
         $validatedData = $this->validateUpdate($request, $resource);
 
+        // The policy judges the record where it is now. Ask again about where it would end up,
+        // so nobody can move a record to a parent they have no say over.
+        $changed = $resource->withoutRelations();
+        $changed->setRawAttributes([...$resource->getAttributes(), ...$validatedData]);
+        $this->authorize('update', $changed);
+
         $resource->update($validatedData);
 
         // Refresh and load relationships

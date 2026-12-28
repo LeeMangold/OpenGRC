@@ -81,6 +81,7 @@ class ContentBlocksWidget extends BaseWidget
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('enable')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Enable'))
                         ->icon('heroicon-o-eye')
                         ->color('success')
@@ -93,6 +94,7 @@ class ContentBlocksWidget extends BaseWidget
                                 ->send();
                         }),
                     BulkAction::make('disable')
+                        ->authorizeIndividualRecords('update')
                         ->label(__('Disable'))
                         ->icon('heroicon-o-eye-slash')
                         ->color('warning')
@@ -130,6 +132,6 @@ class ContentBlocksWidget extends BaseWidget
             ->emptyStateHeading(__('No Content Blocks'))
             ->emptyStateDescription(__('Content blocks let you customize the Trust Center page. Click the button above to create your first content block.'))
             ->emptyStateIcon('heroicon-o-squares-2x2')
-            ->reorderable('sort_order');
+            ->reorderable('sort_order', condition: fn (): bool => auth()->user()?->can('reorder', TrustCenterContentBlock::class) ?? false);
     }
 }

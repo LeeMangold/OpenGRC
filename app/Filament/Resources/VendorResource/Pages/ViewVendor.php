@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\VendorResource\Pages;
 
 use App\Filament\Resources\VendorResource;
+use App\Models\Vendor;
 use App\Services\VendorAssessmentService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -16,6 +17,7 @@ class ViewVendor extends ViewRecord
     {
         return [
             Action::make('assess_risk')
+                ->authorize(fn (Vendor $record): bool => VendorAssessmentService::canAssess($record))
                 ->label(__('Assess Risk'))
                 ->icon('heroicon-o-clipboard-document-check')
                 ->color('primary')

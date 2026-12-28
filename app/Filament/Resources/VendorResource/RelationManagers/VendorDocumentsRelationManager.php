@@ -127,12 +127,14 @@ class VendorDocumentsRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('download')
+                    ->authorize('view')
                     ->label('Download')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
                     ->action(fn (VendorDocument $record) => Storage::disk(config('filesystems.default'))
                         ->download($record->file_path, $record->file_name)),
                 Action::make('approve')
+                    ->authorize('update')
                     ->label('Approve')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
@@ -151,6 +153,7 @@ class VendorDocumentsRelationManager extends RelationManager
                     })
                     ->visible(fn (VendorDocument $record) => $record->status === VendorDocumentStatus::PENDING),
                 Action::make('reject')
+                    ->authorize('update')
                     ->label('Reject')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')

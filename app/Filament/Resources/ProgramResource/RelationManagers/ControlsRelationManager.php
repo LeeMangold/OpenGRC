@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProgramResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use App\Filament\Resources\ControlResource;
 use App\Models\Control;
 use Filament\Actions\AttachAction;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ControlsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'controls';
 
     protected static ?string $recordTitleAttribute = 'title';

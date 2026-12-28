@@ -995,6 +995,7 @@ class AssetResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(AssetExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -1006,6 +1007,7 @@ class AssetResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(AssetExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

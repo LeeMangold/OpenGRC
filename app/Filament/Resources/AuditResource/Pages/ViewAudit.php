@@ -64,6 +64,7 @@ class ViewAudit extends ViewRecord
                 ->button(),
             ActionGroup::make([
                 Action::make('ActionsButton')
+                    ->authorize('transition')
                     ->label('Transition to In Progress')
                     ->size(Size::Small)
                     ->color('primary')
@@ -101,6 +102,7 @@ class ViewAudit extends ViewRecord
                         $livewire->redirectRoute('filament.app.resources.audits.view', $record);
                     }),
                 Action::make('complete_audit')
+                    ->authorize('transition')
                     ->label('Transition to Complete')
                     ->color('primary')
                     ->requiresConfirmation()
@@ -132,6 +134,7 @@ class ViewAudit extends ViewRecord
                         $livewire->redirectRoute('filament.app.resources.audits.view', $record);
                     }),
                 Action::make('take_ownership')
+                    ->authorize(fn (): bool => auth()->user()->hasRole('Super Admin'))
                     ->label('Take Ownership')
                     ->color('primary')
                     ->requiresConfirmation()
@@ -165,6 +168,7 @@ class ViewAudit extends ViewRecord
                 ->button(),
             ActionGroup::make([
                 Action::make('ReportsButton')
+                    ->authorize('export')
                     ->label('Download Audit Report')
                     ->size(Size::Small)
                     ->color('primary')

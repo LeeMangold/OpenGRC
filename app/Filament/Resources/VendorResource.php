@@ -20,6 +20,7 @@ use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\VendorAssessmentService;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -313,11 +314,13 @@ class VendorResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(VendorExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
             ->recordActions([
                 Action::make('send_survey')
+                    ->authorize(fn (Vendor $record): bool => VendorAssessmentService::canAssess($record))
                     ->label(__('Send Survey'))
                     ->icon('heroicon-o-paper-airplane')
                     ->color('primary')
@@ -373,6 +376,7 @@ class VendorResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(VendorExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

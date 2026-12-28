@@ -50,6 +50,9 @@ class AuditItem extends Model
         'effectiveness' => Effectiveness::class,
     ];
 
+    /**
+     * @return BelongsTo<Audit, $this>
+     */
     public function audit(): BelongsTo
     {
         return $this->belongsTo(Audit::class);

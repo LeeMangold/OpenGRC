@@ -36,6 +36,11 @@ class RolePermissionMatrix extends Page
 
     public Collection $permissions;
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->can('Manage Users') ?? false;
+    }
+
     public function mount(): void
     {
         $this->roles = Role::all();
@@ -61,6 +66,8 @@ class RolePermissionMatrix extends Page
 
     public function togglePermission($roleId, $permissionId): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $role = Role::findOrFail($roleId);
         $permission = Permission::findOrFail($permissionId);
 

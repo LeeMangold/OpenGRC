@@ -34,4 +34,56 @@ class AuditPolicy
     {
         return $user->can('Delete '.Str::plural(class_basename($this->model)));
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    /**
+     * Nothing to restore: these records are deleted for good.
+     */
+    public function restore(User $user): bool
+    {
+        return false;
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function forceDelete(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    /**
+     * Starting and completing an audit is the manager's call.
+     */
+    public function transition(User $user, Audit $audit): bool
+    {
+        return $audit->isManagedBy($user);
+    }
+
+    /**
+     * Importing a request list writes data requests in the manager's name.
+     */
+    public function importRequests(User $user, Audit $audit): bool
+    {
+        return $audit->isManagedBy($user);
+    }
+
+    /**
+     * Reports and evidence packages hold what the whole team collected.
+     */
+    public function export(User $user, Audit $audit): bool
+    {
+        return $this->update($user) || $audit->hasTeamMember($user);
+    }
 }

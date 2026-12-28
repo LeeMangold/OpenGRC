@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RiskResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use App\Filament\Resources\ImplementationResource;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
@@ -17,6 +18,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ImplementationsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'implementations';
 
     public function form(Schema $schema): Schema

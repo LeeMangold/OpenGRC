@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\VendorDocumentStatus;
 use App\Models\User;
 use App\Models\VendorDocument;
 use App\Models\VendorUser;
@@ -45,9 +46,10 @@ class VendorDocumentPolicy
 
     public function update(Authenticatable $user, VendorDocument $vendorDocument): bool
     {
-        // VendorUsers can update their own vendor's documents
+        // VendorUsers can update their own vendor's documents until those are submitted for review
         if ($user instanceof VendorUser) {
-            return $vendorDocument->vendor_id === $user->vendor_id;
+            return $vendorDocument->vendor_id === $user->vendor_id
+                && in_array($vendorDocument->status, [VendorDocumentStatus::DRAFT, VendorDocumentStatus::REJECTED], true);
         }
 
         return $user->can('Update Surveys');
@@ -81,5 +83,20 @@ class VendorDocumentPolicy
         }
 
         return $user->can('Delete Surveys');
+    }
+
+    public function deleteAny(Authenticatable $user): bool
+    {
+        return $user instanceof User && $user->can('Delete Surveys');
+    }
+
+    public function restoreAny(Authenticatable $user): bool
+    {
+        return $user instanceof User && $user->can('Delete Surveys');
+    }
+
+    public function forceDeleteAny(Authenticatable $user): bool
+    {
+        return $user instanceof User && $user->can('Delete Surveys');
     }
 }

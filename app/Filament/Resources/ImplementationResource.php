@@ -272,6 +272,7 @@ class ImplementationResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(ImplementationExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -282,6 +283,7 @@ class ImplementationResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(ImplementationExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

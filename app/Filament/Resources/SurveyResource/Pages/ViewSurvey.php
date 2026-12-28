@@ -40,6 +40,7 @@ class ViewSurvey extends ViewRecord
                 ->visible(fn () => $this->record->isInternal()
                     && in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])),
             Action::make('mark_complete')
+                ->authorize('update')
                 ->label(__('survey.survey.actions.mark_complete'))
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
