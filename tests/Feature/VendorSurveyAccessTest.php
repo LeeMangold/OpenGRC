@@ -54,6 +54,16 @@ class VendorSurveyAccessTest extends TestCase
         $this->redirector = app('redirect');
     }
 
+    /**
+     * For cases that MySQL's case- and accent-insensitive comparison cannot reach.
+     */
+    private function requireSqlite(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Depends on how SQLite compares text.');
+        }
+    }
+
     private function survey(array $attributes = []): Survey
     {
         $admin = User::factory()->create();
@@ -578,6 +588,8 @@ class VendorSurveyAccessTest extends TestCase
 
     public function test_an_address_the_database_already_holds_never_causes_a_server_error(): void
     {
+        $this->requireSqlite();
+
         // SQLite's lower() leaves the accented letter alone, so only the unique index notices this one.
         $address = "\u{c9}milie@vendor.example";
         $survey = $this->survey(['respondent_email' => null]);
@@ -817,6 +829,8 @@ class VendorSurveyAccessTest extends TestCase
      */
     private function ignoreAccentsInLookups(): void
     {
+        $this->requireSqlite();
+
         DB::connection()->getPdo()->sqliteCreateFunction(
             'lower',
             fn (?string $value): ?string => $value === null ? null : Str::lower(Str::ascii($value)),
@@ -874,6 +888,8 @@ class VendorSurveyAccessTest extends TestCase
 
     public function test_the_account_with_the_same_case_wins_when_two_differ_only_by_case(): void
     {
+        $this->requireSqlite();
+
         $survey = $this->survey();
         $this->vendorUser(['email' => 'Respondent@Vendor.example', 'password' => null]);
         $user = $this->vendorUser(['password' => null]);
