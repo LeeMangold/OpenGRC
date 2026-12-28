@@ -53,6 +53,23 @@ else
   echo -e "Checking PHP version... \033[32mGOOD!\033[0m"
 fi
 
+# Check PHP extensions
+missing_extensions=$(php -r '
+$required = ["bcmath", "ctype", "curl", "dom", "fileinfo", "gd", "iconv", "intl", "mbstring", "openssl", "pdo", "simplexml", "sodium", "tokenizer", "xml", "xmlreader", "zip"];
+$missing = array_filter($required, fn ($extension) => ! extension_loaded($extension));
+if (! array_filter(["pdo_mysql", "pdo_sqlite", "pdo_pgsql"], "extension_loaded")) {
+    $missing[] = "a database driver (pdo_sqlite, pdo_mysql or pdo_pgsql)";
+}
+echo implode(", ", $missing);
+')
+if [[ $? -ne 0 || -n "$missing_extensions" ]]; then
+  echo "Checking PHP extensions... FAILED! Missing: ${missing_extensions:-could not list the extensions}"
+  echo "Install them and run this installer again. For the Ubuntu packages, see https://docs.opengrc.com/installation/"
+  exit 1
+else
+  echo -e "Checking PHP extensions... \033[32mGOOD!\033[0m"
+fi
+
 # Check Node.js version
 node_version=$(node -v | cut -c 2-)
 if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit((major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22 ? 0 : 1);'; then

@@ -9,6 +9,7 @@ use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
+use App\Services\HtmlSanitizerService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
@@ -113,7 +114,7 @@ class RespondToChecklist extends Page implements HasForms
         return $form
             ->components([
                 Section::make($this->record->template->title)
-                    ->description(new HtmlString($this->record->template->description))
+                    ->description(new HtmlString(app(HtmlSanitizerService::class)->sanitize($this->record->template->description)))
                     ->schema($schema),
             ])
             ->statePath('data');

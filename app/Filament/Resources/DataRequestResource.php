@@ -12,6 +12,7 @@ use App\Mail\EvidenceRequestMail;
 use App\Models\Audit;
 use App\Models\DataRequest;
 use App\Models\User;
+use App\Services\HtmlSanitizerService;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -197,7 +198,7 @@ class DataRequestResource extends Resource
                                     ->label('')
                                     ->columnSpanFull()
                                     ->content(function ($record) {
-                                        return new HtmlString($record->details ?? '');
+                                        return new HtmlString(app(HtmlSanitizerService::class)->sanitize($record->details));
                                     }),
                             ]),
                         Section::make('Control Details')
@@ -210,12 +211,12 @@ class DataRequestResource extends Resource
                                     ->content(function ($record) {
                                         // Try many-to-many relationship first
                                         $controls = $record->auditItems->map(function ($item) {
-                                            return $item->auditable ? ($item->auditable->code.' - '.$item->auditable->title) : null;
+                                            return $item->auditable ? e($item->auditable->code.' - '.$item->auditable->title) : null;
                                         })->filter()->all();
 
                                         // Fallback to single relationship for backwards compatibility
                                         if (empty($controls) && $record->auditItem?->auditable) {
-                                            $controls = [$record->auditItem->auditable->code.' - '.$record->auditItem->auditable->title];
+                                            $controls = [e($record->auditItem->auditable->code.' - '.$record->auditItem->auditable->title)];
                                         }
 
                                         return new HtmlString(! empty($controls) ? implode('<br>', $controls) : '-');
@@ -229,7 +230,7 @@ class DataRequestResource extends Resource
                                         // Try many-to-many relationship first
                                         $descriptions = $record->auditItems->map(function ($item) {
                                             if ($item->auditable) {
-                                                return '<strong>'.$item->auditable->code.':</strong> '.$item->auditable->description;
+                                                return '<strong>'.e($item->auditable->code).':</strong> '.app(HtmlSanitizerService::class)->sanitize($item->auditable->description);
                                             }
 
                                             return null;
@@ -237,7 +238,7 @@ class DataRequestResource extends Resource
 
                                         // Fallback to single relationship for backwards compatibility
                                         if (empty($descriptions) && $record->auditItem?->auditable) {
-                                            $descriptions = ['<strong>'.$record->auditItem->auditable->code.':</strong> '.$record->auditItem->auditable->description];
+                                            $descriptions = ['<strong>'.e($record->auditItem->auditable->code).':</strong> '.app(HtmlSanitizerService::class)->sanitize($record->auditItem->auditable->description)];
                                         }
 
                                         return new HtmlString(! empty($descriptions) ? implode('<br><br>', $descriptions) : '-');
@@ -274,7 +275,7 @@ class DataRequestResource extends Resource
                                     ->content(function ($record) {
                                         $response = $record->responses->first();
 
-                                        return new HtmlString($response?->response ?? '<em class="text-gray-400">No response yet</em>');
+                                        return new HtmlString($response?->response !== null ? app(HtmlSanitizerService::class)->sanitize($response->response) : '<em class="text-gray-400">No response yet</em>');
                                     }),
                                 Placeholder::make('attachments')
                                     ->columnSpanFull()
@@ -311,13 +312,13 @@ class DataRequestResource extends Resource
                                             $output .= "<tr>
                                             <td class='px-6 py-4 whitespace-nowrap w-auto'>";
                                             if ($downloadUrl) {
-                                                $output .= "<a href='{$downloadUrl}' class='text-indigo-600 hover:text-indigo-900' target='_blank'>{$attachment->file_name}</a>";
+                                                $output .= "<a href='".e($downloadUrl)."' class='text-indigo-600 hover:text-indigo-900' target='_blank'>".e($attachment->file_name).'</a>';
                                             } else {
-                                                $output .= "<span class='text-gray-400'>{$attachment->file_name} (not available)</span>";
+                                                $output .= "<span class='text-gray-400'>".e($attachment->file_name).' (not available)</span>';
                                             }
                                             $output .= "</td>
-                                            <td class='px-6 py-4 whitespace-normal'>{$attachment->description}</td>
-                                        </tr>";
+                                            <td class='px-6 py-4 whitespace-normal'>".e($attachment->description).'</td>
+                                        </tr>';
                                         }
 
                                         $output .= '</tbody></table>';

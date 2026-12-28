@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ControlResource\Pages;
 
 use App\Filament\Resources\ControlResource;
 use App\Http\Controllers\AiController;
+use App\Services\HtmlSanitizerService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
@@ -41,7 +42,7 @@ class ViewControl extends ViewRecord
                 ->mountUsing(function () {
                     $this->aiSuggestion = AiController::getControlSuggestions($this->record)->toHtml();
                 })
-                ->modalDescription(fn () => new HtmlString($this->aiSuggestion ?? 'Loading...'))
+                ->modalDescription(fn () => new HtmlString($this->aiSuggestion !== null ? app(HtmlSanitizerService::class)->sanitize($this->aiSuggestion) : 'Loading...'))
                 ->modalSubmitAction(false)
                 ->closeModalByEscaping(true),
             Action::make('Check Implementations')
@@ -52,7 +53,7 @@ class ViewControl extends ViewRecord
                 ->mountUsing(function () {
                     $this->aiSuggestion = AiController::getImplementationCheck($this->record)->toHtml();
                 })
-                ->modalDescription(fn () => new HtmlString($this->aiSuggestion ?? 'Loading...'))
+                ->modalDescription(fn () => new HtmlString($this->aiSuggestion !== null ? app(HtmlSanitizerService::class)->sanitize($this->aiSuggestion) : 'Loading...'))
                 ->modalSubmitAction(false)
                 ->closeModalByEscaping(true),
         ];

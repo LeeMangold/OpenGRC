@@ -3,6 +3,12 @@ set -e
 
 echo "Starting OpenGRC container..."
 
+# A key generated here would be lost with the container, along with everything encrypted by it
+if [ -z "$APP_KEY" ]; then
+    echo "Error: APP_KEY is not set. Generate one with: echo \"base64:\$(openssl rand -base64 32)\"" >&2
+    exit 1
+fi
+
 # Wait for database to be ready (if using external database)
 if [ -n "$DB_HOST" ]; then
     echo "Waiting for database connection..."
@@ -44,14 +50,13 @@ USER_COUNT=$(php -r "
 if [ "$USER_COUNT" = "0" ]; then
     echo "First run detected - seeding database and creating admin user..."
 
-    # Generate APP_KEY if not set
-    if [ -z "$APP_KEY" ]; then
-        echo "Generating application key..."
-        php artisan key:generate --force
+    if [ -z "$ADMIN_PASSWORD" ]; then
+        echo "Error: ADMIN_PASSWORD is not set. It is needed to create the first administrator." >&2
+        exit 1
     fi
 
     php artisan db:seed --class=SettingsSeeder --force
-    php artisan opengrc:create-user "${ADMIN_EMAIL:-admin@opengrc.local}" "${ADMIN_PASSWORD:-admin123}"
+    php artisan opengrc:create-user -- "${ADMIN_EMAIL:-admin@opengrc.local}" "$ADMIN_PASSWORD"
     php artisan db:seed --class=RolePermissionSeeder --force
     php artisan settings:set general.name "${APP_NAME:-OpenGRC}"
     php artisan settings:set general.url "${APP_URL:-http://localhost}"

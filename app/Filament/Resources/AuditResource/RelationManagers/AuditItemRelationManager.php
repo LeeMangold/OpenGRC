@@ -8,6 +8,7 @@ use App\Enums\WorkflowStatus;
 use App\Models\AuditItem;
 use App\Models\Control;
 use App\Models\Implementation;
+use App\Services\HtmlSanitizerService;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -46,11 +47,11 @@ class AuditItemRelationManager extends RelationManager
                         Placeholder::make('control_desc')
                             ->label('Control Description')
                             ->extraAttributes(['class' => 'control-description-text'])
-                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(optional($record->control)->description ?? ''))
+                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(app(HtmlSanitizerService::class)->sanitize(optional($record->control)->description)))
                             ->columnSpanFull(),
                         Placeholder::make('control_discussion')
                             ->label('Control Discussion')
-                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(optional($record->control)->discussion ?? ''))
+                            ->content(fn (AuditItem $record): HtmlString => new HtmlString(app(HtmlSanitizerService::class)->sanitize(optional($record->control)->discussion)))
                             ->columnSpanFull(),
 
                     ])->columns(2)->collapsible(true),
@@ -122,10 +123,10 @@ class AuditItemRelationManager extends RelationManager
         foreach ($dataRequests as $request) {
             $html .= '<tr>';
             $html .= '<td class="border px-4 py-2">'.e($request->code).'</td>';
-            $html .= '<td class="border px-4 py-2">'.'<a target="_blank"   href='.
-                route('filament.app.resources.implementations.view', $request->id).
-                '>'.e($request->title).'</a></td>';
-            $html .= '<td class="border px-4 py-2">'.$request->details.'</td>';
+            $html .= '<td class="border px-4 py-2">'.'<a target="_blank" href="'.
+                e(route('filament.app.resources.implementations.view', $request->id)).
+                '">'.e($request->title).'</a></td>';
+            $html .= '<td class="border px-4 py-2">'.app(HtmlSanitizerService::class)->sanitize($request->details).'</td>';
             $html .= '</tr>';
         }
 
@@ -156,19 +157,19 @@ class AuditItemRelationManager extends RelationManager
         // Loop through dataRequests and generate table rows
         foreach ($dataRequests as $request) {
             $html .= '<tr>';
-            $html .= '<td class="border px-4 py-2">'.e($request->details).'</td>';
+            $html .= '<td class="border px-4 py-2">'.app(HtmlSanitizerService::class)->sanitize($request->details).'</td>';
             $html .= '<td class="border px-4 py-2">';
             foreach ($request->responses as $r) {
-                $html .= '<div>'.$r->response.'</div>';
+                $html .= '<div>'.app(HtmlSanitizerService::class)->sanitize($r->response).'</div>';
                 if (isset($r->attachments)) {
                     foreach ($r->attachments as $attachment) {
-                        $html .= '***<a href="#">'.$attachment->description.'</a>';
+                        $html .= '***<a href="#">'.e($attachment->description).'</a>';
                     }
                 }
             }
 
             $html .= '</td>';
-            $html .= '<td class="border px-4 py-2">'.$request->status.'</td>';
+            $html .= '<td class="border px-4 py-2">'.e($request->status).'</td>';
             $html .= '</tr>';
         }
 

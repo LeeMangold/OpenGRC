@@ -8,8 +8,10 @@ use App\Filament\Resources\DataRequestResponseResource\Pages\EditDataRequestResp
 use App\Filament\Resources\DataRequestResponseResource\Pages\ListDataRequestResponses;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ViewDataRequestResponse;
 use App\Models\Control;
+use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\Policy;
+use App\Services\HtmlSanitizerService;
 use Exception;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -60,7 +62,7 @@ class DataRequestResponseResource extends Resource
                             ->columnSpanFull()
                             ->schema([
                                 Placeholder::make('request.dataRequest.details')
-                                    ->content(fn ($record) => new HtmlString($record->dataRequest->details ?? 'No details available'))
+                                    ->content(fn ($record) => new HtmlString($record->dataRequest->details !== null ? app(HtmlSanitizerService::class)->sanitize($record->dataRequest->details) : 'No details available'))
                                     ->label('')
                                     ->columnSpanFull(),
                             ]),
@@ -110,7 +112,7 @@ class DataRequestResponseResource extends Resource
                                                     $output .= '<strong>Title:</strong> '.e($title).'<br>';
                                                 }
                                                 if ($details) {
-                                                    $output .= '<strong>Details:</strong> '.$details;
+                                                    $output .= '<strong>Details:</strong> '.app(HtmlSanitizerService::class)->sanitize($details);
                                                 }
 
                                                 return $output;
@@ -135,7 +137,7 @@ class DataRequestResponseResource extends Resource
                                                 $output .= '<strong>Title:</strong> '.e($title).'<br>';
                                             }
                                             if ($details) {
-                                                $output .= '<strong>Details:</strong> '.$details;
+                                                $output .= '<strong>Details:</strong> '.app(HtmlSanitizerService::class)->sanitize($details);
                                             }
                                             $items = [$output];
                                         }
@@ -195,7 +197,7 @@ class DataRequestResponseResource extends Resource
                                                 $output .= '<strong>Title:</strong> '.e($impl->title).'<br>';
                                             }
                                             if ($impl->details) {
-                                                $output .= '<strong>Details:</strong> '.$impl->details;
+                                                $output .= '<strong>Details:</strong> '.app(HtmlSanitizerService::class)->sanitize($impl->details);
                                             }
 
                                             return $output;
@@ -264,8 +266,9 @@ class DataRequestResponseResource extends Resource
                                     ->default(function ($livewire) {
                                         /** @var DataRequestResponse|null $drr */
                                         $drr = DataRequestResponse::where('id', $livewire->data['id'])->first();
-                                        /** @var \App\Models\DataRequest|null $dataRequest */
+                                        /** @var DataRequest|null $dataRequest */
                                         $dataRequest = $drr?->dataRequest;
+
                                         return $dataRequest?->audit_id;
                                     }),
                             ]),

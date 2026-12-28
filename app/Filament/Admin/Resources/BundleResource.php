@@ -53,7 +53,7 @@ class BundleResource extends Resource
                     ->schema([
                         TextColumn::make('type')
                             ->state(function (Bundle $record) {
-                                return new HtmlString("<h3 class='font-bold text-lg'>$record->type</h3>");
+                                return new HtmlString("<h3 class='font-bold text-lg'>".e($record->type).'</h3>');
                             })
                             ->badge()
                             ->columnSpanFull()
@@ -61,21 +61,21 @@ class BundleResource extends Resource
                         TextColumn::make('code')
                             ->label('Code')
                             ->state(function (Bundle $record) {
-                                return new HtmlString("<span class='font-bold'>Code: </span><br>$record->code");
+                                return new HtmlString("<span class='font-bold'>Code: </span><br>".e($record->code));
                             })
                             ->sortable()
                             ->searchable(),
                         TextColumn::make('version')
                             ->label('Version')
                             ->state(function (Bundle $record) {
-                                return new HtmlString("<span class='font-bold'>Rev: </span><br>$record->version");
+                                return new HtmlString("<span class='font-bold'>Rev: </span><br>".e($record->version));
                             })
                             ->sortable()
                             ->searchable(),
                         TextColumn::make('authority')
                             ->label('Authority')
                             ->state(function (Bundle $record) {
-                                return new HtmlString("<span class='font-bold'>Source: </span><br>$record->authority");
+                                return new HtmlString("<span class='font-bold'>Source: </span><br>".e($record->authority));
                             })
                             ->sortable()
                             ->searchable(),
