@@ -226,7 +226,7 @@ class McpRelationAuthorizationTest extends TestCase
             $result = $this->callTool($user, 'ManageImplementation', $arguments);
             $riskQueries = array_filter(
                 array_column(DB::getQueryLog(), 'query'),
-                fn (string $query): bool => str_contains($query, 'from "risks"'),
+                fn (string $query): bool => str_contains(strtr($query, '`', '"'), 'from "risks"'),
             );
             DB::disableQueryLog();
 
