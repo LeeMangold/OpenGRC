@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Console\Commands\RotateDefaultAdminPassword;
 use App\Filament\Admin\Resources\UserResource;
+use App\Models\Asset;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +19,7 @@ use Laravel\Socialite\Two\User as SocialiteUser;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /**
@@ -59,7 +61,9 @@ class ForcedPasswordResetTest extends TestCase
     {
         Storage::fake('private');
         Storage::disk('private')->put('evidence.txt', 'secret');
+        Asset::create(['name' => 'Laptop', 'asset_tag' => 'A-1', 'image_url' => 'evidence.txt']);
         $user = $this->user(false);
+        $user->givePermissionTo(Permission::findOrCreate('Read Assets', 'web'));
         $user->forceFill(['password' => Hash::make('old-password')])->save();
         $this->signIn($user, 'old-password');
         $this->get('/app/priv-storage/evidence.txt')->assertOk();
