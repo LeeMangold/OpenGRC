@@ -42,6 +42,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Support\ActionCase;
@@ -230,11 +231,15 @@ class AuditActionAuthorizationTest extends TestCase
     }
 
     #[Test]
-    public function the_internal_auditor_role_can_list_read_and_update_audit_work(): void
+    public function the_internal_auditor_role_holds_exactly_these_audit_permissions(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['List AuditItems', 'Read AuditItems', 'Update AuditItems', 'List DataRequests', 'Read DataRequests', 'Update DataRequests'],
-            Role::findByName('Internal Auditor', 'web')->permissions()->whereIn('category', ['AuditItems', 'DataRequests'])->pluck('name')->all(),
+            [
+                'List AuditItems', 'Read AuditItems', 'Update AuditItems',
+                'List DataRequests', 'Read DataRequests', 'Update DataRequests',
+                'List FileAttachments',
+            ],
+            Role::findByName('Internal Auditor', 'web')->permissions()->whereIn('category', ['AuditItems', 'DataRequests', 'FileAttachments'])->pluck('name')->all(),
         );
     }
 
@@ -246,6 +251,7 @@ class AuditActionAuthorizationTest extends TestCase
         return [
             'audit items tab' => [AuditItemRelationManager::class, 'audit'],
             'data requests tab' => [DataRequestsRelationManager::class, 'audit'],
+            'attachments tab' => [AttachmentsRelationManager::class, 'audit'],
             'audit item list' => [ListAuditItems::class, 'none'],
             'data request list' => [ListDataRequests::class, 'none'],
             'audit item view' => [ViewAuditItem::class, 'item'],
@@ -312,6 +318,61 @@ class AuditActionAuthorizationTest extends TestCase
     public function an_internal_auditor_cannot_delete_the_work_of_their_own_audit(Closure $case): void
     {
         $this->assertInternalAuditorRefused($case($this), onTeam: true);
+    }
+
+    #[Test]
+    public function an_internal_auditor_downloads_the_draft_report_of_their_own_audit(): void
+    {
+        $audit = self::item()->audit;
+        $user = $this->internalAuditor();
+        $audit->members()->attach($user);
+        $this->actingAs($user);
+
+        Livewire::test(AttachmentsRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class])
+            ->callAction(TestAction::make('DownloadDraftReport')->table())
+            ->assertFileDownloaded("DRAFT-AuditReport-{$audit->id}.pdf");
+    }
+
+    #[Test]
+    #[TestWith(['DownloadDraftReport'])]
+    #[TestWith(['DownloadFinalReport'])]
+    public function an_internal_auditor_cannot_download_the_reports_of_another_audit(string $action): void
+    {
+        $audit = Audit::factory()->completed()->create();
+        Storage::disk(config('filesystems.default'))->put("audit_reports/AuditReport-{$audit->id}.pdf", 'secret');
+
+        // Being able to open the audit and its attachments tab is not enough to take the report.
+        $this->actingAs($this->internalAuditor());
+        Livewire::test(ViewAudit::class, ['record' => $audit->id])->assertOk();
+
+        $this->assertInternalAuditorRefused(
+            self::onAudit($audit, AttachmentsRelationManager::class, TestAction::make($action)->table(), fn () => null),
+            onTeam: false,
+        );
+    }
+
+    #[Test]
+    public function an_internal_auditor_cannot_open_the_details_of_an_attachment(): void
+    {
+        $response = self::response();
+        $audit = $response->dataRequest->audit;
+        $attachment = self::attachment($response);
+        $user = $this->internalAuditor();
+        $audit->members()->attach($user);
+        $view = TestAction::make('view')->table($attachment);
+
+        $this->actingAs($user);
+        $page = Livewire::test(AttachmentsRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class]);
+        $page->assertOk();
+        $page->mountAction($view);
+        $this->assertSame([], $page->instance()->mountedActions);
+
+        // The same call opens the details once the user may read attachments.
+        $this->grant($user, ['Read FileAttachments']);
+        $this->actingAs($user->fresh());
+        $page = Livewire::test(AttachmentsRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class]);
+        $page->mountAction($view);
+        $this->assertCount(1, $page->instance()->mountedActions);
     }
 
     #[Test]

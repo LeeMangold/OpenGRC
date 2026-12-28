@@ -110,6 +110,7 @@ class RolePermissionSeeder extends Seeder
             'List DataRequests',
             'Read DataRequests',
             'Update DataRequests',
+            'List FileAttachments',
         ]);
 
         // -----------------------------------------------------------------------------------------

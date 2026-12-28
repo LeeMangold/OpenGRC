@@ -17,6 +17,7 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Modules\DataManager\Services\EntityRegistry;
 use Modules\DataManager\Services\EnumResolver;
@@ -57,6 +58,8 @@ class Import extends Page implements HasForms
     // public $upload_file;
     public ?array $upload_file = [];
 
+    // The server opens this path, so the browser must not choose it.
+    #[Locked]
     public ?string $upload_file_path = null;
 
     public ?array $csv_headers = [];
@@ -319,26 +322,9 @@ class Import extends Page implements HasForms
     protected function parseUploadedFile(mixed $state): void
     {
         try {
-            // Handle different state types from Filament FileUpload
-            $path = null;
-
-            if ($state instanceof TemporaryUploadedFile) {
-                $path = $state->getRealPath();
-            } elseif (is_string($state)) {
-                $path = $state;
-            } elseif (is_array($state) && ! empty($state)) {
-                $firstFile = reset($state);
-                if ($firstFile instanceof TemporaryUploadedFile) {
-                    $path = $firstFile->getRealPath();
-                } elseif (is_string($firstFile)) {
-                    $path = $firstFile;
-                }
-            }
-
-            // Resolve relative paths against the storage directory
-            if ($path && ! $this->isAbsolutePath($path)) {
-                $path = storage_path('app/'.$path);
-            }
+            // The browser can put any text in this field, so only a real upload is opened.
+            $file = is_array($state) ? reset($state) : $state;
+            $path = $file instanceof TemporaryUploadedFile ? $file->getRealPath() : null;
 
             if (! $path || ! file_exists($path)) {
                 $this->addError('upload_file', 'Could not read the uploaded file.');
@@ -370,16 +356,6 @@ class Import extends Page implements HasForms
         } catch (\Exception $e) {
             $this->addError('upload_file', 'Error parsing file: '.$e->getMessage());
         }
-    }
-
-    /**
-     * Determine whether a path is absolute on POSIX or Windows (drive letter or UNC).
-     */
-    protected function isAbsolutePath(string $path): bool
-    {
-        return str_starts_with($path, '/')
-            || str_starts_with($path, '\\')
-            || preg_match('#^[A-Za-z]:[\\\\/]#', $path) === 1;
     }
 
     /**
