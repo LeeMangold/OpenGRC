@@ -6,7 +6,6 @@ use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\Survey;
-use App\Models\SurveyTemplate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +23,7 @@ class ChecklistController extends BaseApiController
 
     protected array $allowedWith = ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver'];
 
-    protected array $parentAuthorizedRelations = ['template', 'template.questions', 'answers'];
+    protected array $parentAuthorizedRelations = Survey::CHECKLIST_OWNED_RELATIONS;
 
     protected array $searchableFields = ['title', 'description', 'template.title'];
 
@@ -38,13 +37,7 @@ class ChecklistController extends BaseApiController
      */
     protected function baseQuery(): Builder
     {
-        // A checklist made from a non-checklist template (possible before the
-        // template rule on create) would expose that template as its own.
-        return Survey::query()
-            ->checklists()
-            ->whereIn('survey_template_id', SurveyTemplate::withTrashed()
-                ->where('type', SurveyType::INTERNAL_CHECKLIST)
-                ->select('id'));
+        return Survey::query()->checklists();
     }
 
     protected function validateStore(Request $request): array

@@ -15,7 +15,7 @@ class DataRequestController extends BaseApiController
 
     protected array $showRelations = ['audit', 'auditItem', 'responses'];
 
-    protected array $allowedWith = ['audit', 'auditItem', 'responses', 'assignedTo', 'createdBy'];
+    protected array $allowedWith = ['audit', 'auditItem', 'auditItems', 'responses', 'assignedTo', 'createdBy'];
 
     protected array $searchableFields = ['request_text'];
 

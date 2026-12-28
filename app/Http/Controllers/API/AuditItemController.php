@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\AuditItem;
-use App\Models\Control;
-use App\Models\Implementation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
@@ -23,7 +21,7 @@ class AuditItemController extends BaseApiController
     protected array $allowedWith = ['audit', 'auditable', 'dataRequests'];
 
     protected array $morphTargets = [
-        'auditable' => [Control::class, Implementation::class],
+        'auditable' => AuditItem::AUDITABLE_TYPES,
     ];
 
     protected array $searchableFields = ['notes'];

@@ -20,6 +20,14 @@ class SurveyTemplate extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
+    /**
+     * Relations that are part of a checklist template itself. Anyone who may view the
+     * template may see them.
+     *
+     * @var list<string>
+     */
+    public const CHECKLIST_OWNED_RELATIONS = ['questions'];
+
     protected $fillable = [
         'title',
         'description',

@@ -306,6 +306,8 @@ GET /api/controls/1?with=standard,implementations
 
 **Relations:** `audit`, `auditItem`, `responses`
 
+`auditItems` lists every audit item the request is linked to and is only returned when named in `with`.
+
 ### Data Request Responses
 
 **Base URL:** `/api/data-request-responses`

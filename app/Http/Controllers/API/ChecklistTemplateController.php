@@ -20,7 +20,7 @@ class ChecklistTemplateController extends BaseApiController
 
     protected array $allowedWith = ['questions', 'defaultAssignee', 'createdBy'];
 
-    protected array $parentAuthorizedRelations = ['questions'];
+    protected array $parentAuthorizedRelations = SurveyTemplate::CHECKLIST_OWNED_RELATIONS;
 
     protected array $searchableFields = ['title', 'description'];
 

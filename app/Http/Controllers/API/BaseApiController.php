@@ -2,21 +2,16 @@
 
 namespace App\Http\Controllers\API;
 
-use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\RelationAuthorizer;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
-use ReflectionMethod;
 
 abstract class BaseApiController extends Controller
 {
@@ -146,7 +141,7 @@ abstract class BaseApiController extends Controller
 
         if ($request->boolean('no_pagination')) {
             $resources = $query->get();
-            $this->dropUndeclaredMorphs($resources, $relations);
+            $this->relationAuthorizer($request)->dropUndeclaredMorphs($resources, $relations);
 
             return response()->json([
                 'data' => $resources,
@@ -154,7 +149,7 @@ abstract class BaseApiController extends Controller
         }
 
         $resources = $query->paginate($perPage);
-        $this->dropUndeclaredMorphs($resources->getCollection(), $relations);
+        $this->relationAuthorizer($request)->dropUndeclaredMorphs($resources->getCollection(), $relations);
 
         return response()->json($resources, JsonResponse::HTTP_OK);
     }
@@ -271,7 +266,8 @@ abstract class BaseApiController extends Controller
 
     /**
      * Load the authorized relations onto a record (see authorizedRelations()), then drop
-     * any polymorphic relation that resolved to an undeclared type.
+     * any polymorphic relation that resolved to an undeclared type. A caller who may write
+     * the record but not read it gets no relations back.
      *
      * @param  array<int, string>  $defaults
      *
@@ -279,11 +275,15 @@ abstract class BaseApiController extends Controller
      */
     protected function loadAuthorizedRelations(Request $request, Model $resource, array $defaults, bool $acceptRequested = false): void
     {
+        if (! $request->user()?->can('view', $resource)) {
+            return;
+        }
+
         $relations = $this->authorizedRelations($request, $defaults, $acceptRequested);
 
         if ($relations !== []) {
             $resource->load($relations);
-            $this->dropUndeclaredMorphs([$resource], $relations);
+            $this->relationAuthorizer($request)->dropUndeclaredMorphs([$resource], $relations);
         }
     }
 
@@ -296,14 +296,12 @@ abstract class BaseApiController extends Controller
      */
     protected function searchableFields(Request $request): array
     {
-        $user = $request->user();
-        $user = $user instanceof User ? $user : null;
-
+        $authorizer = $this->relationAuthorizer($request);
         $fields = [];
 
         foreach ($this->searchableFields as $field) {
             if (str_contains($field, '.')) {
-                [$result] = $this->checkRelationPath($user, substr($field, 0, (int) strrpos($field, '.')));
+                [$result] = $authorizer->check(substr($field, 0, (int) strrpos($field, '.')));
 
                 if ($result !== 'allowed') {
                     continue;
@@ -317,65 +315,19 @@ abstract class BaseApiController extends Controller
     }
 
     /**
-     * Unset every loaded polymorphic relation whose model is not one of the declared
-     * $morphTargets for its path. Authorization checked viewAny on the declared targets
-     * only, so a row whose stored type is anything else must never be serialized.
-     *
-     * @param  iterable<Model>  $models
-     * @param  array<int|string, string|Closure>  $relations  as returned by authorizedRelations()
+     * The rule deciding which relations of this controller's model the caller may load.
      */
-    protected function dropUndeclaredMorphs(iterable $models, array $relations): void
+    private function relationAuthorizer(Request $request): RelationAuthorizer
     {
-        $loaded = [];
-        foreach ($relations as $key => $value) {
-            $loaded[] = is_int($key) ? (string) $value : $key;
-        }
+        $user = $request->user();
 
-        foreach ($this->morphTargets as $morphPath => $targets) {
-            if (! in_array($morphPath, $loaded, true)) {
-                continue;
-            }
-
-            $segments = explode('.', $morphPath);
-            $morph = (string) array_pop($segments);
-
-            $parents = [];
-            foreach ($models as $model) {
-                $parents[] = $model;
-            }
-
-            foreach ($segments as $segment) {
-                $next = [];
-                foreach ($parents as $parent) {
-                    $related = $parent->relationLoaded($segment) ? $parent->getRelation($segment) : null;
-
-                    if ($related instanceof Model) {
-                        $next[] = $related;
-                    } elseif (is_iterable($related)) {
-                        foreach ($related as $child) {
-                            $next[] = $child;
-                        }
-                    }
-                }
-                $parents = $next;
-            }
-
-            foreach ($parents as $parent) {
-                if (! $parent->relationLoaded($morph)) {
-                    continue;
-                }
-
-                $related = $parent->getRelation($morph);
-                $declared = false;
-                foreach ($targets as $target) {
-                    $declared = $declared || $related instanceof $target;
-                }
-
-                if ($related !== null && ! $declared) {
-                    $parent->setRelation($morph, null);
-                }
-            }
-        }
+        return new RelationAuthorizer(
+            $user instanceof User ? $user : null,
+            $this->modelClass,
+            $this->morphTargets,
+            $this->parentAuthorizedRelations,
+            static::USER_DISPLAY_COLUMNS,
+        );
     }
 
     /**
@@ -384,7 +336,7 @@ abstract class BaseApiController extends Controller
      *
      * Each path is walked segment by segment and the caller must be able to viewAny the
      * model at every step, unless the parent record's own check covers it (see
-     * parentAuthorizesSegment()). A default relation is cut back silently to the part the caller
+     * RelationAuthorizer). A default relation is cut back silently to the part the caller
      * may see: the first segment they can't see is dropped with its dotted descendants,
      * and the segments before it still load. Relations named in ?with= (only when
      * $acceptRequested) must be listed in $allowedWith: a malformed or unknown name is a
@@ -397,22 +349,12 @@ abstract class BaseApiController extends Controller
      */
     protected function authorizedRelations(Request $request, array $defaults, bool $acceptRequested = false): array
     {
-        $user = $request->user();
-        $user = $user instanceof User ? $user : null;
-
-        $relations = [];
-
-        foreach ($defaults as $path) {
-            [, $permittedPath, $constraint] = $this->checkRelationPath($user, $path);
-
-            if ($permittedPath !== '') {
-                $relations[$permittedPath] = $constraint;
-            }
-        }
+        $authorizer = $this->relationAuthorizer($request);
+        $relations = $authorizer->permitted($defaults);
 
         if ($acceptRequested && $request->has('with')) {
             foreach ($this->requestedRelations($request) as $path) {
-                [$result, , $constraint] = $this->checkRelationPath($user, $path);
+                [$result, , $constraint] = $authorizer->check($path);
 
                 if ($result === 'invalid') {
                     $this->rejectWith("The relation '{$path}' can't be loaded.");
@@ -426,16 +368,7 @@ abstract class BaseApiController extends Controller
             }
         }
 
-        $load = [];
-        foreach ($relations as $path => $constraint) {
-            if ($constraint === null) {
-                $load[] = $path;
-            } else {
-                $load[$path] = $constraint;
-            }
-        }
-
-        return $load;
+        return RelationAuthorizer::eagerLoads($relations);
     }
 
     /**
@@ -470,135 +403,6 @@ abstract class BaseApiController extends Controller
         }
 
         return $paths;
-    }
-
-    /**
-     * Walk a dotted relation path from this controller's model and check the caller can
-     * viewAny the related model at every segment.
-     *
-     * Returns the outcome for the whole path, the longest leading part of it the caller
-     * may load ('' when not even the first segment is allowed), and the constraint to
-     * eager-load the whole path with, if any.
-     *
-     * @return array{'allowed'|'denied'|'invalid', string, Closure|null}
-     */
-    private function checkRelationPath(?User $user, string $path): array
-    {
-        $model = new $this->modelClass;
-        $segments = explode('.', $path);
-        $allowed = [];
-        $denied = false;
-        $constraint = null;
-
-        foreach ($segments as $index => $segment) {
-            if (! method_exists($model, $segment)) {
-                return ['invalid', implode('.', $allowed), null];
-            }
-
-            $method = new ReflectionMethod($model, $segment);
-            if (! $method->isPublic() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
-                return ['invalid', implode('.', $allowed), null];
-            }
-
-            $relation = $model->{$segment}();
-            if (! $relation instanceof Relation) {
-                return ['invalid', implode('.', $allowed), null];
-            }
-
-            if ($relation instanceof MorphTo) {
-                $targets = $this->morphTargets[implode('.', [...array_slice($segments, 0, $index), $segment])] ?? [];
-
-                // Targets are undeclared, or the path continues past a polymorphic relation.
-                $permitted = $targets !== [] && $index === count($segments) - 1;
-                foreach ($targets as $target) {
-                    $permitted = $permitted && $this->canViewAny($user, $target);
-                }
-
-                if (! $permitted) {
-                    return ['denied', implode('.', $allowed), null];
-                }
-
-                // Never extend the loadable prefix past a segment that was already denied.
-                if (! $denied) {
-                    $allowed[] = $segment;
-                }
-
-                continue;
-            }
-
-            $related = $relation->getRelated();
-            $isLast = $index === count($segments) - 1;
-            [$byParent, $segmentConstraint] = $this->parentAuthorizesSegment(
-                implode('.', array_slice($segments, 0, $index + 1)), $relation, $isLast
-            );
-
-            if (! $denied && $this->canViewAny($user, $related::class)) {
-                $allowed[] = $segment;
-            } elseif (! $denied && $byParent) {
-                $allowed[] = $segment;
-                $constraint = $isLast ? $segmentConstraint : null;
-            } else {
-                // Keep walking so a later invalid segment still reports as invalid.
-                $denied = true;
-            }
-
-            $model = $related;
-        }
-
-        return $denied
-            ? ['denied', implode('.', $allowed), null]
-            : ['allowed', implode('.', $allowed), $constraint];
-    }
-
-    /**
-     * Whether the parent record having passed its own check is enough to load this
-     * segment, for a caller who can't viewAny the related model. This is the one place
-     * that decides it:
-     *
-     * - a path listed in $parentAuthorizedRelations (owned children of the record);
-     * - as the last segment, a BelongsTo to a single User (owner, manager, assignee...),
-     *   loaded with USER_DISPLAY_COLUMNS only;
-     * - as the last segment, a BelongsTo to a Taxonomy term (status, scope, department...).
-     *
-     * Many-user relations (members, roles, permissions...) are not covered and still need
-     * viewAny.
-     *
-     * @param  Relation<Model, Model, mixed>  $relation
-     * @return array{bool, Closure|null} whether the parent authorizes it, and the load constraint
-     */
-    private function parentAuthorizesSegment(string $path, Relation $relation, bool $isLast): array
-    {
-        if (in_array($path, $this->parentAuthorizedRelations, true)) {
-            return [true, null];
-        }
-
-        if (! $isLast || ! $relation instanceof BelongsTo) {
-            return [false, null];
-        }
-
-        $related = $relation->getRelated();
-
-        if ($related instanceof User) {
-            $columns = $related->qualifyColumns(static::USER_DISPLAY_COLUMNS);
-
-            return [true, function (Relation $query) use ($columns): void {
-                $query->select($columns);
-            }];
-        }
-
-        if ($related instanceof Taxonomy) {
-            return [true, null];
-        }
-
-        return [false, null];
-    }
-
-    /**
-     * @param  class-string  $modelClass
-     */
-    private function canViewAny(?User $user, string $modelClass): bool
-    {
-        return $user !== null && Gate::forUser($user)->allows('viewAny', $modelClass);
     }
 
     /**

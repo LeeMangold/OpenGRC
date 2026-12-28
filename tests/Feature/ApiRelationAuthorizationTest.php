@@ -224,7 +224,7 @@ class ApiRelationAuthorizationTest extends TestCase
     public function update_response_drops_default_relations_the_caller_cannot_list(): void
     {
         $implementation = $this->linkedImplementation();
-        Sanctum::actingAs($this->userWithPermissions(['Update Implementations', 'List Controls']));
+        Sanctum::actingAs($this->userWithPermissions(['Read Implementations', 'Update Implementations', 'List Controls']));
 
         $response = $this->putJson("/api/implementations/{$implementation->id}", ['title' => 'Renamed']);
 
@@ -233,6 +233,18 @@ class ApiRelationAuthorizationTest extends TestCase
         $response->assertJsonPath('data.controls.0.id', $implementation->controls()->firstOrFail()->id);
         $response->assertJsonMissingPath('data.risks');
         $this->assertStringNotContainsString('Hidden risk', (string) $response->getContent());
+    }
+
+    #[Test]
+    public function a_caller_who_can_write_but_not_read_gets_no_relations_back(): void
+    {
+        $implementation = $this->linkedImplementation();
+        Sanctum::actingAs($this->userWithPermissions(['Update Implementations', 'List Controls']));
+
+        $this->putJson("/api/implementations/{$implementation->id}", ['title' => 'Renamed'])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Renamed')
+            ->assertJsonMissingPath('data.controls');
     }
 
     #[Test]
@@ -668,6 +680,26 @@ class ApiRelationAuthorizationTest extends TestCase
 
         Sanctum::actingAs($this->userWithPermissions(['List Applications', 'List Vendors']));
         $this->getJson('/api/applications?search=Zebracorp')->assertOk()->assertJsonCount(1, 'data');
+    }
+
+    #[Test]
+    public function a_data_request_returns_every_linked_audit_item_to_a_caller_who_can_list_them(): void
+    {
+        [$audit, $item] = $this->detailedAudit();
+        // Linked through the pivot only: the legacy audit_item_id column is empty.
+        $dataRequest = DataRequest::factory()->create(['audit_id' => $audit->id, 'audit_item_id' => null]);
+        $dataRequest->auditItems()->attach([$item->id, AuditItem::factory()->create(['audit_id' => $audit->id])->id]);
+        $permissions = ['List DataRequests', 'Read DataRequests'];
+
+        Sanctum::actingAs($this->userWithPermissions($permissions));
+        $this->getJson("/api/data-requests/{$dataRequest->id}?with=auditItems")->assertForbidden();
+        $this->getJson("/api/data-requests/{$dataRequest->id}")->assertOk()->assertJsonMissingPath('data.audit_items');
+
+        Sanctum::actingAs($this->userWithPermissions([...$permissions, 'List AuditItems']));
+        $this->getJson("/api/data-requests/{$dataRequest->id}?with=auditItems")
+            ->assertOk()
+            ->assertJsonCount(2, 'data.audit_items')
+            ->assertJsonPath('data.audit_items.0.id', $item->id);
     }
 
     #[Test]

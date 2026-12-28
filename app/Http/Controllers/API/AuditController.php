@@ -3,8 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\Audit;
-use App\Models\Control;
-use App\Models\Implementation;
+use App\Models\AuditItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +32,7 @@ class AuditController extends BaseApiController
     ];
 
     protected array $morphTargets = [
-        'auditItems.auditable' => [Control::class, Implementation::class],
+        'auditItems.auditable' => AuditItem::AUDITABLE_TYPES,
     ];
 
     /**

@@ -5,7 +5,9 @@ namespace App\Mcp\Tools;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Mcp\Traits\AuthorizesRelations;
 use App\Models\Survey;
+use App\Services\RelationAuthorizer;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,8 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageChecklistTool extends Tool
 {
+    use AuthorizesRelations;
+
     protected string $name = 'ManageChecklist';
 
     protected string $title = 'Checklists';
@@ -87,20 +91,22 @@ class ManageChecklistTool extends Tool
             return $error;
         }
 
+        $relations = $this->relationAuthorizer($request, Survey::class, Survey::CHECKLIST_OWNED_RELATIONS);
+
         return match ($action) {
-            'list' => $this->handleList($validated),
-            'get' => $this->handleGet($validated),
-            'create' => $this->handleCreate($validated, $request),
-            'update' => $this->handleUpdate($validated),
+            'list' => $this->handleList($validated, $relations),
+            'get' => $this->handleGet($validated, $relations),
+            'create' => $this->handleCreate($validated, $request, $relations),
+            'update' => $this->handleUpdate($validated, $relations),
             'delete' => $this->handleDelete($validated),
-            'approve' => $this->handleApprove($validated, $request),
+            'approve' => $this->handleApprove($validated, $request, $relations),
         };
     }
 
-    protected function handleList(array $validated): Response
+    protected function handleList(array $validated, RelationAuthorizer $relations): Response
     {
         $query = Survey::checklists()
-            ->with(['template', 'assignedTo', 'approvedBy'])
+            ->with(RelationAuthorizer::eagerLoads($relations->permitted(['template', 'assignedTo', 'approver'])))
             ->orderBy('created_at', 'desc');
 
         $page = $validated['page'] ?? 1;
@@ -122,7 +128,7 @@ class ManageChecklistTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleGet(array $validated): Response
+    protected function handleGet(array $validated, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -131,9 +137,7 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        $checklist = Survey::checklists()
-            ->with(['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approvedBy'])
-            ->find($validated['id']);
+        $checklist = Survey::checklists()->find($validated['id']);
 
         if (! $checklist) {
             return Response::text(json_encode([
@@ -141,6 +145,8 @@ class ManageChecklistTool extends Tool
                 'error' => "Checklist with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
         }
+
+        $relations->loadOnto($checklist, ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver']);
 
         return Response::text(json_encode([
             'success' => true,
@@ -150,7 +156,7 @@ class ManageChecklistTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleCreate(array $validated, Request $request): Response
+    protected function handleCreate(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['data'])) {
             return Response::text(json_encode([
@@ -186,7 +192,7 @@ class ManageChecklistTool extends Tool
         }
 
         try {
-            return DB::transaction(function () use ($data, $request) {
+            return DB::transaction(function () use ($data, $request, $relations) {
                 $checklist = Survey::create([
                     'survey_template_id' => $data['survey_template_id'],
                     'title' => $data['title'] ?? null,
@@ -198,7 +204,7 @@ class ManageChecklistTool extends Tool
                     'created_by_id' => $request->user()->id,
                 ]);
 
-                $checklist->load(['template', 'assignedTo']);
+                $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
 
                 return Response::text(json_encode([
                     'success' => true,
@@ -215,7 +221,7 @@ class ManageChecklistTool extends Tool
         }
     }
 
-    protected function handleUpdate(array $validated): Response
+    protected function handleUpdate(array $validated, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -253,7 +259,7 @@ class ManageChecklistTool extends Tool
 
         try {
             $checklist->update($filteredData);
-            $checklist->load(['template', 'assignedTo']);
+            $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
 
             return Response::text(json_encode([
                 'success' => true,
@@ -316,7 +322,7 @@ class ManageChecklistTool extends Tool
         }
     }
 
-    protected function handleApprove(array $validated, Request $request): Response
+    protected function handleApprove(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -365,7 +371,7 @@ class ManageChecklistTool extends Tool
                 'approval_notes' => $data['approval_notes'] ?? null,
             ]);
 
-            $checklist->load(['template', 'assignedTo', 'approvedBy']);
+            $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
 
             return Response::text(json_encode([
                 'success' => true,
@@ -383,26 +389,22 @@ class ManageChecklistTool extends Tool
 
     protected function formatListItem(Survey $item): array
     {
+        $template = $item->relationLoaded('template') ? $item->template : null;
+
         return [
             'id' => $item->id,
             'title' => $item->display_title,
-            'template' => $item->template ? [
-                'id' => $item->template->id,
-                'title' => $item->template->title,
+            'template' => $template ? [
+                'id' => $template->id,
+                'title' => $template->title,
             ] : null,
             'status' => $item->status?->value,
             'progress' => $item->progress,
-            'assigned_to' => $item->assignedTo ? [
-                'id' => $item->assignedTo->id,
-                'name' => $item->assignedTo->name,
-            ] : null,
+            'assigned_to' => $this->loadedUser($item, 'assignedTo'),
             'due_date' => $item->due_date?->format('Y-m-d'),
             'completed_at' => $item->completed_at?->toIso8601String(),
             'is_approved' => $item->isApproved(),
-            'approved_by' => $item->approvedBy ? [
-                'id' => $item->approvedBy->id,
-                'name' => $item->approvedBy->name,
-            ] : null,
+            'approver' => $this->loadedUser($item, 'approver'),
             'approved_at' => $item->approved_at?->toIso8601String(),
             'created_at' => $item->created_at->toIso8601String(),
             'url' => url('/app/checklists/'.$item->id),
@@ -415,14 +417,14 @@ class ManageChecklistTool extends Tool
         $output['description'] = $item->description;
         $output['approval_signature'] = $item->approval_signature;
         $output['approval_notes'] = $item->approval_notes;
-        $output['created_by'] = $item->createdBy ? [
-            'id' => $item->createdBy->id,
-            'name' => $item->createdBy->name,
-        ] : null;
+        $output['created_by'] = $this->loadedUser($item, 'createdBy');
 
-        if ($item->template && $item->template->questions) {
-            $output['questions'] = $item->template->questions->map(function ($q) use ($item) {
-                $answer = $item->answers->firstWhere('survey_question_id', $q->id);
+        $template = $item->relationLoaded('template') ? $item->template : null;
+
+        if ($template && $template->relationLoaded('questions')) {
+            $answers = $item->relationLoaded('answers') ? $item->answers : null;
+            $output['questions'] = $template->questions->map(function ($q) use ($answers) {
+                $answer = $answers?->firstWhere('survey_question_id', $q->id);
 
                 return [
                     'id' => $q->id,
