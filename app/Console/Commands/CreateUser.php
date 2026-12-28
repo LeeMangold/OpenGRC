@@ -15,7 +15,8 @@ class CreateUser extends Command
      *
      * @var string
      */
-    protected $signature = 'opengrc:create-user {email? : The email of the user} {password? : The password of the user}';
+    protected $signature = 'opengrc:create-user {email? : The email of the user} {password? : The password of the user}
+        {--require-password-reset : Make the user change the password at first sign-in}';
 
     /**
      * The console command description.
@@ -35,7 +36,7 @@ class CreateUser extends Command
             'email' => $email,
             'name' => $email,
             'password' => Hash::make($password),
-            'password_reset_required' => false,
+            'password_reset_required' => $this->option('require-password-reset') === true,
         ]);
 
         $this->components->info('User Created.');
