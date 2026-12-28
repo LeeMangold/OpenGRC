@@ -24,6 +24,13 @@ class VendorAuthController extends Controller
             abort(403, 'This account has been deactivated.');
         }
 
+        // The account got another address, vendor or password since the link was sent. Links
+        // sent before this parameter existed don't carry it and run out on their own.
+        if ($request->query->has('account')
+            && ! hash_equals($vendorUser->magicLoginKey(), (string) $request->query('account'))) {
+            abort(403, 'This link is no longer valid.');
+        }
+
         // Log the user in
         Auth::guard('vendor')->login($vendorUser);
 
@@ -69,8 +76,8 @@ class VendorAuthController extends Controller
 
         // The survey got another respondent or vendor since the link was sent. Links sent
         // before this parameter existed don't carry it and run out on their own.
-        if ($request->has('respondent')
-            && ! hash_equals(VendorSurveyAccess::respondentKey($survey), $request->string('respondent')->toString())) {
+        if ($request->query->has('respondent')
+            && ! hash_equals(VendorSurveyAccess::respondentKey($survey), (string) $request->query('respondent'))) {
             abort(403, 'This survey link is no longer valid.');
         }
 
@@ -79,8 +86,9 @@ class VendorAuthController extends Controller
             Auth::guard('vendor')->logout();
         }
 
-        // The signature covers this request only, so remember that it was verified
-        $access->grant($survey, $request->has('expires') ? $request->integer('expires') : null);
+        // The signature covers this request only, so remember that it was verified. It covers
+        // the query string, so the expiry must come from there and not from a request body.
+        $access->grant($survey, $request->query->has('expires') ? (int) $request->query('expires') : null);
 
         return redirect()->route('filament.vendor.pages.survey-access', ['survey' => $survey->id]);
     }

@@ -25,8 +25,7 @@ class SurveyPolicy
     {
         // VendorUsers can view surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
-            return $survey->vendor_id === $user->vendor_id
-                || $user->isRespondentOf($survey);
+            return $user->canAccessSurvey($survey);
         }
 
         return $user->can('Read '.Str::plural(class_basename($this->model)));
@@ -46,8 +45,7 @@ class SurveyPolicy
     {
         // VendorUsers can update (respond to) surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
-            return $survey->vendor_id === $user->vendor_id
-                || $user->isRespondentOf($survey);
+            return $user->canAccessSurvey($survey);
         }
 
         return $user->can('Update '.Str::plural(class_basename($this->model)));

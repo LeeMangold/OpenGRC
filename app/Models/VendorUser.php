@@ -67,6 +67,51 @@ class VendorUser extends Authenticatable implements FilamentUser
         return ! $this->hasPassword();
     }
 
+    protected static function booted(): void
+    {
+        // Whoever changes the address, nobody has confirmed the new one yet
+        static::updating(function (VendorUser $user) {
+            if (VendorSurveyAccess::normalizeEmail($user->getOriginal('email')) !== VendorSurveyAccess::normalizeEmail($user->email)
+                && ! $user->isDirty('email_verified_at')) {
+                $user->email_verified_at = null;
+            }
+        });
+    }
+
+    /**
+     * A link that signs this user in. It stops working when the account gets
+     * another email address, vendor or password.
+     */
+    public function getMagicLoginUrl(\DateTimeInterface $expiresAt): string
+    {
+        return URL::temporarySignedRoute(
+            'vendor.magic-login',
+            $expiresAt,
+            ['vendorUser' => $this->id, 'account' => $this->magicLoginKey()]
+        );
+    }
+
+    public function magicLoginKey(): string
+    {
+        return hash_hmac(
+            'sha256',
+            implode('|', [$this->id, $this->vendor_id, VendorSurveyAccess::normalizeEmail($this->email), $this->password]),
+            (string) config('app.key')
+        );
+    }
+
+    /**
+     * Whether this user may see and answer a survey: one of their own vendor, or
+     * one sent to their confirmed address. Assessments that staff fill in about
+     * the vendor are never theirs. SurveyResource::getEloquentQuery() lists by
+     * the same rule.
+     */
+    public function canAccessSurvey(Survey $survey): bool
+    {
+        return ! $survey->isInternal()
+            && ($survey->vendor_id === $this->vendor_id || $this->isRespondentOf($survey));
+    }
+
     /**
      * Whether this user is the respondent a survey was sent to, which gives access to
      * it even across vendors. An address nobody has confirmed proves nothing.

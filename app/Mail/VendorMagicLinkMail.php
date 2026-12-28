@@ -7,7 +7,6 @@ use App\Services\MailTemplateRenderer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\URL;
 
 class VendorMagicLinkMail extends Mailable
 {
@@ -40,11 +39,7 @@ class VendorMagicLinkMail extends Mailable
         $this->expiresAt = $expiresAtTime->format('F j, Y \a\t g:i A');
 
         // Generate signed magic link URL
-        $this->magicLinkUrl = URL::temporarySignedRoute(
-            'vendor.magic-login',
-            $expiresAtTime,
-            ['vendorUser' => $vendorUser->id]
-        );
+        $this->magicLinkUrl = $vendorUser->getMagicLoginUrl($expiresAtTime);
     }
 
     public function build()

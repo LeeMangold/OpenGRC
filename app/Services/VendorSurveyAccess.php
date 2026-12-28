@@ -59,11 +59,13 @@ class VendorSurveyAccess
 
     /**
      * Whether the survey can be opened through its link at all: it belongs to a
-     * vendor that still exists and neither it nor its link has expired.
+     * vendor that still exists, is not filled in by staff, and neither it nor its
+     * link has expired.
      */
     public function isAvailable(Survey $survey): bool
     {
         return ! $survey->trashed()
+            && ! $survey->isInternal()
             && $survey->status !== SurveyStatus::EXPIRED
             && ! $survey->isLinkExpired()
             && $survey->vendor()->exists();

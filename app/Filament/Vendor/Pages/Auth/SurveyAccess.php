@@ -154,7 +154,14 @@ class SurveyAccess extends SimplePage implements HasForms
         if ($user->email_verified_at === null
             && $email !== null
             && $email === VendorSurveyAccess::normalizeEmail($user->email)) {
-            $user->update(['email_verified_at' => now()]);
+            // Conditional, in case the account got another address in the meantime
+            VendorUser::query()
+                ->whereKey($user->getKey())
+                ->where('email', $user->email)
+                ->whereNull('email_verified_at')
+                ->update(['email_verified_at' => now()]);
+
+            $user->refresh();
         }
     }
 
@@ -444,10 +451,11 @@ class SurveyAccess extends SimplePage implements HasForms
 
         $data = $this->setPasswordForm->getState();
 
-        // Conditional, so that a password set by another request in the meantime is never
-        // replaced. A query does not apply the model's `hashed` cast.
+        // Conditional, so that a password or address set by another request in the meantime
+        // is respected. A query does not apply the model's `hashed` cast.
         $updated = VendorUser::query()
             ->whereKey($user->getKey())
+            ->where('email', $user->email)
             ->whereNull('password')
             ->update(['password' => Hash::make($data['password'])]);
 

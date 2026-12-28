@@ -966,6 +966,87 @@ class VendorSurveyAccessTest extends TestCase
         $this->get($this->accessUrl($survey))->assertOk();
     }
 
+    public function test_vendor_cannot_reach_an_assessment_that_staff_fill_in(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('vendor'));
+        $internal = $this->survey([
+            'respondent_email' => null,
+            'assigned_to_id' => User::factory()->create()->id,
+            'status' => SurveyStatus::IN_PROGRESS,
+        ]);
+        $sent = $this->survey(['assigned_to_id' => $internal->assigned_to_id]);
+        $member = $this->vendorUser();
+        $this->actingAs($member, 'vendor');
+
+        Livewire::test(ListSurveys::class)->assertCanSeeTableRecords([$sent])->assertCanNotSeeTableRecords([$internal]);
+        $this->assertFalse($member->can('view', $internal));
+        $this->get(RespondToSurvey::getUrl(['record' => $internal]))->assertForbidden();
+        $this->get(RespondToSurvey::getUrl(['record' => $sent]))->assertOk();
+        Auth::guard('vendor')->logout();
+        $this->get($internal->getPublicUrl())->assertForbidden();
+    }
+
+    #[DataProvider('respondActions')]
+    public function test_an_open_page_stops_working_when_the_survey_is_deleted(string $method): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('vendor'));
+        $survey = $this->survey();
+        $this->actingAs($this->vendorUser(), 'vendor');
+        $page = Livewire::test(RespondToSurvey::class, ['record' => $survey->id])->assertOk();
+
+        $survey->delete();
+
+        $page->call($method)->assertNotFound();
+        $this->assertSame(SurveyStatus::SENT, Survey::withTrashed()->find($survey->id)->status);
+    }
+
+    public function test_link_access_ends_when_the_signed_link_expires(): void
+    {
+        $survey = $this->survey();
+
+        $this->startNewProcess();
+        $this->json('GET', $survey->getPublicUrl(1), ['expires' => now()->addYear()->getTimestamp()])->assertRedirect();
+        $this->get($this->accessUrl($survey))->assertOk();
+
+        $this->travel(2)->hours();
+        $this->get($this->accessUrl($survey))->assertRedirect(route('filament.vendor.auth.login'));
+    }
+
+    #[DataProvider('accountChanges')]
+    public function test_a_sign_in_link_stops_working_when_the_account_changes(\Closure $changes, bool $works): void
+    {
+        $user = $this->vendorUser();
+        $url = $user->getMagicLoginUrl(now()->addHour());
+
+        $user->fresh()->update($changes());
+
+        $works ? $this->get($url)->assertRedirect() : $this->get($url)->assertForbidden();
+        $this->assertSame($works, Auth::guard('vendor')->check());
+    }
+
+    public static function accountChanges(): array
+    {
+        return [
+            'name' => [fn () => ['name' => 'Renamed'], true],
+            'email' => [fn () => ['email' => 'successor@vendor.example'], false],
+            'vendor' => [fn () => ['vendor_id' => Vendor::factory()->create()->id], false],
+            'password' => [fn () => ['password' => Hash::make(self::NEW_PASSWORD)], false],
+        ];
+    }
+
+    public function test_an_address_changed_by_staff_is_not_confirmed(): void
+    {
+        $user = $this->vendorUser(['vendor_id' => Vendor::factory()->create()->id, 'email' => 'old@other.example', 'email_verified_at' => now()])->fresh();
+        $survey = $this->survey();
+
+        $user->update(['name' => 'Renamed', 'email' => 'OLD@other.example']);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+
+        $user->update(['email' => self::RESPONDENT]);
+        $this->assertNull($user->fresh()->email_verified_at);
+        $this->assertFalse($user->fresh()->can('view', $survey));
+    }
+
     // Other portal pages -----------------------------------------------------
 
     public function test_profile_email_only_changes_after_the_new_address_is_verified(): void
@@ -995,6 +1076,7 @@ class VendorSurveyAccessTest extends TestCase
 
         $this->get($url)->assertRedirect();
         $this->assertSame('victim@other.example', $user->fresh()->email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
     #[DataProvider('respondActions')]
