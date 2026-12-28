@@ -20,6 +20,7 @@ use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use League\Csv\Reader;
+use Livewire\Attributes\Locked;
 use Notification;
 
 class Import extends Page
@@ -45,6 +46,8 @@ class Import extends Page
 
     public ?string $import_type = 'controls';
 
+    // The server opens this path, so the browser must not choose it.
+    #[Locked]
     public ?string $data_file_path;
 
     public bool $isDataFileValid = false;

@@ -36,6 +36,8 @@ use Closure;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -317,6 +319,24 @@ class FilamentActionAuthorizationTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseUnchanged($before);
+    }
+
+    #[Test]
+    public function the_import_page_only_reads_the_uploaded_file(): void
+    {
+        $this->actingAs($this->regularUser(['Create Controls', 'Update Controls']));
+        $standard = Standard::factory()->create();
+        $csv = "code,title,standard_code\nCTRL-1,Uploaded,{$standard->code}\n";
+
+        Livewire::test(Import::class)
+            ->set('data_file', [UploadedFile::fake()->createWithContent('controls.csv', $csv)])
+            ->assertSet('isDataFileValid', true)
+            ->assertSet('finalData.0.title', 'Uploaded')
+            ->call('save');
+        $this->assertSame('Uploaded', Control::where('code', 'CTRL-1')->sole()->title);
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+        Livewire::test(Import::class)->set('data_file_path', base_path('.env'));
     }
 
     #[Test]
