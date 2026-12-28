@@ -19,6 +19,8 @@ class UserController extends BaseApiController
 
     protected array $showRelations = ['roles', 'permissions', 'managedPrograms'];
 
+    protected array $allowedWith = ['roles', 'permissions', 'managedPrograms'];
+
     protected array $searchableFields = ['name', 'email'];
 
     protected array $sortableFields = ['id', 'name', 'email', 'created_at', 'updated_at', 'last_activity'];
@@ -66,9 +68,7 @@ class UserController extends BaseApiController
         }
 
         // Load relationships
-        if (! empty($this->showRelations)) {
-            $resource->load($this->showRelations);
-        }
+        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
 
         return response()->json([
             'message' => $this->resourceName.' created successfully',
@@ -105,9 +105,7 @@ class UserController extends BaseApiController
 
         // Refresh and load relationships
         $resource->refresh();
-        if (! empty($this->showRelations)) {
-            $resource->load($this->showRelations);
-        }
+        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
 
         return response()->json([
             'message' => $this->resourceName.' updated successfully',

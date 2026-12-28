@@ -15,6 +15,8 @@ class VendorController extends BaseApiController
 
     protected array $showRelations = [];
 
+    protected array $allowedWith = ['vendorManager', 'applications', 'implementations'];
+
     protected array $searchableFields = ['name', 'description', 'contact_name', 'contact_email'];
 
     protected array $sortableFields = ['id', 'name', 'risk_level', 'created_at', 'updated_at'];

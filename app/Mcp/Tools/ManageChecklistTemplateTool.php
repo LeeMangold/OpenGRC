@@ -4,7 +4,9 @@ namespace App\Mcp\Tools;
 
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Mcp\Traits\AuthorizesRelations;
 use App\Models\SurveyTemplate;
+use App\Services\RelationAuthorizer;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,8 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageChecklistTemplateTool extends Tool
 {
+    use AuthorizesRelations;
+
     protected string $name = 'ManageChecklistTemplate';
 
     protected string $title = 'Checklist Templates';
@@ -84,26 +88,28 @@ class ManageChecklistTemplateTool extends Tool
             return $error;
         }
 
+        $relations = $this->relationAuthorizer($request, SurveyTemplate::class, SurveyTemplate::CHECKLIST_OWNED_RELATIONS);
+
         return match ($action) {
-            'list' => $this->handleList($validated),
-            'get' => $this->handleGet($validated),
-            'create' => $this->handleCreate($validated, $request),
-            'update' => $this->handleUpdate($validated),
+            'list' => $this->handleList($validated, $relations),
+            'get' => $this->handleGet($validated, $relations),
+            'create' => $this->handleCreate($validated, $request, $relations),
+            'update' => $this->handleUpdate($validated, $relations),
             'delete' => $this->handleDelete($validated),
         };
     }
 
-    protected function handleList(array $validated): Response
+    protected function handleList(array $validated, RelationAuthorizer $relations): Response
     {
         $query = SurveyTemplate::checklists()
-            ->with(['defaultAssignee', 'createdBy'])
-            ->withCount('surveys')
+            ->with(RelationAuthorizer::eagerLoads($relations->permitted(['defaultAssignee', 'createdBy'])))
+            ->withCount(array_keys($relations->permitted(['surveys'])))
             ->orderBy('title');
 
         $page = $validated['page'] ?? 1;
         $results = $query->paginate(50, ['*'], 'page', $page);
 
-        $items = $results->map(fn ($item) => $this->formatListItem($item))->toArray();
+        $items = $results->map(fn ($item) => $this->formatListItem($item, $relations))->toArray();
 
         return Response::text(json_encode([
             'success' => true,
@@ -119,7 +125,7 @@ class ManageChecklistTemplateTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleGet(array $validated): Response
+    protected function handleGet(array $validated, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -129,8 +135,7 @@ class ManageChecklistTemplateTool extends Tool
         }
 
         $template = SurveyTemplate::checklists()
-            ->with(['questions', 'defaultAssignee', 'createdBy'])
-            ->withCount('surveys')
+            ->withCount(array_keys($relations->permitted(['surveys'])))
             ->find($validated['id']);
 
         if (! $template) {
@@ -140,15 +145,17 @@ class ManageChecklistTemplateTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        $relations->loadOnto($template, ['questions', 'defaultAssignee', 'createdBy']);
+
         return Response::text(json_encode([
             'success' => true,
             'action' => 'get',
             'type' => 'checklist_template',
-            'checklist_template' => $this->formatDetailItem($template),
+            'checklist_template' => $this->formatDetailItem($template, $relations),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleCreate(array $validated, Request $request): Response
+    protected function handleCreate(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['data'])) {
             return Response::text(json_encode([
@@ -179,7 +186,7 @@ class ManageChecklistTemplateTool extends Tool
         }
 
         try {
-            return DB::transaction(function () use ($data, $request) {
+            return DB::transaction(function () use ($data, $request, $relations) {
                 $template = SurveyTemplate::create([
                     'title' => $data['title'],
                     'description' => $data['description'] ?? null,
@@ -193,13 +200,13 @@ class ManageChecklistTemplateTool extends Tool
                     'created_by_id' => $request->user()->id,
                 ]);
 
-                $template->load(['defaultAssignee']);
+                $relations->loadOnto($template, ['defaultAssignee']);
 
                 return Response::text(json_encode([
                     'success' => true,
                     'action' => 'created',
                     'message' => "Checklist Template '{$template->title}' created successfully.",
-                    'checklist_template' => $this->formatListItem($template),
+                    'checklist_template' => $this->formatListItem($template, $relations),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             });
         } catch (Exception $e) {
@@ -210,7 +217,7 @@ class ManageChecklistTemplateTool extends Tool
         }
     }
 
-    protected function handleUpdate(array $validated): Response
+    protected function handleUpdate(array $validated, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -252,14 +259,14 @@ class ManageChecklistTemplateTool extends Tool
 
         try {
             $template->update($filteredData);
-            $template->load(['defaultAssignee']);
+            $relations->loadOnto($template, ['defaultAssignee']);
 
             return Response::text(json_encode([
                 'success' => true,
                 'action' => 'updated',
                 'message' => "Checklist Template '{$template->title}' updated successfully.",
                 'updated_fields' => array_keys($filteredData),
-                'checklist_template' => $this->formatListItem($template),
+                'checklist_template' => $this->formatListItem($template, $relations),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         } catch (Exception $e) {
             return Response::text(json_encode([
@@ -315,39 +322,38 @@ class ManageChecklistTemplateTool extends Tool
         }
     }
 
-    protected function formatListItem(SurveyTemplate $item): array
+    protected function formatListItem(SurveyTemplate $item, RelationAuthorizer $relations): array
     {
-        return [
+        $output = [
             'id' => $item->id,
             'title' => $item->title,
             'status' => $item->status?->value,
-            'default_assignee' => $item->defaultAssignee ? [
-                'id' => $item->defaultAssignee->id,
-                'name' => $item->defaultAssignee->name,
-            ] : null,
+            'default_assignee' => $this->loadedUser($item, 'defaultAssignee'),
             'recurrence_frequency' => $item->recurrence_frequency?->value,
             'recurrence_interval' => $item->recurrence_interval,
             'next_checklist_due_at' => $item->next_checklist_due_at?->toIso8601String(),
-            'checklists_count' => $item->surveys_count ?? 0,
             'is_locked' => $item->isLocked(),
             'created_at' => $item->created_at->toIso8601String(),
             'url' => url('/app/checklist-templates/'.$item->id),
         ];
+
+        if ($relations->permitted(['surveys']) !== []) {
+            $output['checklists_count'] = $item->surveys_count ?? 0;
+        }
+
+        return $output;
     }
 
-    protected function formatDetailItem(SurveyTemplate $item): array
+    protected function formatDetailItem(SurveyTemplate $item, RelationAuthorizer $relations): array
     {
-        $output = $this->formatListItem($item);
+        $output = $this->formatListItem($item, $relations);
         $output['description'] = $item->description;
         $output['recurrence_day_of_week'] = $item->recurrence_day_of_week;
         $output['recurrence_day_of_month'] = $item->recurrence_day_of_month;
         $output['last_checklist_generated_at'] = $item->last_checklist_generated_at?->toIso8601String();
-        $output['created_by'] = $item->createdBy ? [
-            'id' => $item->createdBy->id,
-            'name' => $item->createdBy->name,
-        ] : null;
+        $output['created_by'] = $this->loadedUser($item, 'createdBy');
 
-        if ($item->questions) {
+        if ($item->relationLoaded('questions')) {
             $output['questions'] = $item->questions->map(fn ($q) => [
                 'id' => $q->id,
                 'question' => $q->question,

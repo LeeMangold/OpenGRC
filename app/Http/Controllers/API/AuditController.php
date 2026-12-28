@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\Audit;
+use App\Models\AuditItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,36 @@ class AuditController extends BaseApiController
     protected array $indexRelations = ['manager', 'standard'];
 
     protected array $showRelations = ['manager', 'standard', 'auditItems'];
+
+    protected array $allowedWith = [
+        'manager',
+        'standard',
+        'program',
+        'members',
+        'auditItems',
+        'auditItems.auditable',
+        'auditItems.dataRequests',
+        'auditItems.dataRequests.responses',
+        'dataRequest',
+        'dataRequest.responses',
+    ];
+
+    protected array $morphTargets = [
+        'auditItems.auditable' => AuditItem::AUDITABLE_TYPES,
+    ];
+
+    /**
+     * Relations loaded by the legacy with_details parameter.
+     *
+     * @var list<string>
+     */
+    protected array $detailRelations = [
+        'auditItems.auditable',
+        'auditItems.dataRequests.responses',
+        'dataRequest.responses',
+        'manager',
+        'standard',
+    ];
 
     protected array $searchableFields = ['title', 'description', 'audit_type'];
 
@@ -37,30 +68,15 @@ class AuditController extends BaseApiController
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $this->authorize('Read '.$this->resourceName);
+        $resource = $this->baseQuery()->findOrFail($id);
 
-        $query = $this->modelClass::query();
+        $this->authorize('view', $resource);
 
         // Support the legacy with_details parameter
-        if ($request->query('with_details')) {
-            $query->with([
-                'auditItems.auditable',
-                'auditItems.dataRequests.responses',
-                'dataRequest.responses',
-                'manager',
-                'standard',
-            ]);
-        } elseif (! empty($this->showRelations)) {
-            $query->with($this->showRelations);
-        }
+        $defaults = $request->query('with_details') ? $this->detailRelations : $this->showRelations;
 
-        // Allow loading additional relationships via query param
-        if ($request->has('with')) {
-            $with = explode(',', $request->input('with'));
-            $query->with($with);
-        }
-
-        $resource = $query->findOrFail($id);
+        // Default relations plus any requested via ?with=, each authorized for the caller
+        $this->loadAuthorizedRelations($request, $resource, $defaults, acceptRequested: true);
 
         return response()->json([
             'data' => $resource,

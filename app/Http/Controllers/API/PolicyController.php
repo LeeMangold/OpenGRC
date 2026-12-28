@@ -15,6 +15,8 @@ class PolicyController extends BaseApiController
 
     protected array $showRelations = ['status', 'scope', 'department', 'owner', 'creator', 'updater', 'controls', 'implementations', 'risks'];
 
+    protected array $allowedWith = ['status', 'scope', 'department', 'owner', 'creator', 'updater', 'controls', 'implementations', 'risks'];
+
     protected array $searchableFields = ['code', 'name', 'policy_scope', 'purpose', 'body'];
 
     protected array $sortableFields = ['id', 'code', 'name', 'created_at', 'updated_at'];
@@ -45,7 +47,7 @@ class PolicyController extends BaseApiController
     protected function validateUpdate(Request $request, $resource): array
     {
         return $request->validate([
-            'code' => 'sometimes|string|max:255|unique:policies,code,' . $resource->id,
+            'code' => 'sometimes|string|max:255|unique:policies,code,'.$resource->id,
             'name' => 'sometimes|string|max:255',
             'policy_scope' => 'nullable|string',
             'purpose' => 'nullable|string',
