@@ -598,7 +598,7 @@ abstract class BaseManageEntityTool extends Tool
         }
 
         // Add other fields
-        foreach (array_keys($config['create_fields'] ?? []) as $field) {
+        foreach ([...array_keys($config['create_fields'] ?? []), ...($config['read_only_fields'] ?? [])] as $field) {
             if (! isset($output[$field]) && isset($item->{$field})) {
                 $value = $item->{$field};
 

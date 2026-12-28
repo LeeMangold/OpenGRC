@@ -11,7 +11,6 @@ use App\Filament\Resources\ApplicationResource\Pages\ListApplications;
 use App\Filament\Resources\ApplicationResource\Pages\ViewApplication;
 use App\Filament\Resources\ApplicationResource\RelationManagers\ImplementationsRelationManager;
 use App\Models\Application;
-use App\Models\User;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -31,7 +30,6 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class ApplicationResource extends Resource
 {
@@ -106,12 +104,7 @@ class ApplicationResource extends Resource
                     ->storeFileNamesIn('logo')
                     ->visibility('private')
                     ->maxSize(1024) // 1MB
-                    ->deletable()
-                    ->deleteUploadedFileUsing(function ($state) {
-                        if ($state) {
-                            Storage::disk(config('filesystems.default'))->delete($state);
-                        }
-                    }),
+                    ->deletable(),
             ]);
     }
 

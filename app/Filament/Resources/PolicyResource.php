@@ -15,7 +15,6 @@ use App\Filament\Resources\PolicyResource\RelationManagers\ExceptionsRelationMan
 use App\Filament\Resources\PolicyResource\RelationManagers\ImplementationsRelationManager;
 use App\Filament\Resources\PolicyResource\RelationManagers\RisksRelationManager;
 use App\Models\Policy;
-use App\Models\User;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -132,16 +131,19 @@ class PolicyResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         RichEditor::make('policy_scope')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Policy Scope')
                             ->columnSpanFull()
                             ->helperText('Define the scope and applicability of this policy'),
 
                         RichEditor::make('purpose')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Purpose')
                             ->columnSpanFull()
                             ->helperText('Explain the purpose and objectives of this policy'),
 
                         RichEditor::make('body')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Policy Body')
                             ->columnSpanFull()
                             ->helperText('Main content and requirements of the policy'),

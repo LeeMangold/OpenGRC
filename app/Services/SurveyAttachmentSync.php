@@ -6,9 +6,15 @@ use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
+use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Schema;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * Keeps a file question's attachment rows in step with the form, for the
@@ -53,12 +59,7 @@ class SurveyAttachmentSync
             // file. The earliest row for a path is its upload: removing it
             // removes the file and every later copy, so no copy inherits access.
             // Removing a copy removes only the copy.
-            $isOriginal = ! SurveyAttachment::query()
-                ->where('file_path', $attachment->file_path)
-                ->where('id', '<', $attachment->id)
-                ->exists();
-
-            if ($isOriginal) {
+            if ($attachment->isOriginalForPath()) {
                 SurveyAttachment::query()
                     ->where('file_path', $attachment->file_path)
                     ->whereKeyNot($attachment->id)
@@ -91,18 +92,174 @@ class SurveyAttachmentSync
     }
 
     /**
-     * Whether the path is already attached to this survey's answer to this
-     * question. Used as the FileUpload tamper guard's allow-list.
+     * Whether the path was uploaded for this survey's answer to this question.
+     * Used as the FileUpload tamper guard's allow-list. A row copied from
+     * another answer does not count, as in StoredFileAuthorizer.
      */
     public static function isAttached(Survey $survey, SurveyQuestion $question, string $path): bool
     {
-        return SurveyAttachment::query()
-            ->where('file_path', $path)
-            ->whereIn('survey_answer_id', SurveyAnswer::query()
-                ->select('id')
+        $original = SurveyAttachment::originalForPath($path);
+
+        return $original !== null
+            && SurveyAnswer::query()
+                ->whereKey($original->survey_answer_id)
                 ->where('survey_id', $survey->id)
-                ->where('survey_question_id', $question->id))
-            ->exists();
+                ->where('survey_question_id', $question->id)
+                ->exists();
+    }
+
+    /**
+     * The paths to load into the answer's file field. Copied rows are left out:
+     * the tamper guard refuses them, so the field could never be submitted.
+     *
+     * @return list<string>
+     */
+    public static function formPaths(SurveyAnswer $answer): array
+    {
+        return SurveyAttachment::where('survey_answer_id', $answer->id)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (SurveyAttachment $attachment): bool => $attachment->isOriginalForPath())
+            ->pluck('file_path')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Validate the form's file fields that hold a new upload, with the rules
+     * they have on submit. A draft save skips the form's own validation, so call
+     * this before it changes anything.
+     *
+     * @throws ValidationException
+     */
+    public static function validatePendingUploads(Schema $form): void
+    {
+        $rules = [];
+        $messages = [];
+        $attributes = [];
+
+        foreach (self::fileFields($form) as $field) {
+            if (self::countPendingUploads($field->getRawState()) === 0) {
+                continue;
+            }
+
+            $field->dehydrateValidationRules($rules);
+            $field->dehydrateValidationMessages($messages);
+            $field->dehydrateValidationAttributes($attributes);
+        }
+
+        if ($rules !== []) {
+            $form->getLivewire()->validate($rules, $messages, $attributes);
+        }
+    }
+
+    /**
+     * Sync a file question on a draft save: store the field's new uploads, then
+     * keep the answer's rows in step with it. When an upload cannot be stored,
+     * the answer keeps its current files and the field shows an error.
+     */
+    public static function syncDraft(SurveyAnswer $answer, Schema $form, string $fieldName, string $directory, ?int $uploadedBy): void
+    {
+        $field = self::fileFields($form)[$fieldName] ?? null;
+
+        if ($field === null) {
+            return;
+        }
+
+        $before = $field->getRawState();
+
+        if (self::countPendingUploads($before) > 0) {
+            $field->saveUploadedFiles();
+        }
+
+        if (! self::uploadsWereStored($before, $field->getRawState())) {
+            self::refuseUpload($form, $field, $answer);
+
+            return;
+        }
+
+        self::sync($answer, $field->getRawState(), self::freshPaths($before, $field->getRawState()), $directory, $uploadedBy);
+    }
+
+    /**
+     * Check, after getState() and before a submit writes anything, that every
+     * new upload is on the disk. When one is not, all file questions keep their
+     * current files and each new upload has to be chosen again: its temporary
+     * file is gone, and a stored one that no answer holds would be refused as a
+     * forged path on the next submit.
+     *
+     * @param  array<string, mixed>  $rawStateBefore  the form state before getState() stored the uploads
+     */
+    public static function uploadsAreStored(Survey $survey, Schema $form, array $rawStateBefore): bool
+    {
+        $uploads = array_filter(
+            self::fileFields($form),
+            static fn (FileUpload $field): bool => self::countPendingUploads($rawStateBefore[$field->getName()] ?? null) > 0,
+        );
+
+        $allStored = collect($uploads)->every(
+            static fn (FileUpload $field): bool => self::uploadsWereStored($rawStateBefore[$field->getName()], $field->getRawState()),
+        );
+
+        if ($allStored) {
+            return true;
+        }
+
+        foreach ($uploads as $name => $field) {
+            self::disk()->delete(self::freshPaths($rawStateBefore[$name], $field->getRawState()));
+            self::refuseUpload($form, $field, SurveyAnswer::query()
+                ->where('survey_id', $survey->id)
+                ->where('survey_question_id', (int) Str::after($name, 'question_'))
+                ->first());
+        }
+
+        return false;
+    }
+
+    /**
+     * The disks do not throw and an upload returns its path either way, so look
+     * for the files themselves before an old one is deleted.
+     */
+    private static function uploadsWereStored(mixed $before, mixed $after): bool
+    {
+        $stored = array_filter(self::freshPaths($before, $after), static fn (string $path): bool => self::disk()->exists($path));
+
+        return count($stored) >= self::countPendingUploads($before);
+    }
+
+    /**
+     * Put the answer's current files back in the field and show the error.
+     */
+    private static function refuseUpload(Schema $form, FileUpload $field, ?SurveyAnswer $answer): void
+    {
+        $field->rawState($answer === null ? [] : self::formPaths($answer));
+        $form->getLivewire()->addError($field->getStatePath(), __('validation.uploaded', ['attribute' => $field->getValidationAttribute()]));
+    }
+
+    private static function disk(): Filesystem
+    {
+        return Storage::disk((string) config('filesystems.default'));
+    }
+
+    /**
+     * @return array<string, FileUpload> keyed by field name
+     */
+    private static function fileFields(Schema $form): array
+    {
+        $fields = [];
+
+        foreach ($form->getFlatFields() as $field) {
+            if ($field instanceof FileUpload) {
+                $fields[$field->getName()] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    private static function countPendingUploads(mixed $state): int
+    {
+        return count(array_filter(Arr::wrap($state), static fn (mixed $file): bool => $file instanceof TemporaryUploadedFile));
     }
 
     public static function isInDirectory(string $path, string $directory): bool

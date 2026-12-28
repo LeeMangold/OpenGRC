@@ -13,6 +13,7 @@ use App\Models\Audit;
 use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
+use App\Services\StoredPath;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -300,7 +301,7 @@ class DataRequestResource extends Resource
                                             $storage = Storage::disk(config('filesystems.default'));
                                             $downloadUrl = null;
 
-                                            if ($storage->exists($attachment->file_path)) {
+                                            if (StoredPath::isInside($attachment->file_path, StoredPath::RESPONSE_ATTACHMENTS) && $storage->exists($attachment->file_path)) {
                                                 $driver = config('filesystems.default');
                                                 if (in_array($driver, ['s3', 'minio'])) {
                                                     $downloadUrl = $storage->temporaryUrl($attachment->file_path, now()->addMinutes(5));

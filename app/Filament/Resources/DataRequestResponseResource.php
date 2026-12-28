@@ -17,7 +17,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
@@ -30,8 +29,6 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -237,6 +234,12 @@ class DataRequestResponseResource extends Resource
 
                         Repeater::make('attachments')
                             ->relationship('attachments')
+                            // These decide who may read the file, so they never come from the browser.
+                            ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): array => [
+                                ...$data,
+                                'audit_id' => DataRequest::findOrFail($record->data_request_id)->audit_id,
+                                'uploaded_by' => auth()->id(),
+                            ])
                             ->columnSpanFull()
                             ->columns()
                             ->schema([
@@ -266,6 +269,8 @@ class DataRequestResponseResource extends Resource
                                     ->visibility('private')
                                     ->downloadable()
                                     ->openable()
+                                    // No deleteUploadedFileUsing(): it runs on the remove click, before
+                                    // Save, so leaving the page would lose evidence still on record.
                                     ->deletable()
                                     ->reorderable()
                                     ->maxSize(10240) // 2MB max (matches PHP upload_max_filesize)
@@ -273,23 +278,6 @@ class DataRequestResponseResource extends Resource
                                         $random = Str::random(8);
 
                                         return $random.'-'.$file->getClientOriginalName();
-                                    })
-                                    ->deleteUploadedFileUsing(function ($state) {
-                                        if ($state) {
-                                            Storage::disk(setting('storage.driver', 'private'))->delete($state);
-                                        }
-                                    }),
-
-                                Hidden::make('uploaded_by')
-                                    ->default(Auth::id()),
-                                Hidden::make('audit_id')
-                                    ->default(function ($livewire) {
-                                        /** @var DataRequestResponse|null $drr */
-                                        $drr = DataRequestResponse::where('id', $livewire->data['id'])->first();
-                                        /** @var DataRequest|null $dataRequest */
-                                        $dataRequest = $drr?->dataRequest;
-
-                                        return $dataRequest?->audit_id;
                                     }),
                             ]),
 

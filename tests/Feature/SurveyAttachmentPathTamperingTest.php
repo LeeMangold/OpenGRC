@@ -18,13 +18,16 @@ use App\Models\Vendor;
 use App\Models\VendorUser;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -262,5 +265,264 @@ class SurveyAttachmentPathTamperingTest extends TestCase
 
         $this->assertFalse(SurveyAttachment::where('file_path', self::SECRET)->exists());
         Storage::disk('private')->assertExists(self::SECRET);
+    }
+
+    /**
+     * The three response pages, each with a question that already has one file.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function responsePages(): array
+    {
+        return ['internal survey' => ['survey'], 'checklist' => ['checklist'], 'vendor portal' => ['vendor']];
+    }
+
+    /**
+     * @return array{Testable, string, SurveyAttachment, SurveyAnswer}
+     */
+    protected function pageWithAttachment(string $kind): array
+    {
+        $vendor = Vendor::factory()->create();
+        [$survey, $question] = $this->surveyWithFileQuestion(
+            $kind === 'checklist' ? SurveyType::INTERNAL_CHECKLIST : SurveyType::VENDOR_ASSESSMENT,
+            $kind === 'vendor' ? ['vendor_id' => $vendor->id] : [],
+        );
+        $answer = SurveyAnswer::create(['survey_id' => $survey->id, 'survey_question_id' => $question->id]);
+        $path = ($kind === 'checklist' ? 'checklist-attachments' : 'survey-attachments').'/01HXYZold.pdf';
+        Storage::disk('private')->put($path, 'old evidence');
+        $attachment = SurveyAttachment::create(['survey_answer_id' => $answer->id, 'file_name' => 'old.pdf', 'file_path' => $path]);
+
+        return [$this->responsePage($kind, $survey, $vendor), "data.question_{$question->id}", $attachment, $answer];
+    }
+
+    protected function responsePage(string $kind, Survey $survey, Vendor $vendor): Testable
+    {
+        if ($kind === 'vendor') {
+            Filament::setCurrentPanel(Filament::getPanel('vendor'));
+            $this->actingAs(VendorUser::firstOrCreate(['email' => 'contact@vendor.test'], [
+                'vendor_id' => $vendor->id,
+                'name' => 'Vendor Contact',
+                'password' => 'password-123456',
+            ]), 'vendor');
+
+            return Livewire::test(RespondToSurvey::class, ['record' => $survey->id]);
+        }
+
+        if ($kind === 'checklist') {
+            $this->actingAs($this->userWith(['List Checklists', 'Read Checklists', 'Update Checklists', 'List Surveys']));
+            Filament::setCurrentPanel(Filament::getPanel('app'));
+
+            return Livewire::test(RespondToChecklist::class, ['record' => $survey->id]);
+        }
+
+        $this->surveyResponder();
+
+        return Livewire::test(RespondToSurveyInternal::class, ['record' => $survey->id]);
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_stores_a_replacement_upload(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+
+        $page->set($field, [UploadedFile::fake()->create('new.pdf', 10, 'application/pdf')])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $new = SurveyAttachment::where('survey_answer_id', $answer->id)->sole();
+        $this->assertNotSame($old->id, $new->id);
+        $this->assertStringStartsWith(dirname($old->file_path).'/', $new->file_path);
+        Storage::disk('private')->assertExists($new->file_path);
+        Storage::disk('private')->assertMissing($old->file_path);
+
+        // Saving again keeps the file that was just stored.
+        $page->call('save')->assertHasNoErrors();
+        $this->assertSame($new->id, SurveyAttachment::where('survey_answer_id', $answer->id)->sole()->id);
+        Storage::disk('private')->assertExists($new->file_path);
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_keeps_the_old_file_when_the_replacement_is_refused(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+
+        // Over the field's 10 MB limit.
+        $page->set($field, [UploadedFile::fake()->create('huge.pdf', 11000, 'application/pdf')])
+            ->call('save')
+            ->assertHasErrors($field);
+
+        $this->assertSame($old->id, SurveyAttachment::where('survey_answer_id', $answer->id)->sole()->id);
+        Storage::disk('private')->assertExists($old->file_path);
+        $this->assertCount(1, Storage::disk('private')->files(dirname($old->file_path)));
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_keeps_the_old_file_when_the_disk_does_not_store_the_replacement(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+        $page->set($field, [UploadedFile::fake()->create('new.pdf', 10, 'application/pdf')]);
+
+        $disk = $this->breakWrites();
+
+        $page->call('save')->assertHasErrors($field);
+
+        $this->assertSame($old->id, SurveyAttachment::where('survey_answer_id', $answer->id)->sole()->id);
+        $disk->assertExists($old->file_path);
+        $this->assertSame([$old->file_path], array_values($page->get($field)));
+    }
+
+    /**
+     * The disks are configured not to throw, so a failed write is silent.
+     *
+     * @param  string  $only  fail only for files whose content has this text
+     * @return FilesystemAdapter the working disk
+     */
+    protected function breakWrites(string $only = ''): FilesystemAdapter
+    {
+        $disk = Storage::disk('private');
+        $this->assertInstanceOf(FilesystemAdapter::class, $disk);
+        Storage::set('private', new class($disk, $only) extends FilesystemAdapter
+        {
+            public function __construct(FilesystemAdapter $disk, private string $only)
+            {
+                parent::__construct($disk->getDriver(), $disk->getAdapter(), $disk->getConfig());
+            }
+
+            public function put($path, $contents, $options = [])
+            {
+                $contents = is_resource($contents) ? (string) stream_get_contents($contents) : $contents;
+
+                return $this->only !== '' && ! str_contains($contents, $this->only) && parent::put($path, $contents, $options);
+            }
+        });
+
+        return $disk;
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function submitting_keeps_the_old_file_when_the_disk_does_not_store_the_replacement(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+        $answer->update(['comment' => 'Before']);
+        $page->set(str_replace('question_', 'comment_', $field), 'After')
+            ->set($field, [UploadedFile::fake()->create('new.pdf', 10, 'application/pdf')]);
+        $disk = $this->breakWrites();
+
+        $page->call('submit')->assertHasErrors($field)->assertNoRedirect();
+
+        $this->assertSame(SurveyStatus::IN_PROGRESS, $answer->survey->fresh()->status);
+        $this->assertSame('Before', $answer->fresh()->comment);
+        $this->assertSame($old->id, SurveyAttachment::where('survey_answer_id', $answer->id)->sole()->id);
+        $disk->assertExists($old->file_path);
+        $this->assertSame([$old->file_path], array_values($page->get($field)));
+
+        // Once the disk works, the same page submits the replacement.
+        Storage::set('private', $disk);
+        $page->set($field, [UploadedFile::fake()->create('new.pdf', 10, 'application/pdf')])
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(SurveyStatus::COMPLETED, $answer->survey->fresh()->status);
+        $this->assertSame('After', $answer->fresh()->comment);
+        $new = SurveyAttachment::where('survey_answer_id', $answer->id)->sole();
+        $this->assertNotSame($old->file_path, $new->file_path);
+        $disk->assertExists($new->file_path);
+        $disk->assertMissing($old->file_path);
+    }
+
+    /**
+     * An upload that was stored beside a failed one is attached to nothing yet,
+     * so it could not be submitted again: it is asked for again too.
+     */
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function submitting_attaches_nothing_when_one_of_two_uploads_is_not_stored(string $kind): void
+    {
+        [, $field, $old, $answer] = $this->pageWithAttachment($kind);
+        $second = SurveyQuestion::create([
+            'survey_template_id' => $answer->survey->survey_template_id,
+            'question_text' => 'Upload more',
+            'question_type' => QuestionType::FILE,
+        ]);
+        $page = $this->responsePage($kind, $answer->survey, $answer->survey->vendor ?? Vendor::factory()->create());
+        $page->set($field, [UploadedFile::fake()->createWithContent('good.pdf', 'good')])
+            ->set("data.question_{$second->id}", [UploadedFile::fake()->createWithContent('bad.pdf', 'bad')]);
+        $disk = $this->breakWrites('bad');
+
+        $page->call('submit')->assertHasErrors([$field, "data.question_{$second->id}"]);
+
+        $this->assertSame(SurveyStatus::IN_PROGRESS, $answer->survey->fresh()->status);
+        $this->assertSame($old->id, SurveyAttachment::sole()->id);
+        $this->assertSame([$old->file_path], $disk->files(dirname($old->file_path)));
+        $this->assertSame([$old->file_path], array_values($page->get($field)));
+        $this->assertSame([], $page->get("data.question_{$second->id}"));
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_with_an_emptied_field_removes_the_file(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+
+        $page->set($field, [])->call('save')->assertHasNoErrors();
+
+        $this->assertFalse(SurveyAttachment::where('survey_answer_id', $answer->id)->exists());
+        Storage::disk('private')->assertMissing($old->file_path);
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function a_copied_row_does_not_make_its_path_acceptable(string $kind): void
+    {
+        [$page, $field, $original, $ownAnswer] = $this->pageWithAttachment($kind);
+        // An older answer elsewhere uploaded the file; this answer holds a copy.
+        $victimPath = dirname($original->file_path).'/01HXYZvictim.pdf';
+        Storage::disk('private')->put($victimPath, 'victim evidence');
+        [$victimSurvey, $victimQuestion] = $this->surveyWithFileQuestion();
+        $victimAnswer = SurveyAnswer::create(['survey_id' => $victimSurvey->id, 'survey_question_id' => $victimQuestion->id]);
+        $victim = SurveyAttachment::create(['survey_answer_id' => $victimAnswer->id, 'file_name' => 'victim.pdf', 'file_path' => $victimPath]);
+        $copy = SurveyAttachment::create(['survey_answer_id' => $ownAnswer->id, 'file_name' => 'victim.pdf', 'file_path' => $victimPath]);
+
+        $page->set($field, ['forged' => $victimPath])->call('submit')->assertHasErrors($field);
+        $this->assertNotSame(SurveyStatus::COMPLETED, $ownAnswer->survey->fresh()->status);
+
+        // The answer's own original file is still accepted, and submitting it
+        // drops the copy without touching the victim's row or file.
+        $page->set($field, ['own' => $original->file_path])->call('submit')->assertHasNoErrors();
+        $this->assertSame(SurveyStatus::COMPLETED, $ownAnswer->survey->fresh()->status);
+        $this->assertFalse(SurveyAttachment::whereKey($copy->id)->exists());
+        $this->assertTrue(SurveyAttachment::whereKey($victim->id)->exists());
+        Storage::disk('private')->assertExists([$victimPath, $original->file_path]);
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function a_survey_holding_a_copied_row_can_still_be_submitted(string $kind): void
+    {
+        $vendor = Vendor::factory()->create();
+        [$victimSurvey, $victimQuestion] = $this->surveyWithFileQuestion();
+        $victimAnswer = SurveyAnswer::create(['survey_id' => $victimSurvey->id, 'survey_question_id' => $victimQuestion->id]);
+        $path = 'survey-attachments/01HXYZvictim.pdf';
+        Storage::disk('private')->put($path, 'victim evidence');
+        SurveyAttachment::create(['survey_answer_id' => $victimAnswer->id, 'file_name' => 'victim.pdf', 'file_path' => $path]);
+
+        [$survey, $question] = $this->surveyWithFileQuestion(
+            $kind === 'checklist' ? SurveyType::INTERNAL_CHECKLIST : SurveyType::VENDOR_ASSESSMENT,
+            $kind === 'vendor' ? ['vendor_id' => $vendor->id] : [],
+        );
+        $answer = SurveyAnswer::create(['survey_id' => $survey->id, 'survey_question_id' => $question->id]);
+        SurveyAttachment::create(['survey_answer_id' => $answer->id, 'file_name' => 'victim.pdf', 'file_path' => $path]);
+
+        $page = $this->responsePage($kind, $survey, $vendor);
+        $this->assertSame([], $page->get("data.question_{$question->id}"));
+        $page->call('submit')->assertHasNoErrors();
+
+        $this->assertSame(SurveyStatus::COMPLETED, $survey->fresh()->status);
+        $this->assertFalse(SurveyAttachment::where('survey_answer_id', $answer->id)->exists());
+        Storage::disk('private')->assertExists($path);
     }
 }

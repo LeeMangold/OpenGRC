@@ -29,6 +29,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 
+/**
+ * @property-read Schema $form
+ */
 class RespondToSurvey extends Page implements HasForms
 {
     use InteractsWithForms;
@@ -86,15 +89,12 @@ class RespondToSurvey extends Page implements HasForms
         foreach ($this->record->template->questions as $question) {
             $answer = $this->record->answers()
                 ->where('survey_question_id', $question->id)
-                ->with('attachments')
                 ->first();
 
             if ($answer) {
                 // For file questions, load attachment paths
                 if ($question->question_type === QuestionType::FILE) {
-                    $data["question_{$question->id}"] = $answer->attachments
-                        ->pluck('file_path')
-                        ->toArray();
+                    $data["question_{$question->id}"] = SurveyAttachmentSync::formPaths($answer);
                 } else {
                     $data["question_{$question->id}"] = $answer->answer_value;
                 }
@@ -218,6 +218,9 @@ class RespondToSurvey extends Page implements HasForms
 
     public function save(): void
     {
+        // Refuse a bad new upload before anything is saved or deleted.
+        SurveyAttachmentSync::validatePendingUploads($this->form);
+
         $data = $this->form->getRawState();
 
         // Update status to in progress if it was sent
@@ -246,7 +249,7 @@ class RespondToSurvey extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                SurveyAttachmentSync::syncDraft($answer, $this->form, $fieldName, 'survey-attachments', null);
             } else {
                 SurveyAnswer::updateOrCreate(
                     [
@@ -273,7 +276,7 @@ class RespondToSurvey extends Page implements HasForms
      *
      * @param  list<string>  $freshPaths  paths this request stored from new uploads
      */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths = []): void
+    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths): void
     {
         SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'survey-attachments', null);
     }
@@ -284,6 +287,10 @@ class RespondToSurvey extends Page implements HasForms
         // to tell the stored uploads apart from paths the client submitted.
         $rawState = $this->data ?? [];
         $data = $this->form->getState();
+
+        if (! SurveyAttachmentSync::uploadsAreStored($this->record, $this->form, $rawState)) {
+            return;
+        }
 
         // Validate required questions
         $missingRequired = [];

@@ -15,6 +15,7 @@ use App\Filament\Resources\ProgramResource\RelationManagers\ControlsRelationMana
 use App\Filament\Resources\ProgramResource\RelationManagers\RisksRelationManager;
 use App\Filament\Resources\ProgramResource\RelationManagers\StandardsRelationManager;
 use App\Models\Program;
+use App\Services\StoredPath;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ExportAction;
@@ -78,6 +79,11 @@ class ProgramResource extends Resource
                     ->fileAttachmentsDisk(setting('storage.driver', 'private'))
                     ->fileAttachmentsVisibility('private')
                     ->fileAttachmentsDirectory('ssp-uploads')
+                    // The text is client-written and this link is presigned on S3,
+                    // so only make one for a file in the folder above.
+                    ->getFileAttachmentUrlUsing(fn (mixed $file): ?string => StoredPath::isInside($file, StoredPath::PROGRAM_IMAGES)
+                        ? StoredPath::temporaryUrl(setting('storage.driver', 'private'), $file)
+                        : null)
                     ->columnSpanFull(),
                 Select::make('program_manager_id')
                     ->label(__('programs.form.program_manager'))

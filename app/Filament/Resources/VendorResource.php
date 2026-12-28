@@ -44,7 +44,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 
 class VendorResource extends Resource
 {
@@ -160,12 +159,7 @@ class VendorResource extends Resource
                             ->storeFileNamesIn('logo')
                             ->visibility('private')
                             ->maxSize(1024)
-                            ->deletable()
-                            ->deleteUploadedFileUsing(function ($state) {
-                                if ($state) {
-                                    Storage::disk(config('filesystems.default'))->delete($state);
-                                }
-                            }),
+                            ->deletable(),
                     ])
                     ->collapsible()
                     ->collapsed(),

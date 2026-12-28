@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Traits;
 
+use App\Services\StoredPath;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use ReflectionClass;
@@ -59,6 +60,8 @@ trait HasMcpSupport
             'detail_relations' => static::deriveDetailRelations($instance),
             'create_fields' => static::deriveCreateFields($columns, $casts),
             'update_fields' => static::deriveUpdateFields($columns),
+            // Files are only uploaded in the browser: clients see their paths but never write them.
+            'read_only_fields' => StoredPath::columns($columns),
             'field_descriptions' => static::deriveFieldDescriptions($columns, $casts),
             'url_path' => static::deriveUrlPath($className),
         ];
@@ -275,7 +278,7 @@ trait HasMcpSupport
         $fields = [];
         $requiredFields = ['name', 'title', 'code'];
         // Exclude auto-managed fields
-        $excludeFromCreate = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at'];
+        $excludeFromCreate = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at', ...StoredPath::columns($columns)];
 
         foreach ($columns as $field) {
             if (in_array($field, $excludeFromCreate)) {
@@ -352,7 +355,7 @@ trait HasMcpSupport
      */
     protected static function deriveUpdateFields(array $columns): array
     {
-        $exclude = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at'];
+        $exclude = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at', ...StoredPath::columns($columns)];
 
         return array_values(array_diff($columns, $exclude));
     }

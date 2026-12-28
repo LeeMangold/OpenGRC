@@ -2,10 +2,10 @@
 
 namespace App\Filament\Admin\Pages\Settings;
 
+use App\Services\StoredPath;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\Storage;
 
 class ReportSettings extends BaseSettings
 {
@@ -51,11 +51,16 @@ class ReportSettings extends BaseSettings
                             ->visibility('private')
                             ->maxFiles(1)
                             ->imagePreviewHeight('300px')
-                            ->deleteUploadedFileUsing(function ($state) {
-                                if ($state) {
-                                    Storage::disk(config('filesystems.default'))->delete($state);
-                                }
-                            }),
+                            // Drop a stored logo outside the upload folder, so its file is
+                            // never shown here and the page can still be saved.
+                            ->afterStateHydrated(function (FileUpload $component): void {
+                                $component->hydrateFiles();
+                                $component->rawState(array_filter(
+                                    $component->getRawState(),
+                                    fn (string $file): bool => StoredPath::isInside($file, StoredPath::REPORT_ASSETS),
+                                ));
+                            })
+                            ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $file === StoredPath::reportLogo()),
                     ]),
             ]);
     }

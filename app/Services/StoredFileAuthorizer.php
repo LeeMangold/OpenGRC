@@ -6,6 +6,7 @@ use App\Filament\Admin\Pages\Settings\ReportSettings;
 use App\Models\Application;
 use App\Models\Asset;
 use App\Models\Audit;
+use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
@@ -74,6 +75,18 @@ class StoredFileAuthorizer
             return $this->canView($user, Audit::find((int) $matches[1]));
         }
 
+        if (str_starts_with($path, 'exports/')) {
+            // Audit evidence ZIPs. The audit in the path decides, never a row
+            // that merely names the ZIP; the export job records every ZIP it
+            // writes for that audit, so an unrecorded one is refused.
+            if (preg_match('#^exports/audit_(\d+)/[^/]+$#', $path, $matches) !== 1) {
+                return false;
+            }
+
+            return $this->canView($user, Audit::find((int) $matches[1]))
+                && $this->exactMatches(FileAttachment::where('audit_id', (int) $matches[1]), 'file_path', $path)->isNotEmpty();
+        }
+
         if (preg_match('#^filament_exports/(\d+)/[^/]+$#', $path, $matches) === 1) {
             $export = Export::find((int) $matches[1]);
 
@@ -82,11 +95,11 @@ class StoredFileAuthorizer
                 && $export->user()->is($user);
         }
 
-        if (str_starts_with($path, 'vendor-documents/')) {
+        if (StoredPath::isInside($path, StoredPath::VENDOR_DOCUMENTS)) {
             return $this->anyViewable($user, $this->exactMatches(VendorDocument::withTrashed(), 'file_path', $path));
         }
 
-        if (str_starts_with($path, 'trust-center-documents/')) {
+        if (StoredPath::isInside($path, StoredPath::TRUST_CENTER_DOCUMENTS)) {
             return $this->anyViewable($user, $this->exactMatches(TrustCenterDocument::withTrashed(), 'file_path', $path));
         }
 
@@ -95,26 +108,28 @@ class StoredFileAuthorizer
                 ->contains(fn (SurveyAttachment $attachment): bool => $this->canViewSurveyAttachment($user, $attachment));
         }
 
-        if (str_starts_with($path, 'ssp-uploads/')) {
-            // Program description images. They are reachable before the program
-            // is saved, and a description is client-written, so it cannot prove
-            // ownership; ProgramPolicy is permission-only, so use the class rule.
-            return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], Program::class);
+        $imageOwner = $this->richTextImageOwner($path);
+
+        if ($imageOwner !== null) {
+            // Rich text images. They are reachable before the record is saved,
+            // and the text is client-written, so it cannot prove ownership; the
+            // owners' policies are permission-only, so use the class rule.
+            return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], $imageOwner);
         }
 
-        if (str_starts_with($path, 'application-logos/')) {
+        if (StoredPath::isInside($path, StoredPath::APPLICATION_LOGOS)) {
             return $this->anyViewable($user, $this->logoOwners(Application::withTrashed(), $path));
         }
 
-        if (str_starts_with($path, 'vendor-logos/')) {
+        if (StoredPath::isInside($path, StoredPath::VENDOR_LOGOS)) {
             return $this->anyViewable($user, $this->logoOwners(Vendor::withTrashed(), $path));
         }
 
-        if (str_starts_with($path, 'policies/')) {
+        if (StoredPath::isInside($path, StoredPath::POLICY_DOCUMENTS)) {
             return $this->anyViewable($user, $this->exactMatches(Policy::query(), 'document_path', $path));
         }
 
-        if (str_starts_with($path, 'report-assets/')) {
+        if (StoredPath::isInside($path, StoredPath::REPORT_ASSETS)) {
             // Same rule as the page that uploads the report logo. Its
             // canAccess() reads the authenticated user, so only answer for them.
             return Auth::user() instanceof User
@@ -123,9 +138,9 @@ class StoredFileAuthorizer
         }
 
         // Audit attachments (relation manager) are stored at the disk root under
-        // the client's file name; data request and file attachment uploads and the
-        // audit evidence export ZIPs are stored under their own folders. All of
-        // them are recorded in file_attachments.file_path.
+        // the client's file name; data request and file attachment uploads are
+        // stored under their own folders. All of them are recorded in
+        // file_attachments.file_path.
         $attachments = $this->exactMatches(FileAttachment::query(), 'file_path', $path);
 
         if ($attachments->isNotEmpty()) {
@@ -134,6 +149,47 @@ class StoredFileAuthorizer
 
         // Asset images use Filament's default directory (the disk root).
         return $this->anyViewable($user, $this->exactMatches(Asset::query(), 'image_url', $path));
+    }
+
+    /**
+     * Whether any record but the given one names the file, deleted records
+     * included. Covers every table allows() reads.
+     */
+    public function isNamedByAnotherRecord(string $path, ?Model $except): bool
+    {
+        $owners = [
+            $this->exactMatches(FileAttachment::query(), 'file_path', $path),
+            $this->exactMatches(SurveyAttachment::query(), 'file_path', $path),
+            $this->exactMatches(VendorDocument::withTrashed(), 'file_path', $path),
+            $this->exactMatches(TrustCenterDocument::withTrashed(), 'file_path', $path),
+            $this->exactMatches(Policy::withTrashed(), 'document_path', $path),
+            $this->exactMatches(Asset::withTrashed(), 'image_url', $path),
+            $this->logoOwners(Application::withTrashed(), $path),
+            $this->logoOwners(Vendor::withTrashed(), $path),
+        ];
+
+        foreach ($owners as $records) {
+            if ($records->contains(fn (Model $record): bool => ! $record->is($except))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The record type whose rich text editors store images in the path's folder.
+     *
+     * @return class-string<Model>|null
+     */
+    private function richTextImageOwner(string $path): ?string
+    {
+        return match (true) {
+            StoredPath::isInside($path, StoredPath::PROGRAM_IMAGES) => Program::class,
+            StoredPath::isInside($path, StoredPath::POLICY_IMAGES) => Policy::class,
+            StoredPath::isInside($path, StoredPath::CONTROL_IMAGES) => Control::class,
+            default => null,
+        };
     }
 
     public function canViewSurveyAttachment(User $user, SurveyAttachment $attachment): bool
@@ -148,7 +204,7 @@ class StoredFileAuthorizer
         // The real upload's row is always created first. A later row naming the
         // same file was copied from someone else's answer (forged before answer
         // paths were checked) and grants nothing.
-        if (! $this->isFirstRowForPath($attachment)) {
+        if (! $attachment->isOriginalForPath()) {
             return false;
         }
 
@@ -166,13 +222,6 @@ class StoredFileAuthorizer
         // Checklists are Survey rows. Filament 4 ignores ChecklistResource's
         // $policy, so the Gate resolves SurveyPolicy; ask ChecklistPolicy too.
         return $survey->isChecklist() && app(ChecklistPolicy::class)->view($user, $survey);
-    }
-
-    private function isFirstRowForPath(SurveyAttachment $attachment): bool
-    {
-        $firstId = $this->exactMatches(SurveyAttachment::query(), 'file_path', $attachment->file_path)->min('id');
-
-        return $firstId === $attachment->id;
     }
 
     public function canViewFileAttachment(User $user, FileAttachment $attachment): bool
@@ -194,9 +243,12 @@ class StoredFileAuthorizer
 
         $response = DataRequestResponse::find($attachment->data_request_response_id);
 
-        // The data request's view page lists its responses' attachments.
+        // The requestee may update the response without any read permission, and
+        // works with its attachments there. The data request's view page lists
+        // its responses' attachments.
         return $response !== null
-            && ($this->canView($user, $response) || $this->canView($user, DataRequest::find($response->data_request_id)));
+            && (Gate::forUser($user)->any(['view', 'update'], $response)
+                || $this->canView($user, DataRequest::find($response->data_request_id)));
     }
 
     private function canView(User $user, ?Model $record): bool
@@ -237,7 +289,8 @@ class StoredFileAuthorizer
 
     /**
      * The logo column is cast to an array and may hold the path as a string or
-     * as a key or value of a map, so narrow by file name and confirm exactly.
+     * as a key or value of a map, so narrow by file name, written as JSON
+     * writes it, and confirm exactly.
      *
      * @template TModel of Model
      *
@@ -246,7 +299,7 @@ class StoredFileAuthorizer
      */
     private function logoOwners(Builder $query, string $path): Collection
     {
-        return $query->whereRaw("logo LIKE ? ESCAPE '!'", ['%'.$this->escapeLike(basename($path)).'%'])
+        return $query->whereRaw("logo LIKE ? ESCAPE '!'", ['%'.$this->escapeLike(trim((string) json_encode(basename($path)), '"')).'%'])
             ->get()
             ->filter(function (Model $record) use ($path): bool {
                 $logo = Arr::wrap($record->getAttribute('logo'));

@@ -404,6 +404,71 @@ class PrivateFileAccessTest extends TestCase
         $this->actingAs($this->userWith(['Manage Preferences']))->get('/media/'.$path)->assertOk();
     }
 
+    #[Test]
+    public function audit_evidence_export_follows_the_audit_in_its_path(): void
+    {
+        $audit = Audit::factory()->create();
+        $path = "exports/audit_{$audit->id}/audit_{$audit->id}_data_requests.zip";
+        $this->putOnBothDisks($path);
+        FileAttachment::create(['file_name' => basename($path), 'file_path' => $path, 'description' => 'Export', 'audit_id' => $audit->id]);
+
+        // A row on the attacker's own response that names the ZIP.
+        [$response, , $requestee] = $this->dataRequestAttachment();
+        FileAttachment::create(['file_name' => 'x.zip', 'file_path' => $path, 'description' => 'Forged', 'audit_id' => $response->dataRequest->audit_id, 'data_request_response_id' => $response->id]);
+
+        foreach (['/app/priv-storage/', '/media/'] as $route) {
+            $this->actingAs($requestee)->get($route.$path)->assertNotFound();
+            $this->actingAs($this->userWith(['Read Audits']))->get($route.$path)->assertOk();
+        }
+    }
+
+    #[Test]
+    public function audit_evidence_export_must_be_recorded_for_that_audit(): void
+    {
+        $audit = Audit::factory()->create();
+        $other = Audit::factory()->create();
+        $path = "exports/audit_{$audit->id}/audit_{$audit->id}_data_requests.zip";
+        $this->putOnBothDisks($path);
+        $reader = $this->userWith(['Read Audits']);
+
+        $this->actingAs($reader)->get('/media/'.$path)->assertNotFound();
+
+        $row = FileAttachment::create(['file_name' => basename($path), 'file_path' => $path, 'description' => 'Export', 'audit_id' => $other->id]);
+        $this->actingAs($reader)->get('/media/'.$path)->assertNotFound();
+
+        $row->update(['audit_id' => $audit->id]);
+        $this->actingAs($reader)->get('/media/'.$path)->assertOk();
+    }
+
+    #[Test]
+    public function a_row_naming_another_path_under_exports_grants_nothing(): void
+    {
+        $audit = Audit::factory()->create();
+        $path = "exports/audit_{$audit->id}/nested/evidence.zip";
+        $this->putOnBothDisks($path);
+        FileAttachment::create(['file_name' => 'evidence.zip', 'file_path' => $path, 'description' => 'Forged', 'audit_id' => $audit->id]);
+
+        $this->actingAs($this->userWith(['Read Audits']))->get('/media/'.$path)->assertNotFound();
+    }
+
+    #[Test]
+    public function requestee_without_read_permission_can_download_only_their_own_attachment(): void
+    {
+        [$response, $attachment] = $this->dataRequestAttachment();
+        $requestee = User::factory()->create();
+        $response->update(['requestee_id' => $requestee->id]);
+
+        $this->assertFalse($requestee->can('view', $response));
+        $this->actingAs($requestee)->get('/app/priv-storage/'.$attachment->file_path)->assertOk();
+        $this->actingAs($requestee)->get('/media/'.$attachment->file_path)->assertOk();
+
+        // Someone else's response stays closed to them.
+        $other = DataRequestResponse::factory()->create(['requestee_id' => User::factory()->create()->id]);
+        $this->putOnBothDisks('data-request-attachments/other.pdf');
+        FileAttachment::create(['file_name' => 'other.pdf', 'file_path' => 'data-request-attachments/other.pdf', 'description' => 'Other', 'audit_id' => $other->dataRequest->audit_id, 'data_request_response_id' => $other->id]);
+        $this->actingAs($requestee)->get('/app/priv-storage/data-request-attachments/other.pdf')->assertNotFound();
+    }
+
     // ---------------------------------------------------------------
     // Paths that map to no record, and malformed paths
     // ---------------------------------------------------------------

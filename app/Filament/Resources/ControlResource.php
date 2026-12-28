@@ -150,15 +150,18 @@ class ControlResource extends Resource
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: __('control.form.title.tooltip'))
                     ->maxLength(1024),
                 RichEditor::make('description')
+                    ->fileAttachmentsDirectory('control-images')
                     ->required()
                     ->maxLength(65535)
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: __('control.form.description.tooltip'))
                     ->columnSpanFull(),
                 RichEditor::make('discussion')
+                    ->fileAttachmentsDirectory('control-images')
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: __('control.form.discussion.tooltip'))
                     ->maxLength(65535)
                     ->columnSpanFull(),
                 RichEditor::make('test')
+                    ->fileAttachmentsDirectory('control-images')
                     ->label(__('control.form.test.label'))
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: __('control.form.test.tooltip'))
                     ->maxLength(65535)

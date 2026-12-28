@@ -2,6 +2,8 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Services\StoredPath;
+use App\Services\StoredPathImportGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use League\Csv\Reader;
@@ -261,7 +263,10 @@ class ImportService
             'decimal' => (float) $rawValue,
             'date' => $this->convertDate($rawValue),
             'datetime' => $this->convertDateTime($rawValue),
-            'json' => $this->convertJson($rawValue),
+            // An export writes a logo that is one path as plain text.
+            'json' => StoredPath::columns([$field['name']]) !== [] && ! json_validate($rawValue)
+                ? $rawValue
+                : $this->convertJson($rawValue),
             default => $rawValue,
         };
     }
@@ -374,6 +379,16 @@ class ImportService
     {
         // Find unique identifier fields for upsert
         $uniqueFields = $this->getUniqueFields($modelClass, $data);
+        $record = empty($uniqueFields) ? null : $modelClass::where($uniqueFields)->first();
+
+        app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
+
+        // Update the record that was checked, not the result of a second lookup.
+        if ($record !== null) {
+            $record->fill($data)->save();
+
+            return $record;
+        }
 
         if (! empty($uniqueFields)) {
             return $modelClass::updateOrCreate($uniqueFields, $data);

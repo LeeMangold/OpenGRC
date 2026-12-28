@@ -129,7 +129,7 @@
 
             @php
                 $defaultLogoPath = public_path('img/logo.png');
-                $customLogo = setting('report.logo');
+                $customLogo = \App\Services\StoredPath::reportLogo();
                 $tempPath = null;
 
                 if ($customLogo && Storage::disk(config('filesystems.default'))->exists($customLogo)) {
