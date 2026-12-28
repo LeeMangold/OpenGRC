@@ -1,50 +1,61 @@
+# Settings come from .env. Copy .env.compose.example to .env and fill in the blank values;
+# Compose refuses to start until they are set.
 services:
   db:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: opengrc
       MYSQL_USER: opengrc_user
-      MYSQL_PASSWORD: opengrc_password
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - opengrc_db:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -u root"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   app:
     image: opengrc
+    build: .
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "8080:80"
+      # Only this machine can connect by default. Put a reverse proxy or WAF in front
+      # instead of publishing the port on every interface.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
     environment:
       APP_NAME: OpenGRC
-      APP_ENV: local
-      APP_DEBUG: "true"
-      APP_KEY: ${APP_KEY:-}
-      APP_URL: http://localhost:8080
+      # Any value other than local makes OpenGRC generate https:// links.
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES-private_ranges}
 
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
       DB_DATABASE: opengrc
       DB_USERNAME: opengrc_user
-      DB_PASSWORD: opengrc_password
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
 
-      ADMIN_EMAIL: admin@opengrc.local
-      ADMIN_PASSWORD: admin123
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
 
       CACHE_DRIVER: file
       SESSION_DRIVER: file
       QUEUE_CONNECTION: sync
 
       MAIL_MAILER: log
+    volumes:
+      # Uploaded evidence and documents
+      - opengrc_storage:/var/www/html/storage/app
 
 volumes:
   opengrc_db:
+  opengrc_storage:

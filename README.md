@@ -57,9 +57,27 @@ The fastest path is Docker:
 ```bash
 git clone https://github.com/LeeMangold/OpenGRC.git
 cd OpenGRC
-cp .env.docker.example .env
-docker compose up -d
+install -m 600 .env.compose.example .env
+# Fill in the blank values in .env, then:
+docker compose up -d --build
 ```
+
+There are no default passwords: `.env.compose.example` explains how to generate each value.
+OpenGRC then runs at `http://localhost:8080` and accepts connections from that machine only.
+The first start takes a few minutes while the database is created.
+
+If you already run OpenGRC with an older `docker-compose.yml`:
+
+1. Before you pull, copy your uploads out of the container, because older versions did not
+   keep them in a volume: `docker compose cp app:/var/www/html/storage/app ./opengrc-uploads`
+2. After you pull, add the settings from `.env.compose.example` to your existing `.env`. Keep
+   your current `APP_KEY`, or encrypted settings can't be read. Set `DB_PASSWORD` to
+   `opengrc_password` and `DB_ROOT_PASSWORD` to `rootpassword`, the values the old file used.
+3. Run `docker compose up -d --build`, then restore the uploads:
+   `docker compose cp ./opengrc-uploads/. app:/var/www/html/storage/app/` and
+   `docker compose exec app chown -R www-data:www-data storage/app`
+4. If you still sign in with the old default password, `admin123`, change it in OpenGRC.
+   Setting `ADMIN_PASSWORD` does not change an existing account.
 
 To install directly onto a server instead:
 
@@ -99,6 +117,21 @@ Questions and ideas are best raised in
 [Discussions](https://github.com/LeeMangold/OpenGRC/discussions).
 
 ## Security
+
+OpenGRC holds sensitive information about your security program, including risks, control
+gaps and audit evidence. If you host it yourself, we encourage you to:
+
+- Keep it off the open internet. Run it on an internal network, or put it behind a VPN or
+  zero-trust access.
+- Put a web application firewall (WAF) in front of it, even when access is already
+  restricted.
+- Update often. Updates include security fixes for OpenGRC and for the packages it depends
+  on.
+
+If you installed directly onto a server from a git clone, `./update.sh` pulls the latest
+code, installs dependencies, runs database migrations and rebuilds the frontend. Back up
+your database and `.env` file first. The script runs `git stash`, so local changes to
+tracked files are set aside and not restored.
 
 Please do not report security issues in public issues. See [SECURITY.md](SECURITY.md) for
 how to report a vulnerability, or use the contact details published at
