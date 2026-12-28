@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EnvFileWriter;
 use DB;
 use Exception;
 use Illuminate\Console\Command;
@@ -351,8 +352,9 @@ class Deploy extends Command
     {
         // Copy .env.example to .env if it doesn't exist
         $this->info('[INFO] Setting up environment configuration...');
-        if (! file_exists(base_path('.env'))) {
-            copy(base_path('.env.example'), base_path('.env'));
+        $envPath = app()->environmentFilePath();
+        if (! file_exists($envPath)) {
+            copy(base_path('.env.example'), $envPath);
             $this->info('[SUCCESS] Created .env file from template');
         }
 
@@ -763,23 +765,6 @@ class Deploy extends Command
      */
     protected function updateEnv(array $data): void
     {
-        $envPath = base_path('.env');
-        $envContent = file_get_contents($envPath);
-
-        foreach ($data as $key => $value) {
-            // Escape special characters in the value
-            $escapedValue = addslashes($value);
-
-            // Check if the key already exists
-            if (preg_match("/^{$key}=/m", $envContent)) {
-                // Update existing key
-                $envContent = preg_replace("/^{$key}=.*/m", "{$key}=\"{$escapedValue}\"", $envContent);
-            } else {
-                // Add new key at the end
-                $envContent .= "\n{$key}=\"{$escapedValue}\"";
-            }
-        }
-
-        file_put_contents($envPath, $envContent);
+        EnvFileWriter::forApplication()->write($data);
     }
 }

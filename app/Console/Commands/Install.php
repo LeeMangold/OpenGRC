@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EnvFileWriter;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -31,8 +32,9 @@ class Install extends Command
     public function handle(): void
     {
         // Copy .env.example to .env if it doesn't exist.
-        if (! file_exists(base_path('.env'))) {
-            copy(base_path('.env.example'), base_path('.env'));
+        $envPath = app()->environmentFilePath();
+        if (! file_exists($envPath)) {
+            copy(base_path('.env.example'), $envPath);
         }
 
         // Check if running in unattended mode.
@@ -227,13 +229,6 @@ class Install extends Command
      */
     protected function updateEnv(array $data): void
     {
-        $envPath = base_path('.env');
-        $envContent = file_get_contents($envPath);
-
-        foreach ($data as $key => $value) {
-            $envContent = preg_replace("/^{$key}=.*/m", "{$key}=\"{$value}\"", $envContent);
-        }
-
-        file_put_contents($envPath, $envContent);
+        EnvFileWriter::forApplication()->write($data, createMissing: false);
     }
 }
