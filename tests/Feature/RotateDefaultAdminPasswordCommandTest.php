@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RotateDefaultAdminPasswordCommandTest extends TestCase
@@ -89,5 +93,116 @@ class RotateDefaultAdminPasswordCommandTest extends TestCase
         $this->artisan('opengrc:rotate-default-admin-password')->assertSuccessful();
 
         $this->assertSame($hash, $user->fresh()->getRawOriginal('password'));
+    }
+
+    public function test_access_gained_with_the_default_password_is_revoked(): void
+    {
+        config(['session.driver' => 'database']);
+        $user = $this->userWithPassword('admin123');
+        $other = $this->userWithPassword('a-password-nobody-published');
+
+        foreach ([$user, $other] as $account) {
+            $account->createToken('api');
+            $this->oauthTokens($account);
+            $this->databaseSession($account);
+        }
+
+        Artisan::call('opengrc:rotate-default-admin-password');
+
+        $this->assertSame(0, $user->tokens()->count());
+        $this->assertSame([true, true], $this->oauthRevocations($user));
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
+
+        $this->assertSame(1, $other->tokens()->count());
+        $this->assertSame([false, false], $this->oauthRevocations($other));
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $other->id)->count());
+    }
+
+    public function test_rotates_without_the_passport_tables(): void
+    {
+        $user = $this->userWithPassword('admin123');
+        Schema::drop('oauth_refresh_tokens');
+        Schema::drop('oauth_access_tokens');
+
+        $this->artisan('opengrc:rotate-default-admin-password')->assertSuccessful();
+
+        $this->assertFalse(Hash::check('admin123', $user->fresh()->password));
+    }
+
+    public function test_account_another_replica_just_rotated_is_not_rotated_again(): void
+    {
+        $user = $this->userWithPassword('admin123');
+        $otherReplicasHash = Hash::make('printed-by-the-other-replica');
+
+        // The other replica saves right after this one has read the default hash.
+        $raced = false;
+        User::retrieved(function (User $retrieved) use ($user, $otherReplicasHash, &$raced): void {
+            if (! $raced && $retrieved->is($user)) {
+                $raced = true;
+                DB::table('users')->where('id', $user->id)->update(['password' => $otherReplicasHash]);
+            }
+        });
+
+        Artisan::call('opengrc:rotate-default-admin-password');
+
+        $this->assertTrue($raced);
+        $this->assertSame('', trim(Artisan::output()));
+        $this->assertSame($otherReplicasHash, DB::table('users')->where('id', $user->id)->value('password'));
+    }
+
+    public function test_a_failed_revocation_leaves_the_account_for_the_next_start(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'no_such_table']);
+        $user = $this->userWithPassword('admin123');
+
+        try {
+            Artisan::call('opengrc:rotate-default-admin-password');
+            $this->fail('The revocation did not fail.');
+        } catch (QueryException) {
+            // expected
+        }
+
+        $this->assertTrue(Hash::check('admin123', $user->fresh()->password));
+
+        config(['session.table' => 'sessions']);
+        $this->artisan('opengrc:rotate-default-admin-password')->assertSuccessful();
+
+        $this->assertFalse(Hash::check('admin123', $user->fresh()->password));
+    }
+
+    private function oauthTokens(User $user): void
+    {
+        DB::table('oauth_access_tokens')->insert([
+            'id' => "access-{$user->id}",
+            'user_id' => $user->id,
+            'client_id' => (string) Str::uuid(),
+            'revoked' => false,
+        ]);
+        DB::table('oauth_refresh_tokens')->insert([
+            'id' => "refresh-{$user->id}",
+            'access_token_id' => "access-{$user->id}",
+            'revoked' => false,
+        ]);
+    }
+
+    /**
+     * @return array{bool, bool}
+     */
+    private function oauthRevocations(User $user): array
+    {
+        return [
+            (bool) DB::table('oauth_access_tokens')->where('id', "access-{$user->id}")->value('revoked'),
+            (bool) DB::table('oauth_refresh_tokens')->where('id', "refresh-{$user->id}")->value('revoked'),
+        ];
+    }
+
+    private function databaseSession(User $user): void
+    {
+        DB::table('sessions')->insert([
+            'id' => Str::random(40),
+            'user_id' => $user->id,
+            'payload' => '',
+            'last_activity' => now()->timestamp,
+        ]);
     }
 }

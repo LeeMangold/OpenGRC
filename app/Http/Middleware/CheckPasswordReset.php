@@ -27,6 +27,8 @@ class CheckPasswordReset
         // The reset page. Its own Livewire calls are checked against this
         // route too, so they pass.
         'password-reset-page',
+        // The two-factor challenge, which the reset page sends an enrolled user to.
+        'filament.*.auth.two-factor',
         // Signing out of any panel.
         'filament.*.auth.logout',
         // The Livewire endpoint itself. Each component in the payload is

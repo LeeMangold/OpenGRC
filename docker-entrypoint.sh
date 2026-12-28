@@ -17,6 +17,14 @@ check_admin_password() {
             echo "Error: ADMIN_PASSWORD is not set. It is needed to create the first administrator." >&2
             return 1
             ;;
+        *[![:space:]]*) ;;
+        *)
+            echo "Error: ADMIN_PASSWORD contains only whitespace. Set another one." >&2
+            return 1
+            ;;
+    esac
+
+    case "$ADMIN_PASSWORD" in
         admin123|secure-admin-password)
             echo "Error: ADMIN_PASSWORD is a published default password. Set another one." >&2
             return 1

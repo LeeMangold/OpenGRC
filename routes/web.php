@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ProtectPasswordResetPage;
 use App\Livewire\PasswordResetPage;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,9 @@ Route::get('login', function () {
 
 Route::middleware(['auth'])->group(function () {
 
-    Route::get('/app/reset-password', PasswordResetPage::class)->name('password-reset-page');
+    Route::get('/app/reset-password', PasswordResetPage::class)
+        ->middleware(ProtectPasswordResetPage::class)
+        ->name('password-reset-page');
 
     Route::get('/app/priv-storage/{filepath}', function ($filepath) {
         return Storage::disk('private')->download($filepath);

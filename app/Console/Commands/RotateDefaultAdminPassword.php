@@ -4,15 +4,20 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 /**
  * Replaces any account password that is still one of the defaults the Docker
- * setup once published, and makes the account change it at next sign-in.
+ * setup once published, ends the access already gained with it, and makes the
+ * account change it at next sign-in.
  *
- * The Docker entrypoint runs this on every container start. Until one pass
+ * The Docker entrypoint runs this on every container start, and update.sh on
+ * every update. Until one pass
  * has completed it checks every user, trashed ones included, with one bcrypt
  * verify per published default (about two hash checks per user); after that
  * it records the pass in a setting and returns immediately.
@@ -56,7 +61,7 @@ class RotateDefaultAdminPassword extends Command
             ->chunkById(100, function ($users): void {
                 foreach ($users as $user) {
                     if ($this->usesPublishedDefault($user->password)) {
-                        $this->rotate($user);
+                        DB::transaction(fn () => $this->rotate($user));
                     }
                 }
             });
@@ -79,11 +84,27 @@ class RotateDefaultAdminPassword extends Command
         return false;
     }
 
-    private function rotate(User $user): void
+    private function rotate(User $staleUser): void
     {
+        // Several containers can start at once. The first one to lock the account
+        // replaces the password; the others then see the new hash and leave it alone.
+        $user = User::withTrashed()->lockForUpdate()->find($staleUser->id);
+
+        if ($user === null || ! $this->usesPublishedDefault($user->password)) {
+            return;
+        }
+
         $password = bin2hex(random_bytes(12));
 
-        // Print before saving, so an interrupted start cannot lose the new password.
+        $user->forceFill([
+            'password' => Hash::make($password),
+            'password_reset_required' => true,
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        $this->revokeAccess($user);
+
+        // Print before the transaction commits, so an interrupted start cannot lose the new password.
         $this->line('==================================================================');
         $this->line(' OpenGRC account password replaced');
         $this->line('');
@@ -97,11 +118,37 @@ class RotateDefaultAdminPassword extends Command
         $this->line(' It is shown only this once. If this start fails before it is saved,');
         $this->line(' the old password still works and the next start replaces it.');
         $this->line('==================================================================');
+    }
 
-        $user->forceFill([
-            'password' => Hash::make($password),
-            'password_reset_required' => true,
-            'remember_token' => Str::random(60),
-        ])->save();
+    /**
+     * End the access someone may already have gained with the default password.
+     * Sessions in other stores end at their next request, because the panels and
+     * the reset page compare the password hash kept in the session.
+     */
+    private function revokeAccess(User $user): void
+    {
+        $user->tokens()->delete();
+
+        // Not every install has the Passport tables.
+        $passport = Schema::connection(config('passport.connection'));
+
+        if ($passport->hasTable(Passport::token()->getTable())) {
+            $accessTokens = Passport::token()->newQuery()->where('user_id', $user->id);
+
+            if ($passport->hasTable(Passport::refreshToken()->getTable())) {
+                Passport::refreshToken()->newQuery()
+                    ->whereIn('access_token_id', $accessTokens->clone()->select('id'))
+                    ->update(['revoked' => true]);
+            }
+
+            $accessTokens->update(['revoked' => true]);
+        }
+
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table(config('session.table'))
+                ->where('user_id', $user->id)
+                ->delete();
+        }
     }
 }
