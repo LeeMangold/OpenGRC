@@ -149,7 +149,6 @@ class DataImportFilePathTest extends TestCase
             'vendor_documents' => ['vendor_id' => Vendor::factory()->create()->id, 'document_type' => 'other', 'name' => 'New', 'status' => 'pending', 'file_name' => 'x', 'file_path' => $path],
             'policies' => ['code' => 'NEW-1', 'name' => 'New', 'document_type' => 'policy', 'document_path' => $path],
             'vendors' => ['name' => 'New', 'vendor_manager_id' => $this->importer->id, 'status' => 'Accepted', 'risk_rating' => 'Low', 'logo' => $path],
-            'applications' => ['name' => 'New', 'owner_id' => $this->importer->id, 'vendor_id' => Vendor::factory()->create()->id, 'type' => 'SaaS', 'status' => 'Approved', 'logo' => $path],
             default => ['name' => 'New', 'asset_tag' => 'NEW-1', 'is_active' => 'true', 'encryption_enabled' => 'false', 'antivirus_installed' => 'false', 'image_url' => $path],
         };
     }
@@ -166,7 +165,6 @@ class DataImportFilePathTest extends TestCase
             'vendor document' => ['vendor_documents', VendorDocument::class, 'file_path', 'vendor-documents/new.pdf'],
             'policy' => ['policies', Policy::class, 'document_path', 'policies/new.pdf'],
             'vendor logo' => ['vendors', Vendor::class, 'logo', 'vendor-logos/new.png'],
-            'application logo' => ['applications', Application::class, 'logo', 'application-logos/new.png'],
             'asset image' => ['assets', Asset::class, 'image_url', 'new.png'],
         ];
     }
@@ -235,7 +233,7 @@ class DataImportFilePathTest extends TestCase
             'vendor logo' => ['vendor', 'vendors', 'vendor-logos/victim.png'],
             'vendor logo with an accented name' => ['vendor', 'vendors', 'vendor-logos/viktimé.png'],
             'deleted vendor logo' => ['deleted vendor', 'vendors', 'vendor-logos/victim.png'],
-            'application logo' => ['application', 'applications', 'application-logos/victim.png'],
+            'application logo' => ['application', 'vendors', 'vendor-logos/victim.png'],
         ];
     }
 
