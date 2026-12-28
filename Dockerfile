@@ -81,23 +81,9 @@ RUN a2enmod rewrite \
     && a2enmod proxy \
     && a2enmod proxy_fcgi \
     && a2enmod setenvif \
-    && a2enmod remoteip \
     && a2dismod mpm_prefork \
     && a2enmod mpm_event \
     && a2enconf php${PHP_VERSION}-fpm
-
-# Configure RemoteIP to trust load balancer
-RUN echo 'RemoteIPHeader X-Forwarded-For\n\
-RemoteIPTrustedProxy 10.0.0.0/8\n\
-RemoteIPTrustedProxy 172.16.0.0/12\n\
-RemoteIPTrustedProxy 192.168.0.0/16\n\
-RemoteIPTrustedProxy 100.64.0.0/10\n\
-RemoteIPInternalProxy 10.0.0.0/8\n\
-RemoteIPInternalProxy 172.16.0.0/12\n\
-RemoteIPInternalProxy 192.168.0.0/16\n\
-RemoteIPInternalProxy 100.64.0.0/10' > /etc/apache2/conf-available/remoteip.conf
-
-RUN a2enconf remoteip
 
 # Configure Apache to listen on port 80
 RUN echo 'Listen 80' > /etc/apache2/ports.conf
