@@ -7,6 +7,8 @@ use App\Enums\Effectiveness;
 use App\Enums\ResponseStatus;
 use App\Enums\WorkflowStatus;
 use App\Filament\Resources\AuditItemResource\Pages\EditAuditItem;
+use App\Filament\Resources\AuditItemResource\Pages\ListAuditItems;
+use App\Filament\Resources\AuditItemResource\Pages\ViewAuditItem;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
 use App\Filament\Resources\AuditResource\Pages\ListAudits;
 use App\Filament\Resources\AuditResource\Pages\ViewAudit;
@@ -41,6 +43,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\Support\ActionCase;
 use Tests\Support\CallsFilamentActions;
 use Tests\TestCase;
@@ -205,9 +208,6 @@ class AuditActionAuthorizationTest extends TestCase
     }
 
     /**
-     * The audit pages also need List and Read permissions, which the Internal Auditor role does not
-     * hold for audit items and data requests. Here they come from the Regular User role.
-     *
      * @return array<string, array{Closure(self): ActionCase}>
      */
     public static function internalAuditorUpdates(): array
@@ -230,17 +230,74 @@ class AuditActionAuthorizationTest extends TestCase
     }
 
     #[Test]
+    public function the_internal_auditor_role_can_list_read_and_update_audit_work(): void
+    {
+        $this->assertEqualsCanonicalizing(
+            ['List AuditItems', 'Read AuditItems', 'Update AuditItems', 'List DataRequests', 'Read DataRequests', 'Update DataRequests'],
+            Role::findByName('Internal Auditor', 'web')->permissions()->whereIn('category', ['AuditItems', 'DataRequests'])->pluck('name')->all(),
+        );
+    }
+
+    /**
+     * @return array<string, array{class-string, string}>
+     */
+    public static function internalAuditorPages(): array
+    {
+        return [
+            'audit items tab' => [AuditItemRelationManager::class, 'audit'],
+            'data requests tab' => [DataRequestsRelationManager::class, 'audit'],
+            'audit item list' => [ListAuditItems::class, 'none'],
+            'data request list' => [ListDataRequests::class, 'none'],
+            'audit item view' => [ViewAuditItem::class, 'item'],
+            'data request view' => [ViewDataRequest::class, 'request'],
+            'audit item edit' => [EditAuditItem::class, 'item'],
+            'data request edit' => [EditDataRequest::class, 'request'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('internalAuditorPages')]
+    public function an_internal_auditor_opens_the_work_of_their_own_audit(string $page, string $record): void
+    {
+        $item = self::item();
+        $request = DataRequest::factory()->create(['audit_id' => $item->audit_id]);
+        $user = $this->internalAuditor();
+        $item->audit->members()->attach($user);
+        $this->actingAs($user);
+
+        Livewire::test($page, match ($record) {
+            'audit' => ['ownerRecord' => $item->audit, 'pageClass' => ViewAudit::class],
+            'item' => ['record' => $item->id],
+            'request' => ['record' => $request->id],
+            default => [],
+        })->assertOk();
+    }
+
+    #[Test]
+    public function an_internal_auditor_cannot_open_the_edit_pages_of_another_audit(): void
+    {
+        $item = self::item();
+        $request = DataRequest::factory()->create(['audit_id' => $item->audit_id]);
+        $this->actingAs($this->internalAuditor());
+
+        Livewire::test(EditAuditItem::class, ['record' => $item->id])->assertForbidden();
+        Livewire::test(EditDataRequest::class, ['record' => $request->id])->assertForbidden();
+    }
+
+    #[Test]
     #[DataProvider('internalAuditorUpdates')]
     public function an_internal_auditor_updates_the_work_of_their_own_audit(Closure $case): void
     {
         $case = $case($this);
-        $joinTeam = $case->grant;
-        $case->grant = function (User $user) use ($joinTeam): void {
-            $joinTeam($user);
-            $user->assignRole('Internal Auditor');
-        };
+        $user = $this->internalAuditor();
+        ($case->grant)($user);
 
-        $this->assertActionPermitted($case);
+        $page = $this->open($case, $user->fresh());
+        $page->selectTableRecords($case->selected);
+        $page->callAction($case->action, $case->data);
+
+        $page->assertHasNoFormErrors();
+        ($case->succeeded)($user);
     }
 
     #[Test]
@@ -792,10 +849,20 @@ class AuditActionAuthorizationTest extends TestCase
         ]];
     }
 
+    /**
+     * Holds the seeded Internal Auditor role and nothing else.
+     */
+    protected function internalAuditor(): User
+    {
+        $user = User::factory()->create();
+        $user->assignRole('Internal Auditor');
+
+        return $user;
+    }
+
     protected function assertInternalAuditorRefused(ActionCase $case, bool $onTeam): void
     {
-        $user = $this->regularUser();
-        $user->assignRole('Internal Auditor');
+        $user = $this->internalAuditor();
 
         if ($onTeam) {
             ($case->grant)($user);
