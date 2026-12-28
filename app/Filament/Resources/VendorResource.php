@@ -45,7 +45,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 
 class VendorResource extends Resource
 {
@@ -154,18 +153,14 @@ class VendorResource extends Resource
                             ->maxLength(65535)
                             ->columnSpanFull(),
                         FileUpload::make('logo')
+                            ->preventFilePathTampering()
                             ->label(__('Logo'))
                             ->disk(config('filesystems.default'))
                             ->directory('vendor-logos')
                             ->storeFileNamesIn('logo')
                             ->visibility('private')
                             ->maxSize(1024)
-                            ->deletable()
-                            ->deleteUploadedFileUsing(function ($state) {
-                                if ($state) {
-                                    Storage::disk(config('filesystems.default'))->delete($state);
-                                }
-                            }),
+                            ->deletable(),
                     ])
                     ->collapsible()
                     ->collapsed(),

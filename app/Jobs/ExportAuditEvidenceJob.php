@@ -9,6 +9,7 @@ use App\Models\DataRequest;
 use App\Models\FileAttachment;
 use App\Models\User;
 use App\Notifications\DropdownNotification;
+use App\Services\StoredPath;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Exception;
 use Illuminate\Bus\Queueable;
@@ -140,6 +141,13 @@ class ExportAuditEvidenceJob implements ShouldQueue
 
             foreach ($dataRequest->responses as $response) {
                 foreach ($response->attachments as $attachment) {
+                    // Never export a file the row should not name.
+                    if (! StoredPath::isInside($attachment->file_path, StoredPath::RESPONSE_ATTACHMENTS)) {
+                        Log::warning("Skipping attachment {$attachment->id}: its path is outside the evidence folders");
+
+                        continue;
+                    }
+
                     $ext = strtolower(pathinfo($attachment->file_name, PATHINFO_EXTENSION));
                     $imageExts = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
 

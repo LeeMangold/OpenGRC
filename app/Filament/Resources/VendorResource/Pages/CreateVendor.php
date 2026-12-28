@@ -73,6 +73,7 @@ class CreateVendor extends CreateRecord
                                 ->placeholder(__('Any additional notes about this vendor...'))
                                 ->helperText(__('Private notes visible only to your team.')),
                             FileUpload::make('logo')
+                                ->preventFilePathTampering()
                                 ->label(__('Vendor Logo'))
                                 ->disk(config('filesystems.default'))
                                 ->directory('vendor-logos')

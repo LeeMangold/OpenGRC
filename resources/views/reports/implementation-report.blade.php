@@ -35,8 +35,9 @@
 
         <br><br>
             @php
-                $logoPath = setting('report.logo')
-                    ? storage_path('app/public/' . setting('report.logo'))
+                $customLogo = \App\Services\StoredPath::reportLogo();
+                $logoPath = $customLogo
+                    ? storage_path('app/public/' . $customLogo)
                     : public_path('img/logo.png');
             @endphp
         <center>

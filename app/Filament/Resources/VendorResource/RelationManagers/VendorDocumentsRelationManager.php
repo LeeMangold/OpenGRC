@@ -5,6 +5,7 @@ namespace App\Filament\Resources\VendorResource\RelationManagers;
 use App\Enums\VendorDocumentStatus;
 use App\Enums\VendorDocumentType;
 use App\Models\VendorDocument;
+use App\Services\StoredPath;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -55,6 +56,7 @@ class VendorDocumentsRelationManager extends RelationManager
                     ->columnSpanFull(),
 
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->label('Document File')
                     ->required()
                     ->disk(config('filesystems.default'))
@@ -131,8 +133,12 @@ class VendorDocumentsRelationManager extends RelationManager
                     ->label('Download')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
-                    ->action(fn (VendorDocument $record) => Storage::disk(config('filesystems.default'))
-                        ->download($record->file_path, $record->file_name)),
+                    ->action(function (VendorDocument $record) {
+                        abort_unless(StoredPath::isInside($record->file_path, StoredPath::VENDOR_DOCUMENTS), 404);
+
+                        return Storage::disk(config('filesystems.default'))
+                            ->download($record->file_path, $record->file_name);
+                    }),
                 Action::make('approve')
                     ->authorize('update')
                     ->label('Approve')

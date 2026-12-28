@@ -131,16 +131,19 @@ class PolicyResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         RichEditor::make('policy_scope')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Policy Scope')
                             ->columnSpanFull()
                             ->helperText('Define the scope and applicability of this policy'),
 
                         RichEditor::make('purpose')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Purpose')
                             ->columnSpanFull()
                             ->helperText('Explain the purpose and objectives of this policy'),
 
                         RichEditor::make('body')
+                            ->fileAttachmentsDirectory('policy-images')
                             ->label('Policy Body')
                             ->columnSpanFull()
                             ->helperText('Main content and requirements of the policy'),
@@ -151,6 +154,7 @@ class PolicyResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         FileUpload::make('document_path')
+                            ->preventFilePathTampering()
                             ->label('Upload Policy Document')
                             ->acceptedFileTypes(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
                             ->maxSize(10240)

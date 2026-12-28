@@ -9,6 +9,7 @@ use App\Filament\Resources\VendorDocumentResource\Pages\EditVendorDocument;
 use App\Filament\Resources\VendorDocumentResource\Pages\ListVendorDocuments;
 use App\Filament\Resources\VendorDocumentResource\Pages\ViewVendorDocument;
 use App\Models\VendorDocument;
+use App\Services\StoredPath;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -76,6 +77,7 @@ class VendorDocumentResource extends Resource
                             ->maxLength(1000),
 
                         FileUpload::make('file_path')
+                            ->preventFilePathTampering()
                             ->label('Document File')
                             ->required()
                             ->disk(config('filesystems.default'))
@@ -185,6 +187,8 @@ class VendorDocumentResource extends Resource
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
                     ->action(function (VendorDocument $record) {
+                        abort_unless(StoredPath::isInside($record->file_path, StoredPath::VENDOR_DOCUMENTS), 404);
+
                         return Storage::disk(config('filesystems.default'))
                             ->download($record->file_path, $record->file_name);
                     }),

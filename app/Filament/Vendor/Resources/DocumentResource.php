@@ -73,6 +73,7 @@ class DocumentResource extends Resource
                             ->maxLength(1000),
 
                         FileUpload::make('file_path')
+                            ->preventFilePathTampering()
                             ->label('Document File')
                             ->required()
                             ->disk(config('filesystems.default'))

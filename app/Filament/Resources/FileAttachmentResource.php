@@ -41,6 +41,7 @@ class FileAttachmentResource extends Resource
                     ->required()
                     ->columnSpanFull(),
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->label('File')
                     ->preserveFilenames()
                     ->disk(setting('storage.driver', 'private'))

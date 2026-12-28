@@ -30,7 +30,6 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class ApplicationResource extends Resource
 {
@@ -98,18 +97,14 @@ class ApplicationResource extends Resource
                     ->preload()
                     ->required(),
                 FileUpload::make('logo')
+                    ->preventFilePathTampering()
                     ->label(__('Logo'))
                     ->disk(config('filesystems.default'))
                     ->directory('application-logos')
                     ->storeFileNamesIn('logo')
                     ->visibility('private')
                     ->maxSize(1024) // 1MB
-                    ->deletable()
-                    ->deleteUploadedFileUsing(function ($state) {
-                        if ($state) {
-                            Storage::disk(config('filesystems.default'))->delete($state);
-                        }
-                    }),
+                    ->deletable(),
             ]);
     }
 

@@ -11,6 +11,7 @@ use App\Models\TrustCenterDocument;
 use App\Models\User;
 use App\Notifications\DropdownNotification;
 use App\Services\AppLogger;
+use App\Services\StoredPath;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -89,7 +90,7 @@ class TrustCenterController extends Controller
         $disk = setting('storage.driver', 'private');
         $storage = Storage::disk($disk);
 
-        if (! $storage->exists($document->file_path)) {
+        if (! StoredPath::isInside($document->file_path, StoredPath::TRUST_CENTER_DOCUMENTS) || ! $storage->exists($document->file_path)) {
             abort(404);
         }
 
@@ -257,7 +258,7 @@ class TrustCenterController extends Controller
         $disk = setting('storage.driver', 'private');
         $storage = Storage::disk($disk);
 
-        if (! $storage->exists($document->file_path)) {
+        if (! StoredPath::isInside($document->file_path, StoredPath::TRUST_CENTER_DOCUMENTS) || ! $storage->exists($document->file_path)) {
             abort(404);
         }
 
