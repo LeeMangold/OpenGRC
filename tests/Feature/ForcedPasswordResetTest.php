@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Console\Commands\RotateDefaultAdminPassword;
 use App\Filament\Admin\Resources\UserResource;
 use App\Models\User;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Jeffgreco13\FilamentBreezy\Models\BreezySession;
 use Laravel\Socialite\Facades\Socialite;
@@ -36,6 +38,37 @@ class ForcedPasswordResetTest extends TestCase
     private function user(bool $mustReset): User
     {
         return User::factory()->create(['password_reset_required' => $mustReset]);
+    }
+
+    /** Like a real sign-in, actingAs() plus the password hash the guard records in the session. */
+    public function actingAs(Authenticatable $user, $guard = null)
+    {
+        return parent::actingAs($user, $guard)
+            ->withSession(['password_hash_web' => Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword())]);
+    }
+
+    public function test_session_without_a_recorded_password_cannot_reach_the_reset_page(): void
+    {
+        parent::actingAs($this->user(true));
+
+        $this->get(route('password-reset-page'))->assertRedirect(route('filament.app.auth.login'));
+        $this->assertGuest();
+    }
+
+    public function test_session_from_before_the_reset_cannot_download_private_files(): void
+    {
+        Storage::fake('private');
+        Storage::disk('private')->put('evidence.txt', 'secret');
+        $user = $this->user(false);
+        $user->forceFill(['password' => Hash::make('old-password')])->save();
+        $this->signIn($user, 'old-password');
+        $this->get('/app/priv-storage/evidence.txt')->assertOk();
+
+        $user->forceFill(['password' => Hash::make('chosen-by-the-admin')])->save();
+        $this->startNextRequest();
+
+        $this->get('/app/priv-storage/evidence.txt')->assertRedirect(route('filament.app.auth.login'));
+        $this->assertGuest();
     }
 
     public function test_flagged_user_is_sent_to_the_reset_page_from_the_app_panel(): void

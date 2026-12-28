@@ -205,4 +205,15 @@ class RotateDefaultAdminPasswordCommandTest extends TestCase
             'last_activity' => now()->timestamp,
         ]);
     }
+
+    public function test_nothing_changes_when_the_new_password_could_not_be_shown(): void
+    {
+        $user = User::factory()->create(['password' => Hash::make('admin123')]);
+
+        $this->artisan('opengrc:rotate-default-admin-password --quiet')->assertFailed();
+        $this->assertTrue(Hash::check('admin123', $user->fresh()->password));
+
+        $this->artisan('opengrc:rotate-default-admin-password')->assertSuccessful();
+        $this->assertFalse(Hash::check('admin123', $user->fresh()->password));
+    }
 }

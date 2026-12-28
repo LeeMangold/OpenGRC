@@ -55,13 +55,19 @@ class RotateDefaultAdminPassword extends Command
             return self::SUCCESS;
         }
 
+        // The new password is only ever printed, so it would be lost.
+        if ($this->output->isQuiet() || $this->output->isSilent()) {
+            return self::FAILURE;
+        }
+
         User::withTrashed()
             ->whereNotNull('password')
             ->where('password', '!=', '')
             ->chunkById(100, function ($users): void {
                 foreach ($users as $user) {
                     if ($this->usesPublishedDefault($user->password)) {
-                        DB::transaction(fn () => $this->rotate($user));
+                        // SQLite has no row locks: a second instance fails as locked and tries again.
+                        DB::transaction(fn () => $this->rotate($user), 3);
                     }
                 }
             });
