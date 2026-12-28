@@ -204,6 +204,59 @@ class AuditActionAuthorizationTest extends TestCase
         $this->assertActionPermitted($case);
     }
 
+    /**
+     * The audit pages also need List and Read permissions, which the Internal Auditor role does not
+     * hold for audit items and data requests. Here they come from the Regular User role.
+     *
+     * @return array<string, array{Closure(self): ActionCase}>
+     */
+    public static function internalAuditorUpdates(): array
+    {
+        return array_map(
+            fn (array $case): array => [$case[0]],
+            array_intersect_key(self::teamActions(), array_flip(['item bulk_edit_status', 'request bulk_update_status'])),
+        );
+    }
+
+    /**
+     * @return array<string, array{Closure(self): ActionCase}>
+     */
+    public static function internalAuditorDeletes(): array
+    {
+        return array_map(
+            fn (array $case): array => [$case[0]],
+            array_intersect_key(self::teamActions(), array_flip(['item bulk_delete', 'request bulk delete'])),
+        );
+    }
+
+    #[Test]
+    #[DataProvider('internalAuditorUpdates')]
+    public function an_internal_auditor_updates_the_work_of_their_own_audit(Closure $case): void
+    {
+        $case = $case($this);
+        $joinTeam = $case->grant;
+        $case->grant = function (User $user) use ($joinTeam): void {
+            $joinTeam($user);
+            $user->assignRole('Internal Auditor');
+        };
+
+        $this->assertActionPermitted($case);
+    }
+
+    #[Test]
+    #[DataProvider('internalAuditorUpdates')]
+    public function an_internal_auditor_cannot_update_the_work_of_another_audit(Closure $case): void
+    {
+        $this->assertInternalAuditorRefused($case($this), onTeam: false);
+    }
+
+    #[Test]
+    #[DataProvider('internalAuditorDeletes')]
+    public function an_internal_auditor_cannot_delete_the_work_of_their_own_audit(Closure $case): void
+    {
+        $this->assertInternalAuditorRefused($case($this), onTeam: true);
+    }
+
     #[Test]
     public function a_mixed_selection_only_changes_the_records_of_your_own_audits(): void
     {
@@ -737,6 +790,24 @@ class AuditActionAuthorizationTest extends TestCase
             'Assigned To' => $manager->name,
             'Due On' => '2031-01-15',
         ]];
+    }
+
+    protected function assertInternalAuditorRefused(ActionCase $case, bool $onTeam): void
+    {
+        $user = $this->regularUser();
+        $user->assignRole('Internal Auditor');
+
+        if ($onTeam) {
+            ($case->grant)($user);
+        }
+
+        $page = $this->open($case, $user->fresh());
+        $before = $this->databaseFingerprint();
+
+        $this->forceAction($page, $case->action, $case->data, $case->selected);
+
+        $this->assertDatabaseUnchanged($before);
+        $this->assertNoSideEffects($page);
     }
 
     protected static function item(): AuditItem
