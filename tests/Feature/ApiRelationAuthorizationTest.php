@@ -123,7 +123,7 @@ class ApiRelationAuthorizationTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{0: string, 1?: string}>
      */
     public static function invalidWithValues(): array
     {
@@ -132,20 +132,68 @@ class ApiRelationAuthorizationTest extends TestCase
             'column select' => ['controls:id,title'],
             'non-relation method' => ['delete'],
             'nested non-relation method' => ['controls.delete'],
+            'truncate' => ['truncate'],
+            'nested truncate' => ['controls.truncate'],
+            'truncate after a valid relation' => ['controls,truncate', 'truncate'],
             'not an identifier' => ['controls;drop'],
         ];
     }
 
     #[Test]
     #[DataProvider('invalidWithValues')]
-    public function invalid_with_values_are_rejected(string $with): void
+    public function invalid_with_values_are_rejected(string $with, ?string $rejected = null): void
     {
         $implementation = $this->linkedImplementation();
         Sanctum::actingAs($this->internalAuditor());
 
         $this->getJson('/api/implementations/'.$implementation->id.'?with='.urlencode($with))
             ->assertStatus(422)
-            ->assertJsonPath('errors.with.0', fn (string $message) => str_contains($message, explode(',', $with)[0]));
+            ->assertJsonPath('errors.with.0', fn (string $message) => str_contains($message, $rejected ?? explode(',', $with)[0]));
+
+        $this->assertDatabaseHas('implementations', ['id' => $implementation->id]);
+        $this->assertSame(1, $implementation->controls()->count());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function twoFactorRelationPaths(): array
+    {
+        return [
+            'user' => ['/api/users/%d?with=breezySessions'],
+            'audit manager' => ['/api/audits/%d?with=manager.breezySessions'],
+        ];
+    }
+
+    /**
+     * Two-factor secrets are never served, whatever the caller may list.
+     */
+    #[Test]
+    #[DataProvider('twoFactorRelationPaths')]
+    public function two_factor_sessions_can_not_be_requested(string $url): void
+    {
+        $target = User::factory()->create();
+        $target->breezySessions()->create([
+            'panel_id' => 'app',
+            'two_factor_secret' => 'SECRETSECRETSECRET',
+            'two_factor_recovery_codes' => ['recovery-code-1'],
+        ]);
+        $id = str_contains($url, 'audits') ? Audit::factory()->create(['manager_id' => $target->id])->id : $target->id;
+        Sanctum::actingAs($this->userWithPermissions(['Read Audits', 'List Audits', 'Manage Users']));
+
+        $response = $this->getJson(sprintf($url, $id));
+
+        $response->assertStatus(422);
+        $this->assertStringNotContainsString('SECRETSECRETSECRET', (string) $response->getContent());
+    }
+
+    #[Test]
+    public function two_factor_sessions_are_left_out_when_a_user_is_serialized(): void
+    {
+        $user = User::factory()->create();
+        $user->breezySessions()->create(['panel_id' => 'app', 'two_factor_secret' => 'SECRETSECRETSECRET']);
+
+        $this->assertStringNotContainsString('SECRETSECRETSECRET', $user->load('breezySessions')->toJson());
     }
 
     #[Test]
