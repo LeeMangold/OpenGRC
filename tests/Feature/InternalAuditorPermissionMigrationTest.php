@@ -14,10 +14,13 @@ class InternalAuditorPermissionMigrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const GRANTED = ['Update AuditItems', 'Update DataRequests'];
+    private const GRANTED = [
+        'List AuditItems', 'Read AuditItems', 'Update AuditItems',
+        'List DataRequests', 'Read DataRequests', 'Update DataRequests',
+    ];
 
     #[Test]
-    public function an_existing_role_gains_the_two_permissions_and_keeps_its_own(): void
+    public function an_existing_role_gains_the_six_permissions_and_keeps_its_own(): void
     {
         $role = $this->customizedRole();
         $user = User::factory()->create()->assignRole($role);
@@ -27,12 +30,14 @@ class InternalAuditorPermissionMigrationTest extends TestCase
         $this->runMigration();
 
         $this->assertEqualsCanonicalizing(['Custom Permission', ...self::GRANTED], $role->fresh()->permissions->pluck('name')->all());
-        $this->assertTrue($user->fresh()->can('Update AuditItems'));
-        $this->assertTrue($user->fresh()->can('Update DataRequests'));
+
+        foreach (self::GRANTED as $permission) {
+            $this->assertTrue($user->fresh()->can($permission), $permission);
+        }
 
         $this->runMigration();
 
-        $this->assertCount(3, $role->fresh()->permissions);
+        $this->assertCount(7, $role->fresh()->permissions);
     }
 
     #[Test]
@@ -44,8 +49,10 @@ class InternalAuditorPermissionMigrationTest extends TestCase
         $this->runMigration();
 
         $this->assertEqualsCanonicalizing(['Custom Permission', ...self::GRANTED], $role->fresh()->permissions->pluck('name')->all());
-        $this->assertSame('AuditItems', Permission::findByName('Update AuditItems', 'web')->getAttribute('category'));
-        $this->assertSame('DataRequests', Permission::findByName('Update DataRequests', 'web')->getAttribute('category'));
+
+        foreach (self::GRANTED as $permission) {
+            $this->assertSame(explode(' ', $permission)[1], Permission::findByName($permission, 'web')->getAttribute('category'));
+        }
     }
 
     #[Test]
@@ -70,6 +77,6 @@ class InternalAuditorPermissionMigrationTest extends TestCase
 
     private function runMigration(): void
     {
-        (require database_path('migrations/2026_12_28_000100_let_internal_auditors_update_audit_work.php'))->up();
+        (require database_path('migrations/2026_12_28_000100_let_internal_auditors_work_on_audits.php'))->up();
     }
 }

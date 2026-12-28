@@ -104,7 +104,11 @@ class RolePermissionSeeder extends Seeder
             'List Audits',
             'Create Audits',
             'Read Audits',
+            'List AuditItems',
+            'Read AuditItems',
             'Update AuditItems',
+            'List DataRequests',
+            'Read DataRequests',
             'Update DataRequests',
         ]);
 
