@@ -944,6 +944,8 @@ class VendorSurveyAccessTest extends TestCase
         ]);
 
         foreach ([$member, $respondent] as $user) {
+            // Each person has a browser session of their own.
+            $this->flushSession();
             $this->actingAs($user, 'vendor');
             $this->get($survey->getPublicUrl())->assertRedirect($respond);
             $this->get($this->accessUrl($survey))->assertRedirect($respond);

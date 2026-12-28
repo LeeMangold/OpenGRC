@@ -23,6 +23,7 @@ use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorUser;
 use Database\Seeders\ChecklistPermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -394,7 +395,8 @@ class McpRelationAuthorizationTest extends TestCase
             foreach ($relations as $name) {
                 $relation = $model->{$name}();
                 $related = $relation->getRelated()::class;
-                if ($related === $config['model'] || in_array($name, $config['owned_relations'] ?? [], true) || ($relation instanceof BelongsTo && in_array($related, [User::class, Taxonomy::class], true))) {
+                // The vendor permissions also govern a vendor's portal accounts (VendorUserPolicy).
+                if ($related === $config['model'] || $related === VendorUser::class || in_array($name, $config['owned_relations'] ?? [], true) || ($relation instanceof BelongsTo && in_array($related, [User::class, Taxonomy::class], true))) {
                     continue;
                 }
 
