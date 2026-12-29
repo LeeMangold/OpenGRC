@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\SetsFilePermissions;
 use App\Services\EnvFileWriter;
+use App\Services\PrivateFile;
 use DB;
 use Exception;
 use Illuminate\Console\Command;
@@ -10,6 +12,8 @@ use Illuminate\Support\Facades\Crypt;
 
 class Deploy extends Command
 {
+    use SetsFilePermissions;
+
     /**
      * The name and signature of the console command.
      *
@@ -354,7 +358,7 @@ class Deploy extends Command
         $this->info('[INFO] Setting up environment configuration...');
         $envPath = app()->environmentFilePath();
         if (! file_exists($envPath)) {
-            copy(base_path('.env.example'), $envPath);
+            PrivateFile::create($envPath, (string) file_get_contents(base_path('.env.example')));
             $this->info('[SUCCESS] Created .env file from template');
         }
 
@@ -373,7 +377,7 @@ class Deploy extends Command
                 if (! is_dir($dbDir)) {
                     mkdir($dbDir, 0755, true);
                 }
-                touch($config['db_database']);
+                PrivateFile::create($config['db_database']);
                 $this->info('[SUCCESS] SQLite database file created');
             }
         } else {
@@ -675,13 +679,13 @@ class Deploy extends Command
 
         $this->info('[SUCCESS] Site settings configured');
 
-        $this->performCommonDeploymentSteps();
+        $this->performCommonDeploymentSteps($isUpdate);
     }
 
     /**
      * Perform common deployment steps (for both fresh and update deployments)
      */
-    protected function performCommonDeploymentSteps(): void
+    protected function performCommonDeploymentSteps(bool $isUpdate): void
     {
         // Link storage
         $this->info('[INFO] Linking public storage...');
@@ -708,21 +712,18 @@ class Deploy extends Command
         if (PHP_OS === 'Linux' && ! $isContainer) {
             $this->info('[INFO] Setting file permissions...');
 
-            // Check if set_permissions script exists and run it
-            if (file_exists(base_path('set_permissions'))) {
-                exec('./set_permissions', $output, $returnCode);
-                if ($returnCode === 0) {
-                    $this->info('[SUCCESS] File permissions set using set_permissions script');
-                } else {
-                    $this->warn('[WARNING] set_permissions script failed, falling back to manual permissions');
-                    $this->setManualPermissions();
-                }
+            if ($this->setFilePermissions(fresh: ! $isUpdate, unattended: $this->option('accept') || ! $this->input->isInteractive())) {
+                $this->info('[SUCCESS] File permissions set using set_permissions script');
             } else {
-                $this->info('[INFO] set_permissions script not found, setting manual permissions');
-                $this->setManualPermissions();
+                $this->warn('[WARNING] The file permissions are not finished. Follow the instructions above.');
             }
         } else {
             $this->info('[INFO] Skipping permission setting (containerized environment - permissions set at build time)');
+
+            $envPath = app()->environmentFilePath();
+            if (fileowner($envPath) === 0 && filegroup($envPath) === 0 && (fileperms($envPath) & 0004) === 0) {
+                $this->warn('[WARNING] Only root can read .env. Unless the web server runs as root, run: ./set_permissions --group GROUP, with the group of the web server');
+            }
         }
     }
 
@@ -746,18 +747,6 @@ class Deploy extends Command
         $this->info('[INFO] Access your OpenGRC installation at: '.$this->option('site-url'));
         $this->info('[INFO] Login with: '.$this->option('admin-email'));
         $this->info('');
-    }
-
-    /**
-     * Set manual file permissions as fallback
-     */
-    protected function setManualPermissions(): void
-    {
-        exec('find storage -type f -exec chmod 644 {} \;');
-        exec('find storage -type d -exec chmod 755 {} \;');
-        exec('find bootstrap/cache -type f -exec chmod 644 {} \;');
-        exec('find bootstrap/cache -type d -exec chmod 755 {} \;');
-        $this->info('[SUCCESS] Manual file permissions set');
     }
 
     /**

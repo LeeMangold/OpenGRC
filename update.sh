@@ -40,6 +40,14 @@ echo ""
 echo -e "################################################################"
 echo ""
 
+# After set_permissions this directory is closed to other accounts, and new files get the web
+# server's group, which needs write access to some. Otherwise only this account may write.
+if [ "$(stat -c %a .)" = "2770" ]; then
+    umask 002
+else
+    umask 022
+fi
+
 ## Trash dynamic files
 git stash
 
@@ -81,11 +89,29 @@ npm install
 echo "Building the frontend..."
 npm run build
 
+# Last, so that it covers the files created above
+echo "Checking file permissions..."
+PERMISSIONS_STATUS=0
+if [ -t 0 ]; then
+    bash ./set_permissions || PERMISSIONS_STATUS=$?
+else
+    bash ./set_permissions --non-interactive || PERMISSIONS_STATUS=$?
+fi
+
 echo ""
 echo "If an account password was replaced above, note the new one now. It is not shown again."
 
 if [ "$ROTATE_FAILED" = "1" ]; then
     echo "Error: the check for default passwords failed, so an account may still use one." >&2
     echo "Fix the error shown above, then run: php artisan opengrc:rotate-default-admin-password" >&2
+    exit 1
+fi
+
+if [ "$PERMISSIONS_STATUS" != "0" ]; then
+    echo "The update is installed, but its file permissions need attention: see the warning above." >&2
+fi
+
+# 2 means that set_permissions said what is left to do; anything else is an error
+if [ "$PERMISSIONS_STATUS" != "0" ] && [ "$PERMISSIONS_STATUS" != "2" ]; then
     exit 1
 fi

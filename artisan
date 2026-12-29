@@ -21,6 +21,21 @@ $app = require_once __DIR__.'/bootstrap/app.php';
 
 /*
 |--------------------------------------------------------------------------
+| Share New Files With The Web Server
+|--------------------------------------------------------------------------
+|
+| The set_permissions script closes this directory to other accounts and
+| makes new files belong to the web server's group. That group has to be
+| able to write to files in storage, whichever account runs a command.
+|
+*/
+
+if ((fileperms(__DIR__) & 07777) === 02770) {
+    umask(0002);
+}
+
+/*
+|--------------------------------------------------------------------------
 | Run The Artisan Application
 |--------------------------------------------------------------------------
 |
