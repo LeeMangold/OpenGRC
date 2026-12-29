@@ -3,6 +3,7 @@
 namespace App\Filament\Vendor\Pages\Auth;
 
 use App\Models\VendorUser;
+use App\Services\VendorPortalSession;
 use App\Services\VendorSurveyAccess;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use DanHarrin\LivewireRateLimiting\WithRateLimiting;
@@ -18,6 +19,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Attributes\Locked;
 
 /**
  * Where a user who signed in through an emailed link chooses a first password. It does
@@ -35,14 +37,21 @@ class SetPassword extends SimplePage
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /** The account the page was opened for. Another tab may have signed in another one since. */
+    #[Locked]
+    public ?int $accountId = null;
+
     public function mount(): void
     {
-        if ($this->userWithoutPassword() === null) {
+        $user = $this->userWithoutPassword();
+
+        if ($user === null) {
             $this->redirect(Filament::getUrl());
 
             return;
         }
 
+        $this->accountId = $user->id;
         $this->form->fill();
     }
 
@@ -100,6 +109,18 @@ class SetPassword extends SimplePage
 
         abort_unless($user !== null, 403);
 
+        if ($user->id !== $this->accountId) {
+            Notification::make()
+                ->title('Signed in with another account')
+                ->body('Another sign-in link was used in this browser, which is now signed in as '.e($user->email).'. No password was set. For the other account, ask your contact for a new link.')
+                ->danger()
+                ->send();
+
+            $this->redirect(Filament::getUrl());
+
+            return;
+        }
+
         try {
             $this->rateLimit(5);
         } catch (TooManyRequestsException $exception) {
@@ -134,7 +155,8 @@ class SetPassword extends SimplePage
         $user->refresh();
 
         session()->forget(self::CONFIRMED_EMAIL);
-        session()->regenerate();
+        // The old session still counts as signed in, so it must not outlive this
+        session()->regenerate(destroy: true);
         // What the panel's AuthenticateSession compares with, as after a normal sign-in
         session()->put('password_hash_vendor', Auth::guard('vendor')->hashPasswordForCookie($user->getAuthPassword()));
 
@@ -144,7 +166,7 @@ class SetPassword extends SimplePage
             ->success()
             ->send();
 
-        $this->redirectIntended(Filament::getUrl());
+        $this->redirect(app(VendorPortalSession::class)->pullIntendedUrl());
     }
 
     public function getTitle(): string

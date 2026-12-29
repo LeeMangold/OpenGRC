@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
 use App\Models\VendorUser;
+use App\Services\VendorSurveyAccess;
 use Closure;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -28,6 +29,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -162,22 +164,68 @@ class VendorPortalSignInTest extends TestCase
         ], 'setPassword');
     }
 
-    /** A browser sends its session cookie; without one every request in a test gets a new id. */
-    private function assertStartsNewSession(Closure $request): TestResponse
+    /**
+     * Send a request the way a browser does: it keeps the cookies it is given, and the
+     * server knows nothing but what those cookies lead to.
+     */
+    private function browse(Closure $request): TestResponse
     {
-        $cookie = config('session.cookie');
-        $id = session()->getId();
-        $this->withCredentials()->withCookie($cookie, $id);
-
-        $this->get(route('filament.vendor.auth.login'));
-        $this->assertSame($id, session()->getId());
         $this->startNextRequest();
+        Auth::setDefaultDriver('web');
+        session()->flush();
+        Cookie::flushQueuedCookies();
 
+        $this->withCredentials();
         $response = $request();
-        $this->assertNotSame($id, session()->getId());
-        unset($this->defaultCookies[$cookie]);
+
+        foreach ($response->headers->getCookies() as $cookie) {
+            if ($cookie->isCleared()) {
+                unset($this->defaultCookies[$cookie->getName()]);
+            } else {
+                $this->withCookie($cookie->getName(), $response->getCookie($cookie->getName())->getValue());
+            }
+        }
 
         return $response;
+    }
+
+    private function assertPortalOpen(): void
+    {
+        $this->browse(fn () => $this->get(route('filament.vendor.resources.surveys.index')))->assertOk();
+    }
+
+    private function assertPortalClosed(): void
+    {
+        $this->browse(fn () => $this->get(route('filament.vendor.resources.surveys.index')))
+            ->assertRedirect(route('filament.vendor.auth.login'));
+    }
+
+    /** Sign in on a login page, with "remember me". */
+    private function signInWithPassword(string $loginRoute, string $email): void
+    {
+        $snapshot = $this->snapshot($this->browse(fn () => $this->get(route($loginRoute))), 'authenticate');
+        $this->browse(fn () => $this->livewire($snapshot, [
+            'data.email' => $email, 'data.password' => self::PASSWORD, 'data.remember' => true,
+        ], 'authenticate'))->assertOk();
+        $this->assertArrayHasKey($this->rememberCookie($loginRoute === 'filament.vendor.auth.login' ? 'vendor' : 'web'), $this->defaultCookies);
+    }
+
+    private function rememberCookie(string $guard): string
+    {
+        return Auth::guard($guard)->getRecallerName();
+    }
+
+    private function survey(): Survey
+    {
+        $author = User::factory()->create();
+        $template = SurveyTemplate::create([
+            'title' => 'Security questionnaire', 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $author->id,
+        ]);
+
+        return Survey::create([
+            'survey_template_id' => $template->id, 'title' => 'Annual review', 'status' => SurveyStatus::SENT,
+            'type' => SurveyType::VENDOR_ASSESSMENT, 'vendor_id' => $this->vendor->id, 'created_by_id' => $author->id,
+        ]);
     }
 
     /** Sign in through a link and load the page that asks for a password. */
@@ -208,41 +256,29 @@ class VendorPortalSignInTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Sign in to the vendor portal');
         $this->assertSignedOut();
 
-        $this->assertStartsNewSession(fn () => $this->post($url))
-            ->assertRedirect(route('filament.vendor.auth.set-password'));
-        $this->startNextRequest();
+        $this->browse(fn () => $this->post($url))->assertRedirect(route('filament.vendor.auth.set-password'));
 
         $user = VendorUser::sole();
         $this->assertAuthenticatedAs($user, 'vendor');
         $this->assertNotNull($user->last_login_at);
 
-        $snapshot = $this->snapshot($this->get(route('filament.vendor.auth.set-password')), 'setPassword');
-        $this->startNextRequest();
-
-        $response = $this->assertStartsNewSession(fn () => $this->submitPassword($snapshot))->assertOk();
+        $snapshot = $this->snapshot($this->browse(fn () => $this->get(route('filament.vendor.auth.set-password'))), 'setPassword');
+        $response = $this->browse(fn () => $this->submitPassword($snapshot))->assertOk();
         $this->assertSame(Filament::getPanel('vendor')->getUrl(), $response->json('components.0.effects.redirect'));
         $this->assertTrue(Hash::check(self::PASSWORD, $user->fresh()->password));
         $this->assertNotNull($user->fresh()->email_verified_at);
 
         // Still signed in, on this page and the one after it.
         $surveys = route('filament.vendor.resources.surveys.index');
-        foreach ([1, 2] as $ignored) {
-            $this->startNextRequest();
-            $this->get(Filament::getPanel('vendor')->getUrl())->assertRedirect($surveys);
-            $this->startNextRequest();
-            $this->get($surveys)->assertOk();
-        }
+        $this->browse(fn () => $this->get(Filament::getPanel('vendor')->getUrl()))->assertRedirect($surveys);
+        $this->assertPortalOpen();
 
-        $this->startNextRequest();
-        $this->post(route('filament.vendor.auth.logout'))->assertRedirect();
-        $this->assertSignedOut();
+        $this->browse(fn () => $this->post(route('filament.vendor.auth.logout')))->assertRedirect();
+        $this->assertPortalClosed();
 
-        $snapshot = $this->snapshot($this->get(route('filament.vendor.auth.login')), 'authenticate');
-        $this->startNextRequest();
-        $this->livewire($snapshot, ['data.email' => self::EMAIL, 'data.password' => self::PASSWORD], 'authenticate')->assertOk();
-        $this->startNextRequest();
+        $this->signInWithPassword('filament.vendor.auth.login', self::EMAIL);
+        $this->assertPortalOpen();
         $this->assertAuthenticatedAs($user, 'vendor');
-        $this->get($surveys)->assertOk();
     }
 
     public function test_a_link_sent_to_a_user_with_a_password_opens_the_portal(): void
@@ -350,6 +386,141 @@ class VendorPortalSignInTest extends TestCase
             'another vendor' => [['vendor_id' => self::OTHER_VENDOR]],
             'the account is revoked' => [['deleted_at' => '2026-01-01 00:00:00']],
         ];
+    }
+
+    public function test_a_link_mailed_before_uses_were_counted_works_once(): void
+    {
+        $user = $this->activeUser();
+        // The key as v1.1.0 computed it
+        $account = hash_hmac('sha256', implode('|', [$user->id, $user->vendor_id, self::EMAIL, $user->password]), (string) config('app.key'));
+        $url = URL::temporarySignedRoute('vendor.magic-login', now()->addHour(), ['vendorUser' => $user->id, 'account' => $account]);
+
+        $this->get($url)->assertOk();
+        $this->post($url)->assertRedirect(Filament::getPanel('vendor')->getUrl());
+        $this->assertAuthenticatedAs($user, 'vendor');
+
+        $this->flushSession();
+        $this->startNextRequest();
+        $this->assertExpiredPage($this->post($url));
+    }
+
+    public function test_a_link_signs_a_remembered_other_account_out_on_this_device(): void
+    {
+        $first = $this->activeUser();
+        $second = $this->activeUser(['email' => 'second@vendor.example']);
+        $this->signInWithPassword('filament.vendor.auth.login', self::EMAIL);
+        $token = $first->fresh()->remember_token;
+        $before = [config('session.cookie') => $this->defaultCookies[config('session.cookie')]];
+
+        $this->browse(fn () => $this->post($this->link($second)))->assertRedirect();
+        $this->assertPortalOpen();
+        $this->assertAuthenticatedAs($second, 'vendor');
+        $this->assertArrayNotHasKey($this->rememberCookie('vendor'), $this->defaultCookies);
+
+        // Other devices of the first account stay signed in
+        $this->assertNotNull($token);
+        $this->assertSame($token, $first->fresh()->remember_token);
+
+        // Neither the second account's expired session nor the replaced one leads back to the first
+        unset($this->defaultCookies[config('session.cookie')]);
+        $this->assertPortalClosed();
+        $this->defaultCookies = $before;
+        $this->assertPortalClosed();
+    }
+
+    public function test_a_link_keeps_the_same_account_remembered(): void
+    {
+        $user = $this->activeUser();
+        $this->signInWithPassword('filament.vendor.auth.login', self::EMAIL);
+
+        $this->browse(fn () => $this->post($this->link($user)))->assertRedirect();
+
+        unset($this->defaultCookies[config('session.cookie')]);
+        $this->assertPortalOpen();
+    }
+
+    public function test_a_link_for_another_account_drops_what_the_session_held_for_the_first(): void
+    {
+        $survey = $this->survey();
+        $first = $this->vendorUser();
+        $this->openSetPasswordPage($first);
+        app(VendorSurveyAccess::class)->grant($survey);
+        $this->assertSame(self::EMAIL, session(SetPassword::CONFIRMED_EMAIL));
+
+        $this->post($this->link($this->activeUser(['email' => 'second@vendor.example'])))->assertRedirect();
+
+        $this->assertNull(session(SetPassword::CONFIRMED_EMAIL));
+        $this->assertFalse(app(VendorSurveyAccess::class)->allows($survey));
+    }
+
+    public function test_a_link_leaves_a_staff_member_signed_in(): void
+    {
+        $staff = User::factory()->create(['password' => Hash::make(self::PASSWORD), 'password_reset_required' => false]);
+        $this->activeUser();
+        $second = $this->activeUser(['email' => 'second@vendor.example']);
+        $this->signInWithPassword('filament.app.auth.login', $staff->email);
+        $this->signInWithPassword('filament.vendor.auth.login', self::EMAIL);
+
+        $this->browse(fn () => $this->post($this->link($second)))->assertRedirect(Filament::getPanel('vendor')->getUrl());
+        // The session itself must hold the login, not only the remember cookie
+        unset($this->defaultCookies[$this->rememberCookie('web')]);
+
+        $this->assertPortalOpen();
+        $this->assertAuthenticatedAs($second, 'vendor');
+        $this->assertAuthenticatedAs($staff, 'web');
+    }
+
+    // Where a sign-in leads ---------------------------------------------------
+
+    #[DataProvider('intendedUrls')]
+    public function test_a_sign_in_only_leads_to_a_page_of_the_portal(string $intended, bool $followed): void
+    {
+        $intended = str_replace('PORTAL', url('/portal'), $intended);
+        $expected = $followed ? url($intended) : Filament::getPanel('vendor')->getUrl();
+
+        $this->withSession(['url.intended' => url($intended)]);
+        $this->post($this->link($this->activeUser()))->assertRedirect($expected);
+        $this->assertFalse(session()->has('url.intended'));
+
+        $this->flushSession();
+        $this->startNextRequest();
+        $this->withSession(['url.intended' => url($intended)]);
+        $snapshot = $this->openSetPasswordPage($this->vendorUser(['email' => 'second@vendor.example']));
+        $this->assertSame($expected, $this->submitPassword($snapshot)->json('components.0.effects.redirect'));
+        $this->assertFalse(session()->has('url.intended'));
+    }
+
+    public static function intendedUrls(): array
+    {
+        return [
+            'a portal page' => ['/portal/documents?page=2', true],
+            'the portal' => ['/portal', true],
+            'the portal with a query' => ['/portal?a=1', true],
+            'the staff panel' => ['/admin', false],
+            'a path that starts alike' => ['/portal-x', false],
+            'a way out of the portal' => ['/portal/../admin', false],
+            'an encoded way out' => ['/portal/%2e%2e/admin', false],
+            'another host' => ['https://evil.example/portal/documents', false],
+            'another host that names this one' => ['https://evil.example/?to=PORTAL/documents', false],
+        ];
+    }
+
+    public function test_a_staff_page_opened_before_a_link_is_not_where_the_vendor_lands(): void
+    {
+        $url = $this->link($this->activeUser());
+        $this->browse(fn () => $this->get('/app'))->assertRedirect(route('filament.app.auth.login'));
+
+        $this->browse(fn () => $this->post($url))->assertRedirect(Filament::getPanel('vendor')->getUrl());
+    }
+
+    public function test_a_page_another_account_asked_for_is_not_opened(): void
+    {
+        $this->actingAs($this->activeUser(), 'vendor');
+        $this->withSession(['url.intended' => route('filament.vendor.resources.documents.index')]);
+
+        $this->post($this->link($this->activeUser(['email' => 'second@vendor.example'])))
+            ->assertRedirect(Filament::getPanel('vendor')->getUrl());
+        $this->assertFalse(session()->has('url.intended'));
     }
 
     #[DataProvider('badLinks')]
@@ -595,6 +766,63 @@ class VendorPortalSignInTest extends TestCase
         $this->assertNull($user->fresh()->password);
     }
 
+    #[DataProvider('claimedAccounts')]
+    public function test_a_page_opened_for_another_account_sets_no_password(bool $claimsToBeForTheSecond): void
+    {
+        $first = $this->vendorUser();
+        $second = $this->vendorUser(['email' => 'second@vendor.example']);
+        $firstTab = $this->openSetPasswordPage($first);
+        $secondTab = $this->openSetPasswordPage($second);
+
+        $response = $this->livewire($firstTab, [
+            'data.password' => self::PASSWORD,
+            'data.passwordConfirmation' => self::PASSWORD,
+            ...($claimsToBeForTheSecond ? ['accountId' => $second->id] : []),
+        ], 'setPassword');
+
+        $this->assertNull($first->fresh()->password);
+        $this->assertNull($second->fresh()->password);
+        $this->assertNull($second->fresh()->email_verified_at);
+
+        if ($claimsToBeForTheSecond) {
+            return;
+        }
+
+        $this->assertSame(Filament::getPanel('vendor')->getUrl(), $response->assertOk()->json('components.0.effects.redirect'));
+        $this->startNextRequest();
+        $this->submitPassword($secondTab)->assertOk();
+        $this->assertTrue($second->fresh()->hasPassword());
+    }
+
+    public static function claimedAccounts(): array
+    {
+        return ['the first tab as it is' => [false], 'the first tab with a changed account' => [true]];
+    }
+
+    public function test_a_page_opened_for_another_account_says_so(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('vendor'));
+        $this->actingAs($this->vendorUser(), 'vendor');
+        $page = Livewire::test(SetPassword::class);
+
+        $this->actingAs($this->vendorUser(['email' => 'second@vendor.example']), 'vendor');
+
+        $page->call('setPassword')->assertNotified('Signed in with another account');
+    }
+
+    public function test_the_session_from_before_the_password_is_ended(): void
+    {
+        $this->browse(fn () => $this->post($this->link($this->vendorUser())))->assertRedirect();
+        $snapshot = $this->snapshot($this->browse(fn () => $this->get(route('filament.vendor.auth.set-password'))), 'setPassword');
+        $before = $this->defaultCookies;
+
+        $this->browse(fn () => $this->submitPassword($snapshot))->assertOk();
+        $this->assertPortalOpen();
+
+        $this->defaultCookies = $before;
+        $this->assertPortalClosed();
+    }
+
     public function test_an_address_changed_since_the_link_was_used_is_not_confirmed(): void
     {
         $user = $this->vendorUser();
@@ -632,11 +860,16 @@ class VendorPortalSignInTest extends TestCase
             $this->startNextRequest();
             $this->actingAs($user->fresh(), 'vendor')->get($url)->assertOk();
         }
+    }
 
-        $this->startNextRequest();
-        $user->forceFill(['password' => null])->save();
-        $this->actingAs($user, 'vendor')->post(route('filament.vendor.auth.logout'))->assertRedirect();
-        $this->assertSignedOut();
+    public function test_a_user_without_a_password_can_sign_out(): void
+    {
+        $this->browse(fn () => $this->post($this->link($this->vendorUser())))->assertRedirect();
+        $this->browse(fn () => $this->get(route('filament.vendor.auth.set-password')))->assertOk();
+
+        $this->browse(fn () => $this->post(route('filament.vendor.auth.logout')))->assertRedirect();
+
+        $this->assertPortalClosed();
     }
 
     public function test_a_page_opened_earlier_is_closed_to_a_user_without_a_password(): void
@@ -684,14 +917,7 @@ class VendorPortalSignInTest extends TestCase
     public function test_portal_links_in_mail_open_a_page_for_the_recipient(): void
     {
         $user = $this->activeUser();
-        $author = User::factory()->create();
-        $template = SurveyTemplate::create([
-            'title' => 'Security questionnaire', 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $author->id,
-        ]);
-        $survey = Survey::create([
-            'survey_template_id' => $template->id, 'title' => 'Annual review', 'status' => SurveyStatus::SENT,
-            'type' => SurveyType::VENDOR_ASSESSMENT, 'vendor_id' => $this->vendor->id, 'created_by_id' => $author->id,
-        ]);
+        $survey = $this->survey();
         $this->actingAs($user, 'vendor');
 
         $home = (new VendorSurveyAssignedMail($survey, $user))->portalUrl;

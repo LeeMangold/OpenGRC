@@ -106,11 +106,14 @@ class VendorUser extends Authenticatable implements FilamentUser
 
     public function magicLoginKey(): string
     {
-        return hash_hmac(
-            'sha256',
-            implode('|', [$this->id, $this->vendor_id, VendorSurveyAccess::normalizeEmail($this->email), $this->password, (int) $this->magic_login_version]),
-            (string) config('app.key')
-        );
+        $account = [$this->id, $this->vendor_id, VendorSurveyAccess::normalizeEmail($this->email), $this->password];
+
+        // Left out while it is 0, so that links mailed before uses were counted still work
+        if ($this->magic_login_version > 0) {
+            $account[] = $this->magic_login_version;
+        }
+
+        return hash_hmac('sha256', implode('|', $account), (string) config('app.key'));
     }
 
     /**

@@ -6,8 +6,8 @@ use App\Filament\Vendor\Pages\Auth\SetPassword;
 use App\Http\Controllers\Controller;
 use App\Models\Survey;
 use App\Models\VendorUser;
+use App\Services\VendorPortalSession;
 use App\Services\VendorSurveyAccess;
-use Filament\Facades\Filament;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,7 +24,7 @@ class VendorAuthController extends Controller
         return $this->magicLoginPage($this->magicLoginUser($request, $vendorUser) === null);
     }
 
-    public function magicLogin(Request $request, string $vendorUser): Response|RedirectResponse
+    public function magicLogin(Request $request, string $vendorUser, VendorPortalSession $portal): Response|RedirectResponse
     {
         $user = $this->magicLoginUser($request, $vendorUser);
 
@@ -32,9 +32,7 @@ class VendorAuthController extends Controller
             return $this->magicLoginPage(expired: true);
         }
 
-        Auth::guard('vendor')->login($user);
-
-        session()->regenerate();
+        $portal->signIn($user);
 
         if (! $user->hasPassword()) {
             // The link was mailed to this address, which confirms it once a password is set
@@ -43,7 +41,7 @@ class VendorAuthController extends Controller
             return redirect()->route('filament.vendor.auth.set-password');
         }
 
-        return redirect()->intended(Filament::getPanel('vendor')->getUrl());
+        return redirect()->to($portal->pullIntendedUrl());
     }
 
     /**
