@@ -55,6 +55,8 @@ class FieldLimitsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const TOO_LONG = 'IRL-0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -224,11 +226,11 @@ class FieldLimitsTest extends TestCase
     public function a_template_that_repeats_past_2038_creates_one_checklist(): void
     {
         $template = SurveyTemplate::create([
-            'title' => 'Every seven years',
+            'title' => 'Every fifteen years',
             'type' => SurveyType::INTERNAL_CHECKLIST,
             'status' => SurveyTemplateStatus::ACTIVE,
             'recurrence_frequency' => RecurrenceFrequency::YEARLY,
-            'recurrence_interval' => 7,
+            'recurrence_interval' => 15,
             'created_by_id' => User::factory()->create()->id,
         ]);
 
@@ -236,12 +238,8 @@ class FieldLimitsTest extends TestCase
         $this->artisan(GenerateRecurringChecklists::class)->assertSuccessful();
 
         $this->assertSame(1, Survey::count());
-        $this->assertSame('2033-12-29', Survey::sole()->due_date->toDateString());
+        $this->assertSame(now()->addYears(15)->toDateString(), Survey::sole()->due_date->toDateString());
         $this->assertSame('2038-01-17', $template->fresh()->next_checklist_due_at->toDateString());
-
-        $template->update(['recurrence_interval' => 15, 'next_checklist_due_at' => null]);
-        $this->artisan(GenerateRecurringChecklists::class)->assertSuccessful();
-        $this->assertSame('2041-12-29', Survey::latest('id')->first()->due_date->toDateString());
     }
 
     /**
@@ -368,6 +366,51 @@ class FieldLimitsTest extends TestCase
 
         $page->set('finalData', [[...$row, 'Due On' => '01/17/2038']])->call('save')->assertRedirect();
         $this->assertSame(1, DataRequestResponse::whereDate('due_at', '2038-01-17')->count());
+    }
+
+    #[Test]
+    #[TestWith(['control'])]
+    #[TestWith(['person'])]
+    public function an_evidence_request_import_notices_a_change_after_the_preview(string $change): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $audit = Audit::factory()->inProgress()->create(['audit_type' => 'standards', 'manager_id' => auth()->id()]);
+        [$first, $second] = collect(['CTRL-1', 'CTRL-2'])->map(fn (string $code): AuditItem => AuditItem::factory()->for($audit)->forControl(Control::factory()->create(['code' => $code]))->create())->all();
+        $assignee = User::factory()->create(['name' => 'Before']);
+        $row = ['Audit ID' => $audit->id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1, CTRL-2', 'Details' => 'Row', 'Assigned To' => $assignee->id, 'Due On' => '01/15/2031'];
+        $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(true);
+
+        $change === 'control' ? $second->delete() : $assignee->update(['name' => 'After']);
+
+        $page->call('save')->assertOk()->assertNoRedirect()->assertNotified();
+        $this->assertSame(0, DataRequest::count());
+    }
+
+    #[Test]
+    #[TestWith(['Control Code', ['CTRL-1']])]
+    #[TestWith(['Control Code', 'CTRL-1, GONE'])]
+    #[TestWith(['Control Code', 'GONE'])]
+    #[TestWith(['Assigned To', 'Somebody who left'])]
+    #[TestWith(['Request Code', self::TOO_LONG])]
+    #[TestWith(['Due On', ['01/15/2031']])]
+    #[TestWith(['Due On', null, true])]
+    #[TestWith(['Details', null, true])]
+    public function an_evidence_request_import_refuses_rows_that_no_longer_match(string $field, mixed $value, bool $remove = false): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create(['code' => 'CTRL-1']))
+            ->create();
+        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1', 'Details' => 'Row', 'Assigned To' => auth()->user()->name, 'Due On' => '01/15/2031'];
+        $changed = $remove ? array_diff_key($row, [$field => true]) : [...$row, $field => $value];
+        $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id]);
+
+        $page->set('finalData', [$row, $changed])->call('save')->assertOk()->assertNoRedirect()->assertNotified();
+        $this->assertSame(0, DataRequest::count());
+
+        $page->set('finalData', [$row])->call('save')->assertRedirect();
+        $this->assertSame([$item->id], DataRequest::sole()->auditItems->modelKeys());
     }
 
     #[Test]

@@ -8,6 +8,7 @@ use App\Enums\SurveyType;
 use App\Mcp\Traits\AuthorizesRelations;
 use App\Models\Survey;
 use App\Services\RelationAuthorizer;
+use App\Support\ColumnRange;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +182,7 @@ class ManageChecklistTool extends Tool
                 'data.title' => 'nullable|string|max:255',
                 'data.description' => 'nullable|string',
                 'data.assigned_to_id' => 'nullable|exists:users,id',
-                'data.due_date' => 'nullable|date',
+                'data.due_date' => 'nullable|'.ColumnRange::DATE_RULES,
             ])->validate();
         } catch (ValidationException $e) {
             return Response::text(json_encode([
@@ -254,6 +255,16 @@ class ManageChecklistTool extends Tool
             return Response::text(json_encode([
                 'success' => false,
                 'error' => 'No valid fields to update. Allowed fields: '.implode(', ', $allowedFields),
+            ], JSON_PRETTY_PRINT));
+        }
+
+        try {
+            validator($validated, ['data.due_date' => 'nullable|'.ColumnRange::DATE_RULES])->validate();
+        } catch (ValidationException $e) {
+            return Response::text(json_encode([
+                'success' => false,
+                'error' => 'Validation failed',
+                'validation_errors' => $e->errors(),
             ], JSON_PRETTY_PRINT));
         }
 

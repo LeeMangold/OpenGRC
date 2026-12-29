@@ -7,7 +7,6 @@ use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
-use App\Support\ColumnRange;
 use Illuminate\Console\Command;
 
 class GenerateRecurringChecklists extends Command
@@ -107,12 +106,9 @@ class GenerateRecurringChecklists extends Command
             'created_by_id' => $template->created_by_id,
         ]);
 
-        // Update template with next due date
-        $nextDueDate = $template->calculateNextDueDate($dueDate ?? now());
         $template->update([
             'last_checklist_generated_at' => now(),
-            // This is a timestamp column. The due date of the checklist itself is a date, and can be later.
-            'next_checklist_due_at' => $nextDueDate?->min(ColumnRange::TIMESTAMP_MAX),
+            'next_checklist_due_at' => $template->nextGenerationDate(now()),
         ]);
 
         return $checklist;

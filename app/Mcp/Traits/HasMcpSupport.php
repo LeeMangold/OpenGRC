@@ -320,13 +320,22 @@ trait HasMcpSupport
             'integer', 'int' => 'integer',
             'float', 'double', 'decimal' => 'number',
             'boolean', 'bool' => 'boolean',
-            'date', 'datetime', 'immutable_date', 'immutable_datetime' => 'date',
+            'date', 'immutable_date' => 'date',
             'array', 'json', 'object', 'collection' => 'array',
             default => null,
         };
 
         if ($type) {
             return ['type' => $type];
+        }
+
+        if (in_array($cast, ['datetime', 'immutable_datetime'], true)) {
+            return ['type' => 'date', 'timestamp' => true];
+        }
+
+        // Some date columns have no cast
+        if (Str::endsWith($field, '_date')) {
+            return ['type' => 'date'];
         }
 
         // Handle based on field name patterns

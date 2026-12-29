@@ -318,7 +318,11 @@ GET /api/controls/1?with=standard,implementations
 - `PUT /api/data-request-responses/{id}` - Update a data request response
 - `DELETE /api/data-request-responses/{id}` - Delete a data request response
 
-**Searchable Fields:** `response_text`
+**Searchable Fields:** `response`
+
+**Writable Fields:** `data_request_id`, `requestee_id`, `response`, `status`, `due_at`
+
+Creating a response, reviewing it or changing its `due_at` takes the right to update the data request.
 
 **Relations:** `dataRequest`, `requestee`
 

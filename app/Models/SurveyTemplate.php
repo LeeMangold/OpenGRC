@@ -6,6 +6,7 @@ use App\Casts\SanitizedHtml;
 use App\Enums\RecurrenceFrequency;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Support\ColumnRange;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -137,12 +138,22 @@ class SurveyTemplate extends Model
             RecurrenceFrequency::DAILY => $fromDate->copy()->addDays($interval),
             RecurrenceFrequency::WEEKLY => $this->calculateWeeklyDate($fromDate, $interval),
             RecurrenceFrequency::MONTHLY => $this->calculateMonthlyDate($fromDate, $interval),
-            RecurrenceFrequency::QUARTERLY => $fromDate->copy()->addMonths($interval * 3),
-            RecurrenceFrequency::YEARLY => $fromDate->copy()->addYears($interval),
+            RecurrenceFrequency::QUARTERLY => $fromDate->copy()->addMonthsNoOverflow($interval * 3),
+            RecurrenceFrequency::YEARLY => $fromDate->copy()->addYearsNoOverflow($interval),
             default => null,
         };
 
         return $nextDate;
+    }
+
+    /**
+     * When to create the next checklist, after one was created on the given date: the day that one
+     * is due. It is the start of that day, so a daily job that starts a little earlier still finds it.
+     */
+    public function nextGenerationDate(Carbon $generatedAt): ?Carbon
+    {
+        // This is a timestamp column. The due date of the checklist itself is a date, and can be later.
+        return $this->calculateNextDueDate($generatedAt)?->startOfDay()->min(ColumnRange::TIMESTAMP_MAX);
     }
 
     /**
@@ -153,7 +164,7 @@ class SurveyTemplate extends Model
         $nextDate = $fromDate->copy()->addWeeks($interval);
 
         if ($this->recurrence_day_of_week !== null) {
-            $nextDate = $nextDate->startOfWeek()->addDays($this->recurrence_day_of_week);
+            $nextDate = $nextDate->startOfWeek(Carbon::SUNDAY)->addDays($this->recurrence_day_of_week);
             if ($nextDate->lte($fromDate)) {
                 $nextDate = $nextDate->addWeeks($interval);
             }
@@ -167,13 +178,13 @@ class SurveyTemplate extends Model
      */
     protected function calculateMonthlyDate(Carbon $fromDate, int $interval): Carbon
     {
-        $nextDate = $fromDate->copy()->addMonths($interval);
+        $nextDate = $fromDate->copy()->addMonthsNoOverflow($interval);
 
         if ($this->recurrence_day_of_month !== null) {
             $dayOfMonth = min($this->recurrence_day_of_month, $nextDate->daysInMonth);
             $nextDate = $nextDate->setDay($dayOfMonth);
             if ($nextDate->lte($fromDate)) {
-                $nextDate = $nextDate->addMonths($interval);
+                $nextDate = $nextDate->addMonthsNoOverflow($interval);
                 $dayOfMonth = min($this->recurrence_day_of_month, $nextDate->daysInMonth);
                 $nextDate = $nextDate->setDay($dayOfMonth);
             }

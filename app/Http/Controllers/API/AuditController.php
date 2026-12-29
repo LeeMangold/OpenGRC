@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Models\Audit;
 use App\Models\AuditItem;
+use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,8 +91,8 @@ class AuditController extends BaseApiController
             'description' => 'nullable|string',
             'audit_type' => 'required|string|in:controls,implementations',
             'status' => 'nullable|string',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'start_date' => 'nullable|'.ColumnRange::DATE_RULES,
+            'end_date' => 'nullable|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
             'manager_id' => 'nullable|exists:users,id',
             'sid' => 'nullable|exists:standards,id',
         ]);
@@ -104,8 +105,8 @@ class AuditController extends BaseApiController
             'description' => 'nullable|string',
             'audit_type' => 'sometimes|string|in:controls,implementations',
             'status' => 'nullable|string',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'start_date' => 'nullable|'.ColumnRange::DATE_RULES,
+            'end_date' => 'nullable|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
             'manager_id' => 'nullable|exists:users,id',
             'sid' => 'nullable|exists:standards,id',
         ]);

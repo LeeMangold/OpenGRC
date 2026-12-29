@@ -155,6 +155,49 @@ class McpRelationAuthorizationTest extends TestCase
     }
 
     #[Test]
+    public function mcp_dates_have_to_fit(): void
+    {
+        $user = $this->userWithPermissions(['Create Policies', 'Update Policies', 'Read Policies', 'Create Surveys', 'Update Surveys', 'Create Checklists', 'Update Checklists']);
+        $policy = Policy::factory()->create(['effective_date' => '2030-01-15']);
+        $template = SurveyTemplate::create(['title' => 'Weekly', 'type' => SurveyType::INTERNAL_CHECKLIST, 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $user->id]);
+        $checklist = Survey::create(['survey_template_id' => $template->id, 'type' => SurveyType::INTERNAL_CHECKLIST, 'title' => 'Checklist', 'due_date' => '2030-01-15', 'created_by_id' => $user->id]);
+
+        foreach (['+10000-01-01' => false, '2050-06-01' => true] as $date => $accepted) {
+            $before = [Policy::count(), Survey::count()];
+            $results = [
+                $this->callTool($user, 'ManagePolicy', ['action' => 'create', 'data' => ['code' => 'POL-NEW', 'name' => 'New', 'effective_date' => $date]], $accepted),
+                $this->callTool($user, 'ManagePolicy', ['action' => 'update', 'id' => $policy->id, 'data' => ['effective_date' => $date]], $accepted),
+                $this->callTool($user, 'ManageChecklist', ['action' => 'create', 'data' => ['survey_template_id' => $template->id, 'due_date' => $date]], $accepted),
+                $this->callTool($user, 'ManageChecklist', ['action' => 'update', 'id' => $checklist->id, 'data' => ['due_date' => $date]], $accepted),
+            ];
+
+            if (! $accepted) {
+                $this->assertSame(array_fill(0, 4, 'Validation failed'), array_column($results, 'error'));
+            }
+
+            $this->assertSame($accepted ? [$before[0] + 1, $before[1] + 1] : $before, [Policy::count(), Survey::count()]);
+            $this->assertSame($accepted ? $date : '2030-01-15', $policy->fresh()->effective_date->toDateString());
+            $this->assertSame($accepted ? $date : '2030-01-15', $checklist->fresh()->due_date->toDateString());
+        }
+    }
+
+    #[Test]
+    #[TestWith(['ManageAsset', Asset::class, 'assigned_at', '2050-06-01'])]
+    #[TestWith(['ManageAsset', Asset::class, 'purchase_date', '0999-12-31'])]
+    #[TestWith(['ManageAudit', Audit::class, 'start_date', '0999-12-31'])]
+    public function mcp_uses_the_range_of_the_column(string $tool, string $model, string $field, string $date): void
+    {
+        $user = $this->userWithPermissions(['Update Assets', 'Update Audits']);
+        $record = $model::factory()->create($model === Audit::class ? ['manager_id' => $user->id] : ['asset_tag' => 'A-1', 'name' => 'Laptop']);
+
+        $update = fn (string $value, bool $accepted): array => $this->callTool($user, $tool, ['action' => 'update', 'id' => $record->id, 'data' => [$field => $value]], $accepted);
+
+        $this->assertSame('Validation failed', $update($date, false)['error']);
+        $update('2031-01-15', true);
+        $this->assertStringStartsWith('2031-01-15', (string) $record->fresh()->{$field});
+    }
+
+    #[Test]
     public function get_omits_a_relation_the_caller_cannot_list(): void
     {
         $implementation = $this->implementationWithHiddenRisk();

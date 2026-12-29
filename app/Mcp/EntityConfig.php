@@ -3,6 +3,7 @@
 namespace App\Mcp;
 
 use App\Mcp\Traits\HasMcpSupport;
+use App\Support\ColumnRange;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -162,7 +163,7 @@ class EntityConfig
                     $fieldRules[] = 'boolean';
                     break;
                 case 'date':
-                    $fieldRules[] = 'date';
+                    $fieldRules[] = ($fieldConfig['timestamp'] ?? false) ? ColumnRange::TIMESTAMP_RULES : ColumnRange::DATE_RULES;
                     break;
                 case 'email':
                     $fieldRules[] = 'email';

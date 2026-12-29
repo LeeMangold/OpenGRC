@@ -27,6 +27,9 @@
         @foreach($data as $record)
             <tr class='fi-ta-tr'>
                 @php
+                    // The rows come from the browser: show nothing for a value that is missing or not text.
+                    $record = array_filter((array) $record, 'is_scalar')
+                        + array_fill_keys(['_ACTION', 'Audit ID', 'Control Code', 'Details', 'Assigned To', 'Due On'], '');
 
                     if ($record["_ACTION"] == "UPDATE") {
                         $action= "update";
