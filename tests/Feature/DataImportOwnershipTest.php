@@ -7,9 +7,12 @@ use App\Enums\VendorDocumentStatus;
 use App\Enums\VendorDocumentType;
 use App\Models\Audit;
 use App\Models\AuditItem;
+use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
+use App\Models\Policy;
+use App\Models\PolicyException;
 use App\Models\Program;
 use App\Models\Risk;
 use App\Models\Standard;
@@ -205,6 +208,37 @@ class DataImportOwnershipTest extends TestCase
         $this->assertSame('renamed.pdf', $created->fresh()->file_name);
         $this->assertSame(2, VendorDocument::count());
         $this->assertSame($before, $document->fresh()->getAttributes());
+    }
+
+    #[Test]
+    public function two_standards_can_have_a_control_with_the_same_code(): void
+    {
+        $control = Control::factory()->create(['code' => 'AC-1']);
+        $before = $control->fresh()->getAttributes();
+        $standard = Standard::factory()->create();
+
+        $this->assertImported($this->import('controls', [[
+            'code' => 'AC-1', 'standard_id' => $standard->id, 'title' => 'Second', 'description' => 'Text',
+            'type' => 'Other', 'category' => 'Other', 'enforcement' => 'Mandatory', 'effectiveness' => 'Not Assessed', 'applicability' => 'Applicable',
+        ]]));
+
+        $this->assertSame('Second', Control::where('standard_id', $standard->id)->sole()->title);
+        $this->assertSame($before, $control->fresh()->getAttributes());
+    }
+
+    #[Test]
+    public function two_policies_can_have_an_exception_of_the_same_name(): void
+    {
+        $exception = PolicyException::factory()->create(['name' => 'Legacy server']);
+        $before = $exception->fresh()->getAttributes();
+        $policy = Policy::factory()->create();
+
+        $this->assertImported($this->import('policy_exceptions', [[
+            'name' => 'Legacy server', 'policy_id' => $policy->id, 'description' => 'Second', 'status' => $exception->status->value,
+        ]]));
+
+        $this->assertSame('Second', PolicyException::where('policy_id', $policy->id)->sole()->description);
+        $this->assertSame($before, $exception->fresh()->getAttributes());
     }
 
     #[Test]

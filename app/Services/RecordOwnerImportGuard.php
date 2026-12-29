@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Audit;
 use App\Models\AuditItem;
+use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\FileAttachment;
+use App\Models\PolicyException;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\VendorDocument;
@@ -43,7 +45,9 @@ class RecordOwnerImportGuard
      * @var array<class-string<Model>, string>
      */
     private const PARENT_COLUMNS = [
+        Control::class => 'standard_id',
         DataRequest::class => 'audit_id',
+        PolicyException::class => 'policy_id',
         VendorDocument::class => 'vendor_id',
     ];
 
