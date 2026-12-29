@@ -608,6 +608,8 @@ else
             echo "WARNING: these accounts run a web server or have written files here, but are not in the group $GROUP: "$MISSING
             echo "If they serve OpenGRC, add them and restart the web server and PHP:"
             add_to_group
+            # Naming the group, now or in an earlier run, says that they don't.
+            [ "$GROUP_FROM" != "detected" ] || exit 2
         fi
         exit 0
     fi

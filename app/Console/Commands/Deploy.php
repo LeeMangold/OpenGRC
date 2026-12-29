@@ -451,14 +451,13 @@ class Deploy extends Command
                 }
             }
         } catch (Exception $e) {
+            $this->reopenEnv();
+
             throw new Exception('Database connection failed: '.$e->getMessage());
         }
 
-        if ($isUpdate && $this->openEnvMode !== null) {
-            // The web server of a running site may depend on it. The set_permissions script
-            // closes the file once the web server has other access.
-            @chmod($envPath, $this->openEnvMode);
-            $this->openEnvMode = null;
+        if ($isUpdate) {
+            $this->reopenEnv();
         }
 
         $this->performMainDeployment($config, $isUpdate);
@@ -736,6 +735,18 @@ class Deploy extends Command
         } else {
             $this->info('[INFO] Skipping permission setting (containerized environment - permissions set at build time)');
             $this->warnAboutEnvAccess();
+        }
+    }
+
+    /**
+     * The web server of a running site may depend on the mode .env had. The set_permissions
+     * script closes the file once the web server has other access.
+     */
+    private function reopenEnv(): void
+    {
+        if ($this->openEnvMode !== null) {
+            @chmod(app()->environmentFilePath(), $this->openEnvMode);
+            $this->openEnvMode = null;
         }
     }
 

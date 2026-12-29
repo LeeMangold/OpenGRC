@@ -114,6 +114,8 @@ class FilePermissionsTest extends TestCase
         $this->assertSame([], $this->liveDataTheGroupCannotChange());
         $this->assertSame(0, $this->sandbox->run('rm bootstrap/cache/*.php && php artisan filament:upgrade', umask: '000'), $this->sandbox->output);
         $this->assertNotSame([], glob($this->sandbox->path.'/public/js/filament/*'));
+        $this->assertSame(0, $this->sandbox->run('php artisan config:make example', umask: '000'), $this->sandbox->output);
+        $this->assertFileExists($this->sandbox->path.'/config/example.php');
         $this->assertSame([], $this->codeTheGroupCanChange());
         $this->assertSame([], $this->liveDataTheGroupCannotChange());
 
@@ -482,6 +484,18 @@ class FilePermissionsTest extends TestCase
             $this->assertSame('666', $this->sandbox->mode('.env'));
             $this->assertStringContainsString('Other accounts on this server can read .env', $this->sandbox->output);
         }
+    }
+
+    #[Test]
+    public function a_deployment_that_cannot_reach_the_database_leaves_env_open(): void
+    {
+        $this->sandbox->withApplication();
+        $this->sandbox->put('.env', (string) file_get_contents(base_path('.env.example')));
+
+        $this->sandbox->run('php artisan opengrc:deploy --accept --db-driver=mysql --db-host=127.0.0.1 --db-port=1 --db-name=x --db-user=x --db-password=x --admin-password=long-enough-1');
+
+        $this->assertStringContainsString('Database connection failed', $this->sandbox->output);
+        $this->assertSame('644', $this->sandbox->mode('.env'));
     }
 
     #[Test]

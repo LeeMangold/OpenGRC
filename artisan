@@ -38,7 +38,7 @@ if ((fileperms(__DIR__) & 07777) === 02750) {
 
     $command = (string) (new Symfony\Component\Console\Input\ArgvInput)->getFirstArgument();
 
-    if (preg_match('/^(?:dusk|install|lang|livewire|make|module|sail|stub|vendor):|:(?:assets|export|install|publish|upgrade)/', $command) === 1) {
+    if (preg_match('/^(?:dusk|install|lang|livewire|make|module|sail|stub|vendor):|:(?:assets|export|install|make|publish|upgrade)/', $command) === 1) {
         // Starting the application can create a log file.
         $kernel->bootstrap();
         umask(0022);
