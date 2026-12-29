@@ -14,8 +14,8 @@ class Deploy extends Command
 {
     use SetsFilePermissions;
 
-    /** Other accounts, maybe the web server's too, could read .env until this command closed it. */
-    private bool $closedEnv = false;
+    /** The mode .env had, if other accounts, maybe the web server's too, had access until this command closed it. */
+    private ?int $openEnvMode = null;
 
     /**
      * The name and signature of the console command.
@@ -365,7 +365,8 @@ class Deploy extends Command
             $this->info('[SUCCESS] Created .env file from template');
         } else {
             // It gets the database password and other secrets below.
-            $this->closedEnv = (fileperms($envPath) & 0007) !== 0;
+            $mode = fileperms($envPath) & 07777;
+            $this->openEnvMode = ($mode & 0007) !== 0 ? $mode : null;
             PrivateFile::close($envPath);
         }
 
@@ -451,6 +452,13 @@ class Deploy extends Command
             }
         } catch (Exception $e) {
             throw new Exception('Database connection failed: '.$e->getMessage());
+        }
+
+        if ($isUpdate && $this->openEnvMode !== null) {
+            // The web server of a running site may depend on it. The set_permissions script
+            // closes the file once the web server has other access.
+            @chmod($envPath, $this->openEnvMode);
+            $this->openEnvMode = null;
         }
 
         $this->performMainDeployment($config, $isUpdate);
@@ -723,22 +731,26 @@ class Deploy extends Command
                 $this->info('[SUCCESS] File permissions set using set_permissions script');
             } else {
                 $this->warn('[WARNING] The file permissions are not finished. Follow the instructions above.');
-                $this->warnAboutUnreadableEnv();
+                $this->warnAboutEnvAccess();
             }
         } else {
             $this->info('[INFO] Skipping permission setting (containerized environment - permissions set at build time)');
-            $this->warnAboutUnreadableEnv();
+            $this->warnAboutEnvAccess();
         }
     }
 
     /**
-     * Say so if the web server may have lost access to .env, or never had any.
+     * Say so if the web server may have no access to .env, or other accounts have.
      */
-    private function warnAboutUnreadableEnv(): void
+    private function warnAboutEnvAccess(): void
     {
         clearstatcache();
 
-        if ($this->closedEnv || (fileperms(app()->environmentFilePath()) & 0044) === 0) {
+        $mode = fileperms(app()->environmentFilePath());
+
+        if (($mode & 0007) !== 0) {
+            $this->warn('[WARNING] Other accounts on this server can read .env, its database password included. Run: sudo bash set_permissions --group GROUP, with the group of the web server');
+        } elseif ($this->openEnvMode !== null || ($mode & 0040) === 0) {
             $this->warn('[WARNING] The web server may not be able to read .env. If it runs as another account, run: sudo bash set_permissions --group GROUP, with the group of the web server');
         }
     }

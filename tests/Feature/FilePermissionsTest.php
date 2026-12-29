@@ -459,6 +459,32 @@ class FilePermissionsTest extends TestCase
     }
 
     #[Test]
+    public function a_deployment_to_a_running_site_does_not_take_env_from_the_web_server(): void
+    {
+        $this->sandbox->withApplication();
+        $command = 'php artisan opengrc:deploy --accept --db-driver=sqlite --admin-password=long-enough-1';
+        $environment = [
+            'OPENGRC_WEB_GROUP' => self::FORBIDDEN_GROUP,
+            'DB_CONNECTION' => 'sqlite',
+            'DB_DATABASE' => $this->sandbox->path.'/database/database.sqlite',
+        ];
+        $this->assertSame(0, $this->sandbox->run($command, $environment), $this->sandbox->output);
+
+        // Whether it skips the permissions or can't finish them.
+        foreach ([false, true] as $setsPermissions) {
+            if ($setsPermissions) {
+                mkdir($this->sandbox->path.'/node_modules');
+            }
+
+            $this->sandbox->openToEveryone();
+            $this->assertSame(0, $this->sandbox->run($command, $environment), $this->sandbox->output);
+            $this->assertStringContainsString('this is an update deployment', $this->sandbox->output);
+            $this->assertSame('666', $this->sandbox->mode('.env'));
+            $this->assertStringContainsString('Other accounts on this server can read .env', $this->sandbox->output);
+        }
+    }
+
+    #[Test]
     public function the_sandbox_leaves_the_data_of_a_developer_alone(): void
     {
         $this->sandbox->withApplication();
