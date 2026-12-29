@@ -229,8 +229,8 @@ class ImportService
         return match ($field['field_type']) {
             'enum' => $this->convertEnum($rawValue, $field['enum_class']),
             'boolean' => $this->convertBoolean($rawValue),
-            'integer' => (int) $rawValue,
-            'decimal' => (float) $rawValue,
+            'integer' => $this->convertInteger($rawValue),
+            'decimal' => $this->convertDecimal($rawValue),
             'date' => $this->convertDate($rawValue),
             'datetime' => $this->convertDateTime($rawValue),
             // An export writes a logo that is one path as plain text.
@@ -259,6 +259,37 @@ class ImportService
         }
 
         return $resolved;
+    }
+
+    /**
+     * Convert string to a whole number. PHP reads text as 0, which would replace a value
+     * without a word; exports of older versions have "true" where MySQL has a score.
+     */
+    protected function convertInteger(string $value): int
+    {
+        // A spreadsheet can write 3 as 3.0.
+        // Digits only from here on: a decimal number would round a large id.
+        $integer = preg_match('/^([+-]?)0*(\d+?)(\.0*)?$/D', $value, $parts) === 1
+            ? filter_var($parts[1].$parts[2], FILTER_VALIDATE_INT)
+            : false;
+
+        if ($integer === false) {
+            throw new \InvalidArgumentException("'{$value}' is not a whole number.");
+        }
+
+        return $integer;
+    }
+
+    /**
+     * Convert string to a decimal number.
+     */
+    protected function convertDecimal(string $value): float
+    {
+        if (! is_numeric($value) || ! is_finite((float) $value)) {
+            throw new \InvalidArgumentException("'{$value}' is not a number.");
+        }
+
+        return (float) $value;
     }
 
     /**
