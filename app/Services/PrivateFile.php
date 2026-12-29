@@ -65,8 +65,8 @@ final class PrivateFile
             lchgrp($path, (int) filegroup($directory));
         }
 
-        // The mode the set_permissions script gives a directory along with the web server's group.
-        if ((fileperms($directory) & 07777) === 02770) {
+        // The modes the set_permissions script gives directories along with the web server's group.
+        if (in_array(fileperms($directory) & 07777, [02750, 02770], true)) {
             chmod($path, 0660);
         }
 

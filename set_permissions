@@ -4,8 +4,12 @@
 #
 #   owner        the account that installs and updates OpenGRC
 #   group        the web server's group
-#   directories  2770 (new files inside get the same group)
-#   files        660, or 770 if they are executable
+#   directories  2750 (new files inside get the same group)
+#   files        640, or 750 if they are executable
+#
+# The web server can write only where OpenGRC does while it runs: storage, bootstrap/cache,
+# database and .env (2770 and 660). It must not be able to change the code, which other
+# accounts run, this script included.
 #
 # On a site that is already running, access for other accounts is only removed once the web
 # server has access through the group.
@@ -19,7 +23,8 @@ Usage: ./set_permissions [--group GROUP] [--owner USER] [--non-interactive] [--f
   --group GROUP      The web server's group. Default: the group set by an earlier run or, for
                      a new installation, a detected one. Also: OPENGRC_WEB_GROUP
   --owner USER       The account that owns the files. Default: the account that runs this
-                     script or, for root, the owner of this directory. Also: OPENGRC_OWNER
+                     script or, for root, the owner of .git or of this directory.
+                     Also: OPENGRC_OWNER
   --non-interactive  Never ask for a sudo password.
   --fresh            For a new installation: remove access for other accounts even if the
                      web server can't be given access yet.
@@ -73,7 +78,9 @@ MY_UID="$(id -u)"
 # What this account may change without help.
 MINE=(-uid "$MY_UID")
 [ "$MY_UID" != "0" ] || MINE=(-true)
-DIR_MODE="u=rwx,g=rwxs,o=,u-s,-t"
+# Modes for directories and files: the web server reads code and writes live data.
+CODE_DIR="u=rwx,g=rxs,o=,u-s,-t"
+LIVE_DIR="u=rwx,g=rwxs,o=,u-s,-t"
 
 #
 # Accounts
@@ -83,7 +90,7 @@ if [ -n "$OWNER" ]; then
     OWNER_UID="$(id -u -- "$OWNER" 2>/dev/null)" || fail "there is no user named $OWNER."
 elif [ "$MY_UID" = "0" ]; then
     # sudo ./set_permissions must not take the files away from the account that runs git pull.
-    OWNER_UID="$(stat -c %u .)"
+    if [ -e .git ]; then OWNER_UID="$(stat -c %u .git)"; else OWNER_UID="$(stat -c %u .)"; fi
 else
     OWNER_UID="$MY_UID"
 fi
@@ -167,21 +174,22 @@ detect_group() {
     echo "$found"
 }
 
-DETECTED=""
+GROUP_FROM="option"
 if [ -n "$GROUP" ]; then
     GROUP_GID="$(group_entry "$GROUP" | head -n 1 | cut -d: -f3)"
     [ -n "$GROUP_GID" ] || fail "there is no group named $GROUP."
-elif [ "$(stat -c %a .)" = "2770" ] && usable_group "$(stat -c %g .)"; then
+elif [ "$(stat -c %a .)" = "2750" ] && usable_group "$(stat -c %g .)"; then
     # Set by an earlier run, maybe with --group: later runs must not change it back.
     GROUP_GID="$(stat -c %g .)"
+    GROUP_FROM="directory"
 else
     GROUP_GID="$(detect_group)"
-    DETECTED=" (detected; use --group to choose another)"
+    GROUP_FROM="detected"
 fi
 [ -z "$GROUP_GID" ] || GROUP="$(group_entry "$GROUP_GID" | head -n 1 | cut -d: -f1)"
 
 # Accounts of running web servers that are neither the owner nor in the group.
-accounts_without_access() {
+servers_without_access() {
     local kind uid gid groups
 
     while read -r kind uid gid groups; do
@@ -191,6 +199,20 @@ accounts_without_access() {
         esac
         id -nu -- "$uid" 2>/dev/null || echo "$uid"
     done <<<"$WEB_PROCESSES" | sort -u
+}
+
+# The same for accounts that wrote files here. PHP may run as an account that has no process
+# at the moment.
+writers_without_access() {
+    local uid
+
+    find -H storage/framework storage/logs bootstrap/cache -ignore_readdir_race \
+        ! -uid "$OWNER_UID" ! -uid 0 -printf '%U\n' 2>/dev/null | sort -u | while read -r uid; do
+        case " $(id -G -- "$uid" 2>/dev/null) $(awk -v u="$uid" '$2 == u { $1 = $2 = ""; print }' <<<"$WEB_PROCESSES" | tr '\t\n' '  ') " in
+            *" ${GROUP_GID:-none} "*) continue ;;
+        esac
+        id -nu -- "$uid" 2>/dev/null || echo "$uid"
+    done
 }
 
 in_group() {
@@ -227,37 +249,93 @@ become_root() {
 # Permissions
 #
 
-# Files and directories that don't have their final owner, group and mode.
-WRONG_MODE=(
-    \( -type d ! -perm 2770 \)
-    -o \( -type f \( -perm /6007 -o ! -perm -0660 -o \( -perm -0100 ! -perm -0010 \) \) \)
-)
-# Git makes its own files read-only, and the web server only reads the version from them.
-WRONG_GIT_MODE=(-perm /0007 -o ! -perm -0040 -o \( -type d ! -perm -2050 \))
+# The SQLite database that .env names, if it is somewhere in this directory.
+sqlite_file() {
+    local value
 
-is_done() {
-    local wrong
+    value="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?DB_DATABASE[[:space:]]*=[[:space:]]*//p' .env 2>/dev/null | tail -n 1)"
+    case "$value" in
+        \"*) value="${value#?}" && value="${value%%\"*}" ;;
+        \'*) value="${value#?}" && value="${value%%\'*}" ;;
+        *) value="${value%%[[:space:]#]*}" ;;
+    esac
+    [ -n "$value" ] || return
+    case "$value" in /*) ;; *) value="$ROOT/$value" ;; esac
 
-    wrong="$(find . -path ./.git -prune -o ! -type l \
-        \( ! -uid "$OWNER_UID" -o ! -gid "$GROUP_GID" -o "${WRONG_MODE[@]}" \) -print -quit 2>&1)"
-    [ -z "$wrong" ] || return 1
-
-    [ -e .git ] || return 0
-    wrong="$(find .git ! -type l \
-        \( ! -uid "$OWNER_UID" -o ! -gid "$GROUP_GID" -o "${WRONG_GIT_MODE[@]}" \) -print -quit 2>&1)"
-    [ -z "$wrong" ]
+    value="$(readlink -f -- "$value")" && [ -f "$value" ] || return
+    case "$value" in "$ROOT"/*) printf '%s' "${value#"$ROOT"/}" ;; esac
 }
 
-# What is_done finds, without the files a running site has just created itself. The directory
-# above them is closed to other accounts.
-left_over() {
-    as_root find . -path ./.git -prune -o ! -type l \
-        \( ! -gid "$GROUP_GID" -o -perm /0002 -o -uid "$OWNER_UID" \( "${WRONG_MODE[@]}" \) \) -print 2>/dev/null
-    [ ! -e .git ] || as_root find .git ! -type l \
-        \( ! -gid "$GROUP_GID" -o -perm /0002 -o -uid "$OWNER_UID" \( "${WRONG_GIT_MODE[@]}" \) \) -print 2>/dev/null
+LIVE_PATHS=(storage bootstrap/cache database)
+SQLITE="$(sqlite_file)"
+# SQLite creates files next to the database, so the web server has to be able to write to the
+# whole directory. That is not possible for a directory with code.
+SQLITE_IN_CODE=0
+case "$SQLITE" in
+    "" | storage/* | bootstrap/cache/* | database/*) ;;
+    .*/* | app/* | bootstrap/* | config/* | docs/* | lang/* | Modules/* | node_modules/* | public/* | resources/* | routes/* | tests/* | vendor/*) SQLITE_IN_CODE=1 ;;
+    */*) LIVE_PATHS+=("$(dirname -- "$SQLITE")") ;;
+    *) SQLITE_IN_CODE=1 ;;
+esac
 
-    # sudo may refuse this command: finding nothing must not mean that nothing was checked.
-    [ "$(as_root find . -maxdepth 0 2>/dev/null)" = "." ] || echo "(the files could not be checked)"
+# For find: a path as a pattern that matches only itself.
+pattern() {
+    printf './%s' "$1" | sed 's/[][*?\\]/\\&/g'
+}
+
+# LIVE is what exists of these paths, without anything that a link puts elsewhere. NOT_CODE
+# are the find tests for everything that isn't code.
+LIVE=()
+LIVE_PATTERNS=(-path ./.env)
+[ ! -f .env ] || [ -L .env ] || LIVE+=(.env)
+for path in "${LIVE_PATHS[@]}"; do
+    LIVE_PATTERNS+=(-o -path "$(pattern "$path")")
+    [ "$(readlink -e -- "$path")" != "$ROOT/$path" ] || LIVE+=("$path")
+done
+NOT_CODE=("${LIVE_PATTERNS[@]}" -o -path ./.git)
+
+# Find tests for files and directories that don't have their final mode. Git makes its own
+# files read-only.
+CODE_WRONG=(-type d ! -perm 2750 -o -type f \( -perm /6027 -o ! -perm -0640 -o -perm -0100 ! -perm -0010 \))
+LIVE_WRONG=(-type d ! -perm 2770 -o -type f \( -perm /6007 -o ! -perm -0660 -o -perm -0100 ! -perm -0010 \))
+GIT_WRONG=(-perm /0027 -o ! -perm -0040 -o -type d ! -perm -2050)
+
+# List what matches the tests for code, live data or .git. Fails if it could not look
+# everywhere: finding nothing must not mean that nothing was checked.
+scan() {
+    local -n code_tests="$1" live_tests="$2" git_tests="$3"
+    local status=0
+
+    as_root find . -ignore_readdir_race \( "${NOT_CODE[@]}" \) -prune -o ! -type l \( "${code_tests[@]}" \) -print 2>/dev/null \
+        || status=1
+    if [ ${#LIVE[@]} -gt 0 ]; then
+        as_root find "${LIVE[@]}" -ignore_readdir_race ! -type l \( "${live_tests[@]}" \) -print 2>/dev/null || status=1
+    fi
+    if [ -e .git ]; then
+        as_root find .git -ignore_readdir_race ! -type l \( "${git_tests[@]}" \) -print 2>/dev/null || status=1
+    fi
+
+    return "$status"
+}
+
+# shellcheck disable=SC2034
+is_done() {
+    local wrong
+    local other=(! -uid "$OWNER_UID" -o ! -gid "$GROUP_GID")
+    local code=("${other[@]}" -o "${CODE_WRONG[@]}") live=("${other[@]}" -o "${LIVE_WRONG[@]}") git=("${other[@]}" -o "${GIT_WRONG[@]}")
+
+    wrong="$(scan code live git)" && [ -z "$wrong" ]
+}
+
+# What is_done finds, without the live data that a running site has just created itself. The
+# directory above it is closed to other accounts.
+# shellcheck disable=SC2034
+left_over() {
+    local other=(! -uid "$OWNER_UID" -o ! -gid "$GROUP_GID")
+    local code=("${other[@]}" -o "${CODE_WRONG[@]}") git=("${other[@]}" -o "${GIT_WRONG[@]}")
+    local live=(! -gid "$GROUP_GID" -o -perm /0002 -o \( -uid "$OWNER_UID" -o -uid 0 \) \( "${LIVE_WRONG[@]}" \))
+
+    scan code live git || echo "(not every file could be checked)"
 }
 
 make_executable() {
@@ -283,24 +361,34 @@ make_executable() {
 
 # Symlinks are changed themselves, never what they point to: that may be outside OpenGRC.
 apply_permissions() {
-    local entries=()
+    local code=()
+    local secrets=(-type f -perm /0111 \( -name '.env*' -o -name '*.sqlite*' -o -name '*.key' \))
 
-    # Close the door first, so that nobody can swap files while the rest is done.
-    as_root chgrp "$GROUP_GID" .
-    as_root chmod "$DIR_MODE" .
+    # Close the door first, so that nobody can swap files while the rest is done. Without the
+    # group that would lock the web server out.
+    as_root chgrp "$GROUP_GID" . || return
+    as_root chmod "$CODE_DIR" . || return
 
-    mapfile -d '' -t entries < <(as_root find . -mindepth 1 -maxdepth 1 ! -name .git ! -type l -print0)
+    mapfile -d '' -t code < <(
+        as_root find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .env ! -name storage ! -name database ! -name bootstrap ! -type l -print0
+        as_root find ./bootstrap -mindepth 1 -maxdepth 1 ! -name cache ! -type l -print0
+    )
 
     # The group gets its access before a file changes owner: it may be the web server's now.
     as_root chgrp -hR "$GROUP_GID" .
-    as_root chmod -R u+rwX,g=u,o= -- "${entries[@]}"
-    as_root find "${entries[@]}" -type f -perm /6000 -execdir chmod ug-s {} +
-    as_root find "${entries[@]}" -type d ! -perm 2770 -execdir chmod "$DIR_MODE" {} +
-    as_root find "${entries[@]}" -maxdepth 1 -type f -perm /0111 \
-        \( -name '.env*' -o -name '*.sqlite*' -o -name '*.key' \) -execdir chmod 660 {} +
+    [ ! -d bootstrap ] || [ -L bootstrap ] || as_root chmod "$CODE_DIR" bootstrap
+    as_root chmod -R u+rwX,g=u,g-w,o= -- "${code[@]}"
+    as_root find "${code[@]}" \( "${LIVE_PATTERNS[@]}" \) -prune -o -type d ! -perm 2750 -execdir chmod "$CODE_DIR" {} +
+    as_root find "${code[@]}" -maxdepth 0 "${secrets[@]}" -execdir chmod 640 {} +
+    if [ ${#LIVE[@]} -gt 0 ]; then
+        as_root chmod -R u+rwX,g=u,o= -- "${LIVE[@]}"
+        as_root find "${LIVE[@]}" -type d ! -perm 2770 -execdir chmod "$LIVE_DIR" {} +
+        as_root find "${LIVE[@]}" -maxdepth 1 "${secrets[@]}" -execdir chmod 660 {} +
+    fi
+    as_root find "${code[@]}" "${LIVE[@]}" -type f -perm /6000 -execdir chmod ug-s {} +
 
     if [ -e .git ] && [ ! -L .git ]; then
-        as_root chmod -R g+rX,o= .git
+        as_root chmod -R g+rX,g-w,o= .git
         as_root find .git -type d ! -perm -2050 -execdir chmod g+s {} +
     fi
 
@@ -313,23 +401,41 @@ apply_permissions() {
 
 # Without administrator rights in a tree that has its group already: new files got the group
 # from their directory. Changing the mode of a directory would stop that, so do it only where
-# the group lacks access it needs.
+# the group has too little or too much access.
 touch_up() {
-    find . -path ./.git -prune -o -type f -uid "$MY_UID" -gid "$GROUP_GID" \( "${WRONG_MODE[@]}" \) \
-        -exec chmod u+rw,g=u,o=,ug-s {} +
-    find . -path ./.git -prune -o -type d -uid "$MY_UID" -gid "$GROUP_GID" ! -perm -0750 \
-        -exec chmod u+rwx,g=u,o= {} +
-    find storage bootstrap/cache database -type d -uid "$MY_UID" -gid "$GROUP_GID" ! -perm -0770 \
-        -exec chmod u+rwx,g=u,o= {} +
+    local mine=(-uid "$MY_UID" -gid "$GROUP_GID")
+
+    find . \( "${NOT_CODE[@]}" \) -prune -o "${mine[@]}" -type f \( "${CODE_WRONG[@]}" \) -exec chmod u+rw,g=u,g-w,o=,ug-s {} +
+    find . \( "${NOT_CODE[@]}" \) -prune -o "${mine[@]}" -type d \( ! -perm -0750 -o -perm /0022 \) -exec chmod u+rwx,g=u,g-w,o= {} +
+    if [ ${#LIVE[@]} -gt 0 ]; then
+        find "${LIVE[@]}" "${mine[@]}" -type f \( "${LIVE_WRONG[@]}" \) -exec chmod u+rw,g=u,o=,ug-s {} +
+        find "${LIVE[@]}" "${mine[@]}" -type d \( ! -perm -0770 -o -perm /0002 \) -exec chmod u+rwx,g=u,o= {} +
+    fi
+    if [ -e .git ]; then
+        find .git "${mine[@]}" ! -type l \( -perm /0022 -o ! -perm -0040 -o -type d ! -perm -0050 \) -exec chmod g+rX,g-w,o= {} +
+    fi
 }
 
-# Files that touch_up could not help.
+# What touch_up could not help: the web server can't use it, or can change code.
+# shellcheck disable=SC2034
 left_after_touch_up() {
-    find . ! -type l \( ! -gid "$GROUP_GID" -o -perm /0002 \) -print 2>/dev/null
+    local code=(
+        ! -gid "$GROUP_GID" -o ! -uid "$OWNER_UID" ! -uid 0 -o -perm /0022 -o ! -perm -0040
+        -o -type d ! -perm -0050 -o -type f -perm -0100 ! -perm -0010
+    )
+    local live=(
+        ! -gid "$GROUP_GID" -o -perm /0002
+        -o \( -uid "$OWNER_UID" -o -uid 0 \) \( ! -perm -0060 -o -type d ! -perm -0070 \)
+    )
+
+    scan code live code || echo "(not every file could be checked)"
 }
 
+# Only the owner and the web server's group can open the directory.
 is_closed() {
-    [ -z "$(find . -maxdepth 0 -perm /0007)" ]
+    local open=(-perm /0077)
+    [ -z "$GROUP_GID" ] || open=(-perm /0007 -o ! -gid "$GROUP_GID" -perm /0070)
+    [ -z "$(find . -maxdepth 0 \( "${open[@]}" \))" ]
 }
 
 # What root created here belongs to the owner, like the rest.
@@ -341,14 +447,25 @@ give_to_owner() {
 
 without_group() {
     give_to_owner
+    # The group it has now may be one that many accounts share.
+    [ "$(stat -c %g .)" = "$GROUP_GID" ] || chmod go= . 2>/dev/null
     find . "${MINE[@]}" ! -type l -perm /0007 -exec chmod o= {} + 2>/dev/null
 }
 
 # Take write access from other accounts wherever the web server only reads.
 protect_code() {
+    local sqlite=()
+
+    if [ -n "$SQLITE" ]; then
+        sqlite=(! -path "$(pattern "$SQLITE")" ! -path "$(pattern "$SQLITE")-*")
+        case "$SQLITE" in
+            */*) sqlite+=(! -path "$(pattern "$(dirname -- "$SQLITE")")") ;;
+            *) sqlite+=(! -path .) ;;
+        esac
+    fi
+
     give_to_owner
-    find . -path ./storage -prune -o "${MINE[@]}" ! -type l ! -path ./bootstrap/cache ! -path ./database \
-        ! -path ./.env ! -name '*.sqlite*' -perm /0002 -exec chmod o-w {} + 2>/dev/null
+    find . \( "${LIVE_PATTERNS[@]}" \) -prune -o "${MINE[@]}" ! -type l "${sqlite[@]}" -perm /0002 -exec chmod o-w {} + 2>/dev/null
     find storage -maxdepth 1 -type f -name '*.key' "${MINE[@]}" -perm /0002 -exec chmod o-w {} + 2>/dev/null
 }
 
@@ -357,7 +474,7 @@ protect_code() {
 #
 
 print_command() {
-    echo "  sudo $(printf '%q' "$ROOT/set_permissions") --owner $(printf '%q' "$OWNER") --group ${GROUP:-GROUP}"
+    echo "  sudo bash $(printf '%q' "$ROOT/set_permissions") --owner $(printf '%q' "$OWNER") --group ${GROUP:-GROUP}"
     [ -n "$GROUP" ] || echo "with the group your web server runs as instead of GROUP."
 }
 
@@ -365,38 +482,80 @@ incomplete() {
     echo ""
     echo "WARNING: $1"
     echo "$2"
-    report_links
+    report_notes
     echo "To finish, run this command:"
     print_command
     exit 2
 }
 
-report_links() {
+has_acl() {
+    if command -v getfacl >/dev/null 2>&1; then
+        getfacl -cp -- "$1" 2>/dev/null | grep -qE '^(default:|(user|group):[^:]+:)'
+    else
+        case "$(ls -ld -- "$1" 2>/dev/null)" in ??????????+*) return 0 ;; esac
+        return 1
+    fi
+}
+
+report_notes() {
     local path
     for path in .env storage database bootstrap/cache; do
         [ ! -L "$path" ] || echo "Note: $path is a symbolic link. Its target was left as it is: check who can read it."
     done
+    for path in "$ROOT" "$ROOT/.env"; do
+        ! has_acl "$path" || echo "Note: $path has extra ACL entries. They were left as they are: check who has access with getfacl."
+    done
 }
 
-MISSING="$(accounts_without_access)"
+SERVERS="$(servers_without_access)"
+# A new installation has no site that could lose access.
+WRITERS=""
+[ "$FRESH" = "1" ] || WRITERS="$(writers_without_access)"
+MISSING="$(printf '%s\n' "$SERVERS" "$WRITERS" | grep . | sort -u)"
 
 add_to_group() {
     local account
     for account in $MISSING; do
-        echo "  sudo usermod -aG $(printf '%q' "$GROUP") $(printf '%q' "$account")"
+        ! id -- "$account" >/dev/null 2>&1 || echo "  sudo usermod -aG $(printf '%q' "$GROUP") $(printf '%q' "$account")"
     done
 }
 
+if [ "$SQLITE_IN_CODE" = "1" ]; then
+    if [ "$FRESH" = "1" ]; then without_group; else protect_code; fi
+    echo ""
+    echo "WARNING: the permissions are not finished, because the database $SQLITE is in a directory with code."
+    echo "The web server has to write to the directory of the database, but must not be able to change code."
+    report_notes
+    echo "Move the database to $ROOT/database, change DB_DATABASE in .env and run this script again."
+    exit 2
+fi
+
 # On a running site every web server account must keep its access. Naming the group yourself
-# says that the other accounts belong to other sites.
-if [ -n "$GROUP_GID" ] && [ -n "$MISSING" ] && [ "$FRESH" = "0" ] && [ -n "$DETECTED" ]; then
+# says that the other accounts don't serve OpenGRC. If an earlier run set the group, that has
+# been settled for the running web servers, but not for an account that has written here since.
+LOSING=""
+if [ "$FRESH" = "0" ] && [ -n "$GROUP_GID" ]; then
+    case "$GROUP_FROM" in
+        detected) LOSING="$MISSING" ;;
+        directory) LOSING="$WRITERS" ;;
+    esac
+fi
+
+if [ -n "$LOSING" ]; then
+    MISSING="$LOSING"
     protect_code
     echo ""
-    echo "WARNING: other accounts on this server can still read OpenGRC, its database password included."
-    echo "These web server accounts are not in the group $GROUP and would lose access: "$MISSING
+    if is_closed; then
+        echo "WARNING: the web server may not be able to use OpenGRC."
+        echo "These accounts run a web server or have written files here, but are not in the group $GROUP: "$MISSING
+    else
+        echo "WARNING: other accounts on this server can still read OpenGRC, its database password included."
+        echo "These accounts run a web server or have written files here. They are not in the group $GROUP and would lose access: "$MISSING
+    fi
+    report_notes
     echo "If they serve OpenGRC, add them, restart the web server and PHP, and run this script again:"
     add_to_group
-    echo "If they serve other sites only, run this command:"
+    echo "If they don't, run this command:"
     print_command
     exit 2
 fi
@@ -408,16 +567,18 @@ if [ -z "$GROUP_GID" ]; then
         # The web server runs as the owner and needs no group.
         without_group
         is_closed || incomplete "other accounts on this server can still read OpenGRC." "$STILL_OPEN"
-        report_links
+        report_notes
         echo "Done. Only $OWNER, who runs the web server, can access OpenGRC."
         exit 0
     fi
 elif is_done; then
-    report_links
+    report_notes
     echo "Permissions are already set for $OWNER:$GROUP."
     exit 0
 else
-    echo "Setting permissions for owner $OWNER and web server group $GROUP$DETECTED ..."
+    HINT=""
+    [ "$GROUP_FROM" != "detected" ] || HINT=" (detected; use --group to choose another)"
+    echo "Setting permissions for owner $OWNER and web server group $GROUP$HINT ..."
 
     ERRORS=""
     LEFT=""
@@ -439,11 +600,12 @@ else
             incomplete "some files could not be given the right permissions, for example:" "$(head -n 5 <<<"$LEFT")"
         fi
 
-        report_links
+        report_notes
         echo "Done. $OWNER and the group $GROUP can access OpenGRC; other accounts can't."
+        echo "Update OpenGRC with update.sh. If you run git, composer or npm yourself, run this script again afterwards."
         if [ -n "$MISSING" ]; then
             echo ""
-            echo "WARNING: these web server accounts are not in the group $GROUP: "$MISSING
+            echo "WARNING: these accounts run a web server or have written files here, but are not in the group $GROUP: "$MISSING
             echo "If they serve OpenGRC, add them and restart the web server and PHP:"
             add_to_group
         fi

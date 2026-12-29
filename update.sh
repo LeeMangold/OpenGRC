@@ -40,13 +40,9 @@ echo ""
 echo -e "################################################################"
 echo ""
 
-# After set_permissions this directory is closed to other accounts, and new files get the web
-# server's group, which needs write access to some. Otherwise only this account may write.
-if [ "$(stat -c %a .)" = "2770" ]; then
-    umask 002
-else
-    umask 022
-fi
+# Only this account may change new code. Other accounts can read it unless set_permissions has
+# closed this directory; the web server may depend on that until then.
+umask 022
 
 ## Trash dynamic files
 git stash

@@ -26,12 +26,23 @@ $app = require_once __DIR__.'/bootstrap/app.php';
 |
 | The set_permissions script closes this directory to other accounts and
 | makes new files belong to the web server's group. That group has to be
-| able to write to files in storage, whichever account runs a command.
+| able to write to files in storage, whichever account runs a command,
+| but not to the code and assets that some commands generate.
 |
 */
 
-if ((fileperms(__DIR__) & 07777) === 02770) {
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+
+if ((fileperms(__DIR__) & 07777) === 02750) {
     umask(0002);
+
+    $command = (string) (new Symfony\Component\Console\Input\ArgvInput)->getFirstArgument();
+
+    if (preg_match('/^(?:dusk|install|lang|livewire|make|module|sail|stub|vendor):|:(?:assets|export|install|publish|upgrade)/', $command) === 1) {
+        // Starting the application can create a log file.
+        $kernel->bootstrap();
+        umask(0022);
+    }
 }
 
 /*
@@ -44,8 +55,6 @@ if ((fileperms(__DIR__) & 07777) === 02770) {
 | or another output device for the developers. Here goes nothing!
 |
 */
-
-$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
 
 $status = $kernel->handle(
     $input = new Symfony\Component\Console\Input\ArgvInput,

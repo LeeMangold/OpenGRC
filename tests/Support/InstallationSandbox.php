@@ -30,8 +30,9 @@ final class InstallationSandbox
         $this->path = $this->root.'/site';
         $this->bin = $this->root.'/bin';
 
-        mkdir($this->path, 0755, true);
-        chmod($this->root, 0755);
+        mkdir($this->root, 0700);
+        mkdir($this->path, 0755);
+        chmod($this->path, 0755);
         mkdir($this->bin);
 
         $this->stub('sudo', 'exit 1');
@@ -40,18 +41,15 @@ final class InstallationSandbox
 
     /**
      * Copy what the artisan commands need. The dependencies are linked: set_permissions leaves
-     * whatever a link points to alone.
+     * whatever a link points to alone. Of the database directory only the code is copied, because
+     * the rest can be somebody's data.
      */
     public function withApplication(): self
     {
         $files = new Filesystem;
 
-        foreach (['Modules', 'app', 'config', 'database', 'lang', 'resources', 'routes'] as $directory) {
+        foreach (['Modules', 'app', 'config', 'database/factories', 'database/migrations', 'database/seeders', 'lang', 'resources', 'routes'] as $directory) {
             $files->copyDirectory(base_path($directory), "{$this->path}/{$directory}");
-        }
-
-        foreach (glob("{$this->path}/database/*.sqlite*") ?: [] as $database) {
-            unlink($database);
         }
 
         foreach (['artisan', 'composer.json', 'modules_statuses.json', '.env.example', 'set_permissions', 'install.sh', 'update.sh', 'bootstrap/app.php', 'public/index.php'] as $file) {

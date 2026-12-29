@@ -60,10 +60,19 @@ class PrivateFileTest extends TestCase
         $this->assertSame($umask, umask());
     }
 
-    #[Test]
-    public function the_web_server_group_gets_access_in_a_directory_that_set_permissions_has_closed(): void
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function closedDirectories(): array
     {
-        chmod($this->directory, 02770);
+        return ['code, for .env' => [02750], 'live data, for SQLite' => [02770]];
+    }
+
+    #[Test]
+    #[DataProvider('closedDirectories')]
+    public function the_web_server_group_gets_access_in_a_directory_that_set_permissions_has_closed(int $mode): void
+    {
+        chmod($this->directory, $mode);
         umask(0022);
 
         PrivateFile::create($this->directory.'/.env');

@@ -14,6 +14,9 @@ class Deploy extends Command
 {
     use SetsFilePermissions;
 
+    /** Other accounts, maybe the web server's too, could read .env until this command closed it. */
+    private bool $closedEnv = false;
+
     /**
      * The name and signature of the console command.
      *
@@ -360,6 +363,10 @@ class Deploy extends Command
         if (! file_exists($envPath)) {
             PrivateFile::create($envPath, (string) file_get_contents(base_path('.env.example')));
             $this->info('[SUCCESS] Created .env file from template');
+        } else {
+            // It gets the database password and other secrets below.
+            $this->closedEnv = (fileperms($envPath) & 0007) !== 0;
+            PrivateFile::close($envPath);
         }
 
         // Update .env file with database configuration for connection testing
@@ -695,7 +702,7 @@ class Deploy extends Command
         // Build assets (skip in containerized environments where assets are pre-built)
         if (file_exists(base_path('node_modules'))) {
             $this->info('[INFO] Building front-end assets...');
-            exec('npm install && npm run build', $output, $returnCode);
+            exec('umask g-w; npm install && npm run build', $output, $returnCode);
             if ($returnCode === 0) {
                 $this->info('[SUCCESS] Front-end assets built');
             } else {
@@ -716,14 +723,23 @@ class Deploy extends Command
                 $this->info('[SUCCESS] File permissions set using set_permissions script');
             } else {
                 $this->warn('[WARNING] The file permissions are not finished. Follow the instructions above.');
+                $this->warnAboutUnreadableEnv();
             }
         } else {
             $this->info('[INFO] Skipping permission setting (containerized environment - permissions set at build time)');
+            $this->warnAboutUnreadableEnv();
+        }
+    }
 
-            $envPath = app()->environmentFilePath();
-            if (fileowner($envPath) === 0 && filegroup($envPath) === 0 && (fileperms($envPath) & 0004) === 0) {
-                $this->warn('[WARNING] Only root can read .env. Unless the web server runs as root, run: ./set_permissions --group GROUP, with the group of the web server');
-            }
+    /**
+     * Say so if the web server may have lost access to .env, or never had any.
+     */
+    private function warnAboutUnreadableEnv(): void
+    {
+        clearstatcache();
+
+        if ($this->closedEnv || (fileperms(app()->environmentFilePath()) & 0044) === 0) {
+            $this->warn('[WARNING] The web server may not be able to read .env. If it runs as another account, run: sudo bash set_permissions --group GROUP, with the group of the web server');
         }
     }
 

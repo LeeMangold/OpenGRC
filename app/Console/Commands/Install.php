@@ -36,8 +36,8 @@ class Install extends Command
     public function handle(): void
     {
         // Other accounts get no access to what is created here. After set_permissions the
-        // directory itself is closed to them, and the web server's group needs to write.
-        $umask = umask((fileperms(base_path()) & 07777) === 02770 ? 0002 : 0027);
+        // directory itself is closed to them, and the web server's group needs to write to storage.
+        $umask = umask((fileperms(base_path()) & 07777) === 02750 ? 0002 : 0027);
 
         try {
             $this->install();
@@ -219,7 +219,7 @@ class Install extends Command
 
         // Build front-end assets.
         $this->info('Building Front-End assets');
-        exec('npm install && npm run build');
+        exec('umask g-w; npm install && npm run build');
 
         // Give the web server access, and other accounts none.
         if (PHP_OS == 'Linux') {

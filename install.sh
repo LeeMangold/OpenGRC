@@ -1,23 +1,10 @@
 #!/bin/bash
+clear
 
-UNATTENDED=0
-for option in "$@"; do
-  case "$option" in
-    --unattended) UNATTENDED=1 ;;
-    *)
-      echo "Usage: ./install.sh [--unattended]" >&2
-      exit 1
-      ;;
-  esac
-done
-
-# After set_permissions this directory is closed to other accounts, and new files get the web
-# server's group, which needs write access to some. Otherwise close the files themselves.
-if [ "$(stat -c %a . 2>/dev/null)" = "2770" ]; then umask 002; else umask 027; fi
-
-if [ "$UNATTENDED" = "0" ]; then
-  clear
-fi
+# After set_permissions this directory is closed to other accounts, and the web server may read
+# new files through its group or, if a tool drops that, as any account inside. Otherwise close
+# the files themselves.
+if [ "$(stat -c %a . 2>/dev/null)" = "2750" ]; then umask 022; else umask 027; fi
 
 echo -e "                 \033[34m+++++++++++++++++++\033[96mx≈≈≈≈≈\033[0m"
 echo -e "                \033[34m+++++++++++++++++++\033[96m÷≈≈≈≈≈\033[0m"
@@ -54,10 +41,8 @@ echo ""
 echo -e "\033[5m\033[31mWarning: This installer will overwrite your current install. If"
 echo -e "you are not sure that's what you want to do, stop now!\033[0m"
 
-if [ "$UNATTENDED" = "0" ]; then
-  echo ""
-  read -p "Press any key to Continue, or Ctrl+C to quit " choice
-fi
+echo ""
+read -p "Press any key to Continue, or Ctrl+C to quit " choice
 
 echo ""
 echo -e "################################################################"
@@ -114,8 +99,4 @@ fi
 echo "Installing Composer Dependencies..."
   composer install --no-interaction
 
-if [ "$UNATTENDED" = "1" ]; then
-  php artisan opengrc:install --unattended --no-interaction
-else
-  php artisan opengrc:install
-fi
+php artisan opengrc:install
