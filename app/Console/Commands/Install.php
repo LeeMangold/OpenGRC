@@ -7,6 +7,7 @@ use App\Services\EnvFileWriter;
 use App\Services\PrivateFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Console\Output\OutputInterface;
 
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\select;
@@ -33,8 +34,18 @@ class Install extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): void
+    public function handle(): int
     {
+        // The administrator's password is only ever printed, so it would be lost.
+        if ($this->option('unattended') && ($this->output->isQuiet() || $this->output->isSilent())) {
+            $this->output->getErrorStyle()->writeln(
+                'An unattended installation prints the password of the administrator. Run it without --quiet or --silent.',
+                OutputInterface::VERBOSITY_SILENT,
+            );
+
+            return self::FAILURE;
+        }
+
         // Other accounts get no access to what is created here. After set_permissions the
         // directory itself is closed to them, and the web server's group needs to write to storage.
         $umask = umask((fileperms(base_path()) & 07777) === 02750 ? 0002 : 0027);
@@ -44,6 +55,8 @@ class Install extends Command
         } finally {
             umask($umask);
         }
+
+        return self::SUCCESS;
     }
 
     private function install(): void
@@ -69,9 +82,9 @@ class Install extends Command
             $db_username = '';
             $db_password = '';
 
-            // Set default admin credentials.
+            // Nobody else may know the password of the administrator.
             $email = 'admin@example.com';
-            $password = 'password';
+            $password = bin2hex(random_bytes(12));
 
             // Set default site settings.
             $site_name = 'OpenGRC';
@@ -182,6 +195,7 @@ class Install extends Command
         $this->call('opengrc:create-user', [
             'email' => $email,
             'password' => $password,
+            '--require-password-reset' => $this->option('unattended'),
         ]);
 
         // Seed the database with default settings and role/permissions.
@@ -236,6 +250,17 @@ class Install extends Command
         $this->info('########################################');
         $this->info('OpenGRC has been installed successfully!');
         $this->info('########################################');
+
+        // Last, so that the output of the steps above doesn't hide it.
+        if ($this->option('unattended')) {
+            $this->newLine();
+            $this->line('Sign in with this account and choose your own password:');
+            $this->newLine();
+            $this->line("  Email:    {$email}");
+            $this->line("  Password: {$password}");
+            $this->newLine();
+            $this->line('The password is shown only this once.');
+        }
     }
 
     /**
