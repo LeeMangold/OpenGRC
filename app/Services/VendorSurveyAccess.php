@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  */
 class VendorSurveyAccess
 {
-    private const SESSION_KEY = 'vendor_survey_access';
+    public const SESSION_KEY = 'vendor_survey_access';
 
     /**
      * Record the access. Call this only after the link's signature was verified.
