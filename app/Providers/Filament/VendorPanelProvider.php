@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Vendor\Pages\Auth\Login;
+use App\Filament\Vendor\Pages\Auth\SetPassword;
 use App\Filament\Vendor\Resources\SurveyResource;
 use App\Http\Middleware\RequireVendorPassword;
 use DB;
@@ -20,6 +21,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class VendorPanelProvider extends PanelProvider
@@ -60,8 +62,10 @@ class VendorPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                // Persistent, so Livewire updates from panel pages are checked too.
                 RequireVendorPassword::class,
-            ])
+            ], isPersistent: true)
+            ->authenticatedRoutes(fn () => Route::get('/set-password', SetPassword::class)->name('auth.set-password'))
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn () => view('components.session-expiration-handler')

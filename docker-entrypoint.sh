@@ -71,7 +71,7 @@ php artisan migrate --force
 # Replace any account password that is still a published default (admin123,
 # or secure-admin-password from an old .env.docker.example). Prints the new
 # password once per account it changes, and nothing otherwise.
-php artisan opengrc:rotate-default-admin-password
+php artisan opengrc:rotate-default-admin-password --password-only
 
 # Seed and create admin user only on first run (check if users table is empty)
 USER_COUNT=$(php -r "
@@ -95,6 +95,11 @@ if [ "$USER_COUNT" = "0" ]; then
     php artisan storage:link
 fi
 
+# Move uploads of internal records that older versions stored in public storage.
+# Must run before the permissions of the storage directories are set below.
+php artisan opengrc:secure-files \
+    || echo "Warning: some uploaded files are still in public storage. To try again, run: php artisan opengrc:secure-files" >&2
+
 # Clear and cache config for production
 echo "Caching configuration..."
 php artisan config:cache
@@ -103,7 +108,7 @@ php artisan view:cache
 
 # Ensure storage directories have correct permissions
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
-chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+chmod -R 770 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Create PHP-FPM run directory if it doesn't exist
 mkdir -p /run/php

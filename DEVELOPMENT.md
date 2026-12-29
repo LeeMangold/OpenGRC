@@ -68,7 +68,8 @@ Then open http://localhost:8000 in your browser.
 
 **Default login credentials** (unattended install):
 - Email: `admin@example.com`
-- Password: `password`
+- Password: a random one, which the installer prints once at the end. You choose your own when you sign in.
+  If you lost it, set another one with `php artisan opengrc:reset-password admin@example.com`.
 
 For interactive installation with custom settings, omit `--unattended`:
 ```bash
@@ -107,7 +108,7 @@ OpenGRC includes an installation wizard that handles environment setup, database
 php artisan opengrc:install
 ```
 
-**Unattended mode** (uses defaults - SQLite, admin@example.com/password):
+**Unattended mode** (uses defaults - SQLite, `admin@example.com` and a random password that is printed at the end):
 ```bash
 php artisan opengrc:install --unattended
 ```
@@ -185,7 +186,7 @@ php artisan db:seed --class=SettingsSeeder
 php artisan db:seed --class=RolePermissionSeeder
 
 # Create admin user
-php artisan opengrc:create-user admin@example.com password
+php artisan opengrc:create-user admin@example.com yourpassword
 ```
 
 #### Available Seeders
@@ -317,7 +318,7 @@ After running the installer, you can log in with:
 
 **Unattended install defaults:**
 - **Email:** `admin@example.com`
-- **Password:** `password`
+- **Password:** a random one, which the installer prints once at the end
 
 **Interactive install:** Use the credentials you provided during installation.
 

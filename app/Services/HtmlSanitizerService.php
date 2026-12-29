@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Http\Controllers\PdfHelper;
+use App\Models\User;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
@@ -28,11 +29,12 @@ class HtmlSanitizerService
 
     /**
      * Sanitize, then inline images as data URIs for DomPDF. Sanitizing first
-     * guarantees PdfHelper only ever sees allowlisted <img> markup.
+     * guarantees PdfHelper only ever sees allowlisted <img> markup. A queued
+     * job passes the user it makes the PDF for.
      */
-    public function sanitizeForPdf(mixed $html): string
+    public function sanitizeForPdf(mixed $html, ?User $user = null): string
     {
-        return (string) PdfHelper::convertImagesToBase64($this->sanitize($html));
+        return (string) PdfHelper::convertImagesToBase64($this->sanitize($html), user: $user);
     }
 
     private function sanitizer(): HtmlSanitizer

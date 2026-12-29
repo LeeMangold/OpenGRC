@@ -32,6 +32,7 @@ class VendorUser extends Authenticatable implements FilamentUser
     protected $hidden = [
         'password',
         'remember_token',
+        'magic_login_version',
     ];
 
     protected $casts = [
@@ -39,7 +40,19 @@ class VendorUser extends Authenticatable implements FilamentUser
         'last_login_at' => 'datetime',
         'is_primary' => 'boolean',
         'password' => 'hashed',
+        'magic_login_version' => 'integer',
     ];
+
+    /**
+     * The app turns mass assignment protection off. An older version would make used
+     * sign-in links work again, so only useMagicLogin() writes it.
+     */
+    public function fill(array $attributes): static
+    {
+        unset($attributes['magic_login_version']);
+
+        return parent::fill($attributes);
+    }
 
     public function vendor(): BelongsTo
     {
@@ -79,8 +92,8 @@ class VendorUser extends Authenticatable implements FilamentUser
     }
 
     /**
-     * A link that signs this user in. It stops working when the account gets
-     * another email address, vendor or password.
+     * A link that signs this user in once. Using it ends every other link of the
+     * account, and so does another email address, vendor or password.
      */
     public function getMagicLoginUrl(\DateTimeInterface $expiresAt): string
     {
@@ -93,11 +106,37 @@ class VendorUser extends Authenticatable implements FilamentUser
 
     public function magicLoginKey(): string
     {
-        return hash_hmac(
-            'sha256',
-            implode('|', [$this->id, $this->vendor_id, VendorSurveyAccess::normalizeEmail($this->email), $this->password]),
-            (string) config('app.key')
-        );
+        $account = [$this->id, $this->vendor_id, VendorSurveyAccess::normalizeEmail($this->email), $this->password];
+
+        // Left out while it is 0, so that links mailed before uses were counted still work
+        if ($this->magic_login_version > 0) {
+            $account[] = $this->magic_login_version;
+        }
+
+        return hash_hmac('sha256', implode('|', $account), (string) config('app.key'));
+    }
+
+    /**
+     * Use up the sign-in link this account was loaded and checked for. Of several
+     * requests at once only one succeeds, and none if the account has changed since.
+     */
+    public function useMagicLogin(): bool
+    {
+        $used = static::query()
+            ->whereKey($this->getKey())
+            ->where($this->only(['magic_login_version', 'vendor_id', 'email', 'password']))
+            ->update([
+                'magic_login_version' => $this->magic_login_version + 1,
+                'last_login_at' => now(),
+            ]);
+
+        if ($used !== 1) {
+            return false;
+        }
+
+        $this->refresh();
+
+        return true;
     }
 
     /**

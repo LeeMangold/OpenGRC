@@ -141,6 +141,7 @@ class Import extends Page implements HasForms
                     ->schema([
                         FileUpload::make('upload_file')
                             ->label('CSV File')
+                            ->storeFiles(false)
                             ->required()
                             // ->acceptedFileTypes(['text/csv'])
                             // ->rules([])
@@ -248,6 +249,15 @@ class Import extends Page implements HasForms
                                 }
 
                                 $result = $this->import_result;
+
+                                if (! empty($result['critical_error'])) {
+                                    return new HtmlString('
+                                        <div class="p-4 bg-danger-50 dark:bg-danger-900/20 rounded-lg">
+                                            <p class="text-sm font-medium text-danger-800 dark:text-danger-200">'.e($result['critical_error']).'</p>
+                                        </div>
+                                    ');
+                                }
+
                                 $statusClass = $result['error_count'] > 0 ? 'warning' : 'success';
 
                                 $html = "
@@ -456,7 +466,13 @@ class Import extends Page implements HasForms
 
             $this->import_result = $result->toArray();
 
-            if ($result->hasErrors()) {
+            if ($result->getCriticalError() !== null) {
+                Notification::make()
+                    ->title('Import failed')
+                    ->body($result->getCriticalError())
+                    ->danger()
+                    ->send();
+            } elseif ($result->hasErrors()) {
                 Notification::make()
                     ->title('Import completed with errors')
                     ->body("{$result->successCount()} records imported, {$result->errorCount()} failed")

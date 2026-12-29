@@ -21,12 +21,15 @@ class SecurityHeaders
         // Security headers for all responses
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        // A page with a secret in its URL sets a stricter policy itself
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
         // HSTS - only in production to avoid issues with local development
         if (app()->environment('production')) {
-            //$response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            // $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 
         // CSP only for HTML responses
@@ -73,7 +76,7 @@ class SecurityHeaders
             "img-src 'self' data: blob: https://ui-avatars.com".$storageEndpoints,
 
             // Forms - relaxed for OAuth routes that need to redirect to external clients
-            "form-action ".$formAction,
+            'form-action '.$formAction,
 
             // Prevent site from being embedded in frames (clickjacking protection)
             "frame-ancestors 'self'",

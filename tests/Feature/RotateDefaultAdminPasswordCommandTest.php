@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\Policy;
 use App\Models\User;
+use App\Services\StoredPath;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -75,7 +79,7 @@ class RotateDefaultAdminPasswordCommandTest extends TestCase
         $user = $this->userWithPassword('a-password-nobody-published');
         $hash = $user->fresh()->password;
 
-        $exitCode = Artisan::call('opengrc:rotate-default-admin-password');
+        $exitCode = Artisan::call('opengrc:rotate-default-admin-password', ['--password-only' => true]);
 
         $this->assertSame(0, $exitCode);
         $this->assertSame('', trim(Artisan::output()));
@@ -143,7 +147,7 @@ class RotateDefaultAdminPasswordCommandTest extends TestCase
             }
         });
 
-        Artisan::call('opengrc:rotate-default-admin-password');
+        Artisan::call('opengrc:rotate-default-admin-password', ['--password-only' => true]);
 
         $this->assertTrue($raced);
         $this->assertSame('', trim(Artisan::output()));
@@ -215,5 +219,72 @@ class RotateDefaultAdminPasswordCommandTest extends TestCase
 
         $this->artisan('opengrc:rotate-default-admin-password')->assertSuccessful();
         $this->assertFalse(Hash::check('admin123', $user->fresh()->password));
+    }
+
+    public function test_the_first_update_from_an_older_version_also_secures_files(): void
+    {
+        Storage::fake('public');
+        Storage::fake(StoredPath::privateDisk());
+        $env = $this->temporaryEnvFile(0644);
+
+        // Also when an earlier update has already checked the passwords.
+        foreach (['first', 'second'] as $run) {
+            Storage::disk('public')->put("policies/{$run}.pdf", $run);
+            $policy = Policy::factory()->create(['document_path' => "policies/{$run}.pdf"]);
+
+            $this->assertSame(0, Artisan::call('opengrc:rotate-default-admin-password'));
+            $this->assertStringContainsString('run: bash set_permissions', Artisan::output());
+
+            Storage::disk('public')->assertMissing("policies/{$run}.pdf");
+            $this->assertSame($run, Storage::disk(StoredPath::privateDisk())->get($policy->fresh()->document_path));
+        }
+
+        chmod($env, 0640);
+        Artisan::call('opengrc:rotate-default-admin-password');
+        $this->assertStringNotContainsString('set_permissions', Artisan::output());
+    }
+
+    public function test_a_file_that_cannot_be_secured_does_not_look_like_a_password_problem(): void
+    {
+        // Both disks in one folder: the command refuses to move anything.
+        Storage::fake('public');
+        Storage::set(StoredPath::privateDisk(), Storage::disk('public'));
+
+        $this->assertSame(0, Artisan::call('opengrc:rotate-default-admin-password'));
+        $this->assertStringContainsString('still in public storage', Artisan::output());
+    }
+
+    public function test_the_other_steps_can_be_skipped(): void
+    {
+        Storage::fake('public');
+        Storage::fake(StoredPath::privateDisk());
+        $this->temporaryEnvFile(0644);
+        Storage::disk('public')->put('policies/a.pdf', 'a');
+        Policy::factory()->create(['document_path' => 'policies/a.pdf']);
+
+        $this->assertSame(0, Artisan::call('opengrc:rotate-default-admin-password', ['--password-only' => true]));
+
+        $this->assertSame('', Artisan::output());
+        Storage::disk('public')->assertExists('policies/a.pdf');
+
+        // Both scripts take the other steps themselves.
+        foreach (['update.sh', 'docker-entrypoint.sh'] as $script) {
+            $script = (string) file_get_contents(base_path($script));
+            $this->assertMatchesRegularExpression('/^php artisan opengrc:rotate-default-admin-password --password-only/m', $script);
+            $this->assertMatchesRegularExpression('/^php artisan opengrc:secure-files/m', $script);
+        }
+    }
+
+    private function temporaryEnvFile(int $mode): string
+    {
+        $directory = sys_get_temp_dir().'/opengrc-env-'.Str::random(12);
+        mkdir($directory, 0700);
+        $path = $directory.'/'.$this->app->environmentFile();
+        file_put_contents($path, '');
+        chmod($path, $mode);
+        $this->app->useEnvironmentPath($directory);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
+
+        return $path;
     }
 }

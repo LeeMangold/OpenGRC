@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\SetsFilePermissions;
 use App\Services\EnvFileWriter;
+use App\Services\PrivateFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Console\Output\OutputInterface;
 
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\select;
@@ -12,6 +15,8 @@ use function Laravel\Prompts\text;
 
 class Install extends Command
 {
+    use SetsFilePermissions;
+
     /**
      * The name and signature of the console command.
      *
@@ -29,12 +34,40 @@ class Install extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): void
+    public function handle(): int
+    {
+        // The administrator's password is only ever printed, so it would be lost.
+        if ($this->option('unattended') && ($this->output->isQuiet() || $this->output->isSilent())) {
+            $this->output->getErrorStyle()->writeln(
+                'An unattended installation prints the password of the administrator. Run it without --quiet or --silent.',
+                OutputInterface::VERBOSITY_SILENT,
+            );
+
+            return self::FAILURE;
+        }
+
+        // Other accounts get no access to what is created here. After set_permissions the
+        // directory itself is closed to them, and the web server's group needs to write to storage.
+        $umask = umask((fileperms(base_path()) & 07777) === 02750 ? 0002 : 0027);
+
+        try {
+            $this->install();
+        } finally {
+            umask($umask);
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function install(): void
     {
         // Copy .env.example to .env if it doesn't exist.
         $envPath = app()->environmentFilePath();
         if (! file_exists($envPath)) {
-            copy(base_path('.env.example'), $envPath);
+            PrivateFile::create($envPath, (string) file_get_contents(base_path('.env.example')));
+        } else {
+            // It gets the application key and the database password below.
+            PrivateFile::close($envPath);
         }
 
         // Check if running in unattended mode.
@@ -49,9 +82,9 @@ class Install extends Command
             $db_username = '';
             $db_password = '';
 
-            // Set default admin credentials.
+            // Nobody else may know the password of the administrator.
             $email = 'admin@example.com';
-            $password = 'password';
+            $password = bin2hex(random_bytes(12));
 
             // Set default site settings.
             $site_name = 'OpenGRC';
@@ -145,7 +178,7 @@ class Install extends Command
                 $this->info('Removing existing SQLite database');
                 unlink($db_database);
             }
-            touch($db_database);
+            PrivateFile::create($db_database);
         }
 
         // Purge any existing database connections to ensure fresh connection to new file
@@ -162,6 +195,7 @@ class Install extends Command
         $this->call('opengrc:create-user', [
             'email' => $email,
             'password' => $password,
+            '--require-password-reset' => $this->option('unattended'),
         ]);
 
         // Seed the database with default settings and role/permissions.
@@ -199,29 +233,34 @@ class Install extends Command
 
         // Build front-end assets.
         $this->info('Building Front-End assets');
-        exec('npm install && npm run build');
+        exec('umask g-w; npm install && npm run build');
 
-        // Set starter filesystem permissions.
+        // Give the web server access, and other accounts none.
         if (PHP_OS == 'Linux') {
             $this->info('Setting filesystem permissions');
-            exec('find . -type f -print0 | xargs --null sudo chmod 666');
-            exec('find . -type d -print0 | xargs --null sudo chmod 775');
-            exec('sudo chmod 777 set_permissions');
-            exec('sudo chmod 777 artisan');
-            exec('sudo chmod 777 artisan');
-            exec('sudo chmod 777 install.sh');
-            exec('sudo chmod 777 vendor/bin/*');
-            exec('sudo chmod 777 storage -R');
-            exec('sudo chmod 777 database');
-            exec('sudo chmod 777 database/opengrc.sqlite');
-            exec('sudo chmod 777 node_modules/.bin/*');
-        }
+            $unattended = $this->option('unattended') || ! $this->input->isInteractive();
 
-        $this->warn('Change the file system permissions for least privilege based on your own system.');
+            if (! $this->setFilePermissions(fresh: true, unattended: $unattended)) {
+                $this->warn('OpenGRC is installed, but its file permissions are not finished. Follow the instructions above.');
+            }
+        } else {
+            $this->warn('Change the file system permissions for least privilege based on your own system.');
+        }
 
         $this->info('########################################');
         $this->info('OpenGRC has been installed successfully!');
         $this->info('########################################');
+
+        // Last, so that the output of the steps above doesn't hide it.
+        if ($this->option('unattended')) {
+            $this->newLine();
+            $this->line('Sign in with this account and choose your own password:');
+            $this->newLine();
+            $this->line("  Email:    {$email}");
+            $this->line("  Password: {$password}");
+            $this->newLine();
+            $this->line('The password is shown only this once.');
+        }
     }
 
     /**

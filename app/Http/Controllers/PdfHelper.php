@@ -65,9 +65,10 @@ class PdfHelper extends Controller
      * This is necessary because DomPDF cannot access remote URLs or storage paths directly
      *
      * The HTML is client-written, so an image is only read from private storage
-     * when the signed-in user may read that file (see readStoredImage()).
+     * when the user may read that file (see readStoredImage()): the given one,
+     * or else the signed-in one.
      */
-    public static function convertImagesToBase64($html, $disk = null)
+    public static function convertImagesToBase64($html, $disk = null, ?User $user = null)
     {
         if (empty($html)) {
             return $html;
@@ -79,7 +80,7 @@ class PdfHelper extends Controller
         // Pattern to match img tags with src attributes
         $pattern = '/<img([^>]*?)src=["\']([^"\']+)["\']([^>]*?)>/i';
 
-        $html = preg_replace_callback($pattern, function ($matches) use ($storageDisk) {
+        $html = preg_replace_callback($pattern, function ($matches) use ($storageDisk, $user) {
             $beforeSrc = $matches[1];
             $src = $matches[2];
             $afterSrc = $matches[3];
@@ -127,7 +128,7 @@ class PdfHelper extends Controller
                         ]);
 
                         // Try to get from storage disk directly
-                        $base64Image = self::readStoredImage($storageDisk, $storagePath);
+                        $base64Image = self::readStoredImage($storageDisk, $storagePath, $user);
 
                         if (! $base64Image) {
                             Log::warning('[PdfHelper] Storage path extracted but file not found or not readable by this user', [
@@ -172,7 +173,7 @@ class PdfHelper extends Controller
 
                     // Try to get from storage
                     if (! $base64Image && $storagePath) {
-                        $base64Image = self::readStoredImage($storageDisk, $storagePath);
+                        $base64Image = self::readStoredImage($storageDisk, $storagePath, $user);
                     }
 
                     // Try as public path, confined to the public directory
@@ -239,7 +240,7 @@ class PdfHelper extends Controller
         }
 
         foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE)) {
                 Log::warning('[PdfHelper] Refusing to fetch image from non-public address', ['url' => $url, 'ip' => $ip]);
 
                 return null;
@@ -303,12 +304,12 @@ class PdfHelper extends Controller
     }
 
     /**
-     * Read an image from private storage as a data URI, if the current user may
-     * read that file.
+     * Read an image from private storage as a data URI, if the user may read
+     * that file.
      */
-    private static function readStoredImage(Filesystem $storageDisk, string $path): ?string
+    private static function readStoredImage(Filesystem $storageDisk, string $path, ?User $user): ?string
     {
-        if (! self::mayReadStoredImage($path) || ! $storageDisk->exists($path)) {
+        if (! self::mayReadStoredImage($path, $user) || ! $storageDisk->exists($path)) {
             return null;
         }
 
@@ -320,9 +321,9 @@ class PdfHelper extends Controller
      * about, so only program images are allowed. Accounts of other guards, such
      * as vendor portal users, have no access to private files by path.
      */
-    private static function mayReadStoredImage(string $path): bool
+    private static function mayReadStoredImage(string $path, ?User $user): bool
     {
-        $user = Auth::user() ?? Auth::guard('vendor')->user();
+        $user ??= Auth::user() ?? Auth::guard('vendor')->user();
 
         return match (true) {
             $user instanceof User => app(StoredFileAuthorizer::class)->allows($user, (string) config('filesystems.default'), $path),

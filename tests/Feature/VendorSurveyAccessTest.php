@@ -1038,7 +1038,7 @@ class VendorSurveyAccessTest extends TestCase
 
         $user->fresh()->update($changes());
 
-        $works ? $this->get($url)->assertRedirect() : $this->get($url)->assertForbidden();
+        $works ? $this->post($url)->assertRedirect() : $this->post($url)->assertForbidden();
         $this->assertSame($works, Auth::guard('vendor')->check());
     }
 

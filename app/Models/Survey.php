@@ -214,7 +214,7 @@ class Survey extends Model
      */
     public function getVendorPanelUrl(): string
     {
-        return url('/vendor/surveys/'.$this->id.'/respond');
+        return route('filament.vendor.resources.surveys.respond', ['record' => $this->id]);
     }
 
     /**

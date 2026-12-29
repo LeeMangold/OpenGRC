@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Survey;
 use App\Models\VendorUser;
 use App\Services\MailTemplateRenderer;
+use Filament\Facades\Filament;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
@@ -35,7 +36,7 @@ class VendorSurveyAssignedMail extends Mailable
         $this->portalName = setting('vendor_portal.portal_name', 'Vendor Portal');
         $this->surveyTitle = $survey->display_title;
         $this->dueDate = $survey->due_date?->format('F j, Y');
-        $this->portalUrl = url('/vendor');
+        $this->portalUrl = Filament::getPanel('vendor')->getUrl();
     }
 
     public function build()

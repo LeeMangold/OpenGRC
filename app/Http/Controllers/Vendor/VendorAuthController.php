@@ -2,51 +2,73 @@
 
 namespace App\Http\Controllers\Vendor;
 
+use App\Filament\Vendor\Pages\Auth\SetPassword;
 use App\Http\Controllers\Controller;
 use App\Models\Survey;
 use App\Models\VendorUser;
+use App\Services\VendorPortalSession;
 use App\Services\VendorSurveyAccess;
-use Filament\Facades\Filament;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
 class VendorAuthController extends Controller
 {
-    public function magicLogin(Request $request, VendorUser $vendorUser)
+    /**
+     * The page an emailed sign-in link opens. Mail scanners open links too, so this
+     * request changes nothing: only the form on the page uses the link.
+     */
+    public function confirmMagicLogin(Request $request, string $vendorUser): Response
     {
-        // Validate signed URL
-        if (! $request->hasValidSignature()) {
-            abort(401, 'This link has expired or is invalid.');
+        return $this->magicLoginPage($this->magicLoginUser($request, $vendorUser) === null);
+    }
+
+    public function magicLogin(Request $request, string $vendorUser, VendorPortalSession $portal): Response|RedirectResponse
+    {
+        $user = $this->magicLoginUser($request, $vendorUser);
+
+        if (! $user?->useMagicLogin()) {
+            return $this->magicLoginPage(expired: true);
         }
 
-        // Check if vendor user is not deleted
-        if ($vendorUser->trashed()) {
-            abort(403, 'This account has been deactivated.');
-        }
+        $portal->signIn($user);
 
-        // The account got another address, vendor or password since the link was sent. Links
-        // sent before this parameter existed don't carry it and run out on their own.
-        if ($request->query->has('account')
-            && ! hash_equals($vendorUser->magicLoginKey(), (string) $request->query('account'))) {
-            abort(403, 'This link is no longer valid.');
-        }
+        if (! $user->hasPassword()) {
+            // The link was mailed to this address, which confirms it once a password is set
+            session()->put(SetPassword::CONFIRMED_EMAIL, $user->email);
 
-        // Log the user in
-        Auth::guard('vendor')->login($vendorUser);
-
-        // Update last login
-        $vendorUser->update(['last_login_at' => now()]);
-
-        // Regenerate session
-        session()->regenerate();
-
-        // If user has no password, redirect to set password page
-        if (! $vendorUser->hasPassword()) {
             return redirect()->route('filament.vendor.auth.set-password');
         }
 
-        // Otherwise, redirect to dashboard
-        return redirect()->intended(Filament::getPanel('vendor')->getUrl());
+        return redirect()->to($portal->pullIntendedUrl());
+    }
+
+    /**
+     * The account a sign-in link is for, while that link still works. It ends when it
+     * expires, is used, or the account gets another address, vendor or password.
+     */
+    private function magicLoginUser(Request $request, string $id): ?VendorUser
+    {
+        if (! $request->hasValidSignature()) {
+            return null;
+        }
+
+        $user = VendorUser::find($id);
+        $account = $request->query('account');
+
+        return $user && is_string($account) && hash_equals($user->magicLoginKey(), $account) ? $user : null;
+    }
+
+    /**
+     * Says the same about every link that does not work, so it does not tell whether
+     * the account exists.
+     */
+    private function magicLoginPage(bool $expired): Response
+    {
+        return response()
+            ->view('filament.vendor.pages.auth.magic-login', ['expired' => $expired], $expired ? 403 : 200)
+            ->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
     /**

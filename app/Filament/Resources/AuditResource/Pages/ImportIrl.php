@@ -104,6 +104,7 @@ class ImportIrl extends Page implements HasForms
                             FileUpload::make('irl_file')
                                 ->required()
                                 ->label('IRL File')
+                                ->storeFiles(false)
                                 ->acceptedFileTypes(['text/csv'])
                                 ->rules([])
                                 ->loadingIndicatorPosition('right')

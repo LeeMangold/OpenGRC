@@ -32,7 +32,7 @@ class SchemaInspector
                 'name' => $name,
                 'label' => $this->generateLabel($name),
                 'db_type' => $column['type_name'] ?? $column['type'] ?? 'string',
-                'field_type' => $this->mapColumnType($column['type_name'] ?? $column['type'] ?? 'string', $castType),
+                'field_type' => $this->mapColumnType($column['type_name'] ?? $column['type'] ?? 'string', $castType, $column['type'] ?? ''),
                 'required' => ! ($column['nullable'] ?? true),
                 'is_primary' => $name === 'id',
                 'is_foreign_key' => str_ends_with($name, '_id') && $name !== 'id',
@@ -175,7 +175,7 @@ class SchemaInspector
     }
 
     /**
-     * Get BelongsToMany relationships that can be exported/imported.
+     * Get BelongsToMany relationships that can be exported. An import ignores them.
      *
      * @param  class-string<Model>  $modelClass
      */
@@ -200,8 +200,10 @@ class SchemaInspector
 
     /**
      * Map database column type to a field type.
+     *
+     * @param  string  $fullType  The type with its length, such as "tinyint(1)"
      */
-    protected function mapColumnType(string $dbType, ?string $cast): string
+    protected function mapColumnType(string $dbType, ?string $cast, string $fullType = ''): string
     {
         // Check cast first for enums
         if ($cast && $this->isEnumCast($cast)) {
@@ -213,11 +215,20 @@ class SchemaInspector
             return 'json';
         }
 
+        if (in_array($cast, ['bool', 'boolean'])) {
+            return 'boolean';
+        }
+
+        // MySQL has no type of its own for yes/no: that is tinyint(1), and any other tinyint is a number.
+        if (strtolower($dbType) === 'tinyint') {
+            return strtolower($fullType) === 'tinyint(1)' ? 'boolean' : 'integer';
+        }
+
         // Map database types
         return match (strtolower($dbType)) {
-            'tinyint', 'boolean', 'bool' => 'boolean',
-            'int', 'integer', 'bigint', 'smallint', 'mediumint' => 'integer',
-            'float', 'double', 'decimal', 'numeric', 'real' => 'decimal',
+            'boolean', 'bool' => 'boolean',
+            'int', 'integer', 'bigint', 'smallint', 'mediumint', 'int2', 'int4', 'int8' => 'integer',
+            'float', 'double', 'decimal', 'numeric', 'real', 'float4', 'float8' => 'decimal',
             'text', 'mediumtext', 'longtext' => 'text',
             'date' => 'date',
             'datetime', 'timestamp' => 'datetime',

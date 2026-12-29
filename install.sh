@@ -1,6 +1,11 @@
 #!/bin/bash
 clear
 
+# After set_permissions this directory is closed to other accounts, and the web server may read
+# new files through its group or, if a tool drops that, as any account inside. Otherwise close
+# the files themselves.
+if [ "$(stat -c %a . 2>/dev/null)" = "2750" ]; then umask 022; else umask 027; fi
+
 echo -e "                 \033[34m+++++++++++++++++++\033[96mx≈≈≈≈≈\033[0m"
 echo -e "                \033[34m+++++++++++++++++++\033[96m÷≈≈≈≈≈\033[0m"
 echo -e "               \033[34m+++++              \033[96m≈≈≈≈≈≈\033[0m"
