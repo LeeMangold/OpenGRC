@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Filament\Vendor\Resources\DocumentResource;
 use App\Models\VendorDocument;
 use App\Models\VendorUser;
 use App\Services\MailTemplateRenderer;
@@ -41,7 +42,7 @@ class VendorDocumentExpiringMail extends Mailable
         $this->documentType = $document->document_type->getLabel();
         $this->expirationDate = $document->expiration_date->format('F j, Y');
         $this->daysUntilExpiration = $document->daysUntilExpiration() ?? 0;
-        $this->portalUrl = url('/vendor/documents');
+        $this->portalUrl = DocumentResource::getUrl(panel: 'vendor');
     }
 
     public function build()

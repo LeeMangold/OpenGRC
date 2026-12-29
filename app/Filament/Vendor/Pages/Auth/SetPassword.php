@@ -3,30 +3,54 @@
 namespace App\Filament\Vendor\Pages\Auth;
 
 use App\Models\VendorUser;
+use App\Services\VendorSurveyAccess;
+use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\SimplePage;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
+/**
+ * Where a user who signed in through an emailed link chooses a first password. It does
+ * not ask for a current password, so it must never act on an account that has one.
+ *
+ * @property-read Schema $form
+ */
 class SetPassword extends SimplePage
 {
-    protected string $view = 'filament-panels::pages.auth.password-reset.reset-password';
+    use WithRateLimiting;
 
+    /** Session key for the address whose link this session signed in with. */
+    public const string CONFIRMED_EMAIL = 'vendor_magic_login_email';
+
+    /** @var array<string, mixed>|null */
     public ?array $data = [];
 
     public function mount(): void
     {
-        $user = Filament::auth()->user();
+        if ($this->userWithoutPassword() === null) {
+            $this->redirect(Filament::getUrl());
 
-        if (! $user instanceof VendorUser || $user->hasPassword()) {
-            redirect()->intended(Filament::getUrl());
+            return;
         }
 
         $this->form->fill();
+    }
+
+    protected function userWithoutPassword(): ?VendorUser
+    {
+        $user = Auth::guard('vendor')->user();
+
+        return $user instanceof VendorUser && ! $user->hasPassword() ? $user : null;
     }
 
     public function form(Schema $schema): Schema
@@ -36,6 +60,8 @@ class SetPassword extends SimplePage
                 TextInput::make('password')
                     ->label('Password')
                     ->password()
+                    ->autocomplete('new-password')
+                    ->revealable(filament()->arePasswordsRevealable())
                     ->required()
                     ->rule(Password::default())
                     ->same('passwordConfirmation')
@@ -43,41 +69,82 @@ class SetPassword extends SimplePage
                 TextInput::make('passwordConfirmation')
                     ->label('Confirm Password')
                     ->password()
+                    ->autocomplete('new-password')
+                    ->revealable(filament()->arePasswordsRevealable())
                     ->required()
                     ->dehydrated(false),
             ])
             ->statePath('data');
     }
 
-    public function getFormActions(): array
+    public function content(Schema $schema): Schema
     {
-        return [
-            Action::make('setPassword')
-                ->label('Set Password')
-                ->submit('setPassword'),
-        ];
+        return $schema
+            ->components([
+                Form::make([EmbeddedSchema::make('form')])
+                    ->id('form')
+                    ->livewireSubmitHandler('setPassword')
+                    ->footer([
+                        Actions::make([
+                            Action::make('setPassword')
+                                ->label('Set Password')
+                                ->submit('setPassword'),
+                        ])->fullWidth(),
+                    ]),
+            ]);
     }
 
     public function setPassword(): void
     {
-        $data = $this->form->getState();
+        $user = $this->userWithoutPassword();
 
-        $user = Filament::auth()->user();
+        abort_unless($user !== null, 403);
 
-        if ($user instanceof VendorUser) {
-            $user->update([
-                'password' => Hash::make($data['password']),
-                'email_verified_at' => $user->email_verified_at ?? now(),
-            ]);
-
+        try {
+            $this->rateLimit(5);
+        } catch (TooManyRequestsException $exception) {
             Notification::make()
-                ->title('Password Set')
-                ->body('Your password has been set successfully.')
-                ->success()
+                ->title('Too many attempts')
+                ->body("Please wait {$exception->secondsUntilAvailable} seconds before trying again.")
+                ->danger()
                 ->send();
+
+            return;
         }
 
-        redirect()->intended(Filament::getUrl());
+        $data = $this->form->getState();
+
+        // Staff may have changed the address since the link was used
+        $isConfirmed = $user->email_verified_at === null
+            && VendorSurveyAccess::normalizeEmail(session(self::CONFIRMED_EMAIL)) === VendorSurveyAccess::normalizeEmail($user->email);
+
+        // Conditional, so that a password or address set by another request in the meantime
+        // is respected. A query does not apply the model's `hashed` cast.
+        $updated = VendorUser::query()
+            ->whereKey($user->getKey())
+            ->where('email', $user->email)
+            ->whereNull('password')
+            ->update([
+                'password' => Hash::make($data['password']),
+                ...($isConfirmed ? ['email_verified_at' => now()] : []),
+            ]);
+
+        abort_unless($updated === 1, 403);
+
+        $user->refresh();
+
+        session()->forget(self::CONFIRMED_EMAIL);
+        session()->regenerate();
+        // What the panel's AuthenticateSession compares with, as after a normal sign-in
+        session()->put('password_hash_vendor', Auth::guard('vendor')->hashPasswordForCookie($user->getAuthPassword()));
+
+        Notification::make()
+            ->title('Password Set')
+            ->body('Your password has been set successfully.')
+            ->success()
+            ->send();
+
+        $this->redirectIntended(Filament::getUrl());
     }
 
     public function getTitle(): string
