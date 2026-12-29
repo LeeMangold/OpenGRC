@@ -103,7 +103,7 @@ php artisan view:cache
 
 # Ensure storage directories have correct permissions
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
-chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+chmod -R 770 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Create PHP-FPM run directory if it doesn't exist
 mkdir -p /run/php

@@ -141,8 +141,8 @@ RUN mkdir -p storage/framework/cache/data \
     database \
     && touch storage/logs/laravel.log \
     && chown -R www-data:www-data /var/www/html \
-    && chmod -R 775 storage bootstrap/cache database \
-    && chmod 664 storage/logs/laravel.log
+    && chmod -R 770 storage bootstrap/cache database \
+    && chmod 660 storage/logs/laravel.log
 
 # Create PHP-FPM run directory
 RUN mkdir -p /run/php

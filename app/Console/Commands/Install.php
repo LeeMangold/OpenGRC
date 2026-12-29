@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\SetsFilePermissions;
 use App\Services\EnvFileWriter;
+use App\Services\PrivateFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +14,8 @@ use function Laravel\Prompts\text;
 
 class Install extends Command
 {
+    use SetsFilePermissions;
+
     /**
      * The name and signature of the console command.
      *
@@ -31,10 +35,26 @@ class Install extends Command
      */
     public function handle(): void
     {
+        // Other accounts get no access to what is created here. After set_permissions the
+        // directory itself is closed to them, and the web server's group needs to write to storage.
+        $umask = umask((fileperms(base_path()) & 07777) === 02750 ? 0002 : 0027);
+
+        try {
+            $this->install();
+        } finally {
+            umask($umask);
+        }
+    }
+
+    private function install(): void
+    {
         // Copy .env.example to .env if it doesn't exist.
         $envPath = app()->environmentFilePath();
         if (! file_exists($envPath)) {
-            copy(base_path('.env.example'), $envPath);
+            PrivateFile::create($envPath, (string) file_get_contents(base_path('.env.example')));
+        } else {
+            // It gets the application key and the database password below.
+            PrivateFile::close($envPath);
         }
 
         // Check if running in unattended mode.
@@ -145,7 +165,7 @@ class Install extends Command
                 $this->info('Removing existing SQLite database');
                 unlink($db_database);
             }
-            touch($db_database);
+            PrivateFile::create($db_database);
         }
 
         // Purge any existing database connections to ensure fresh connection to new file
@@ -199,25 +219,19 @@ class Install extends Command
 
         // Build front-end assets.
         $this->info('Building Front-End assets');
-        exec('npm install && npm run build');
+        exec('umask g-w; npm install && npm run build');
 
-        // Set starter filesystem permissions.
+        // Give the web server access, and other accounts none.
         if (PHP_OS == 'Linux') {
             $this->info('Setting filesystem permissions');
-            exec('find . -type f -print0 | xargs --null sudo chmod 666');
-            exec('find . -type d -print0 | xargs --null sudo chmod 775');
-            exec('sudo chmod 777 set_permissions');
-            exec('sudo chmod 777 artisan');
-            exec('sudo chmod 777 artisan');
-            exec('sudo chmod 777 install.sh');
-            exec('sudo chmod 777 vendor/bin/*');
-            exec('sudo chmod 777 storage -R');
-            exec('sudo chmod 777 database');
-            exec('sudo chmod 777 database/opengrc.sqlite');
-            exec('sudo chmod 777 node_modules/.bin/*');
-        }
+            $unattended = $this->option('unattended') || ! $this->input->isInteractive();
 
-        $this->warn('Change the file system permissions for least privilege based on your own system.');
+            if (! $this->setFilePermissions(fresh: true, unattended: $unattended)) {
+                $this->warn('OpenGRC is installed, but its file permissions are not finished. Follow the instructions above.');
+            }
+        } else {
+            $this->warn('Change the file system permissions for least privilege based on your own system.');
+        }
 
         $this->info('########################################');
         $this->info('OpenGRC has been installed successfully!');

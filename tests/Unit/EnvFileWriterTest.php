@@ -276,6 +276,25 @@ class EnvFileWriterTest extends TestCase
     }
 
     #[Test]
+    public function the_directory_does_not_have_to_be_writable(): void
+    {
+        $directory = sys_get_temp_dir().'/env-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        file_put_contents($directory.'/.env', "AWS_BUCKET=old\n");
+        chmod($directory, 0500);
+
+        try {
+            (new EnvFileWriter($directory.'/.env'))->write(['AWS_BUCKET' => 'new']);
+
+            $this->assertSame("AWS_BUCKET=new\n", file_get_contents($directory.'/.env'));
+        } finally {
+            chmod($directory, 0700);
+            unlink($directory.'/.env');
+            rmdir($directory);
+        }
+    }
+
+    #[Test]
     public function a_missing_file_is_reported_and_not_created(): void
     {
         unlink($this->path);
