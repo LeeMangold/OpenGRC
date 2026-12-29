@@ -6,7 +6,6 @@ use App\Models\Asset;
 use App\Models\Policy;
 use App\Services\HtmlAttributes;
 use App\Services\RichTextImages;
-use App\Services\StoredFileAuthorizer;
 use App\Services\StoredPath;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
@@ -30,7 +29,7 @@ use Throwable;
  * A public file is deleted last, once its private copy is verified and nothing
  * refers to the public one any more, so every step can fail or be interrupted
  * and the next run continues. The Docker entrypoint runs this on every
- * container start and update.sh on every update.
+ * container start and update.sh on every update, so two runs may overlap.
  */
 #[AsCommand(name: 'opengrc:secure-files')]
 class SecureFiles extends Command
@@ -81,6 +80,12 @@ class SecureFiles extends Command
     /** @var array<string, array<string, string>> public path => folder => private path */
     private array $copies = [];
 
+    /** @var array<string, string> public path => hash of the content that was copied */
+    private array $hashes = [];
+
+    /** @var array<string, true> public paths that stay because a record may mean the private file of the same name */
+    private array $unclear = [];
+
     /** @var array<string, string> public path, or record => what went wrong */
     private array $failures = [];
 
@@ -93,7 +98,7 @@ class SecureFiles extends Command
 
     public function handle(): int
     {
-        $this->copies = $this->failures = $this->named = [];
+        $this->copies = $this->hashes = $this->unclear = $this->failures = $this->named = [];
         $this->failuresInARow = $this->updated = 0;
         $this->dryRun = (bool) $this->option('dry-run');
         $deleted = 0;
@@ -101,6 +106,12 @@ class SecureFiles extends Command
         try {
             $this->public = $this->adapter('public');
             $this->private = $this->adapter(StoredPath::privateDisk());
+
+            if ($this->isSameStorage()) {
+                $this->error('Nothing was moved: the storage driver "'.StoredPath::privateDisk().'" keeps its files in the public storage folder, in a folder inside it or in one that contains it. Choose another storage driver, then run this command again.');
+
+                return self::FAILURE;
+            }
 
             $this->eachRecord($this->secureRecord(...));
             $this->copyLeftovers();
@@ -133,6 +144,36 @@ class SecureFiles extends Command
         return $disk;
     }
 
+    /**
+     * Whether a file could be its own private copy.
+     */
+    private function isSameStorage(): bool
+    {
+        if (! $this->private instanceof LocalFilesystemAdapter) {
+            return false;
+        }
+
+        $public = self::realPath($this->public->path(''));
+        $private = self::realPath($this->private->path(''));
+
+        return str_starts_with($public, $private) || str_starts_with($private, $public);
+    }
+
+    /**
+     * The folder with its links resolved, also if it does not exist yet.
+     */
+    private static function realPath(string $folder): string
+    {
+        $folder = rtrim($folder, '/');
+        $real = realpath($folder);
+
+        return match (true) {
+            $real !== false => rtrim($real, '/').'/',
+            $folder === '' || dirname($folder) === $folder => $folder.'/',
+            default => self::realPath(dirname($folder)).basename($folder).'/',
+        };
+    }
+
     // ---------------------------------------------------------------
     // Records
     // ---------------------------------------------------------------
@@ -159,17 +200,18 @@ class SecureFiles extends Command
      * changed timestamps.
      *
      * @param  callable(class-string<Model>, int, array<string, ?string>): mixed  $callback
+     * @param  bool  $anyText  also records whose text has no address this command knows how to read
      */
-    private function eachRecord(callable $callback): void
+    private function eachRecord(callable $callback, bool $anyText = false): void
     {
         foreach (self::columns() as $model => $columns) {
             $this->rows($model)
                 ->select(['id', ...$columns])
-                ->where(function (Builder $query) use ($model, $columns): void {
+                ->where(function (Builder $query) use ($model, $columns, $anyText): void {
                     foreach ($columns as $column) {
-                        $this->isPathColumn($model, $column)
+                        $anyText || $this->isPathColumn($model, $column)
                             ? $query->orWhereNotNull($column)
-                            : $query->orWhere($column, 'like', '%storage/%')->orWhere($column, 'like', '%data-id%')->orWhere($column, 'like', '%/media/%');
+                            : $query->orWhere($column, 'like', '%storage%')->orWhere($column, 'like', '%data-id%')->orWhere($column, 'like', '%/media/%');
                     }
                 })
                 ->chunkById(100, function ($rows) use ($model, $callback): void {
@@ -202,7 +244,7 @@ class SecureFiles extends Command
         try {
             // Someone may save the record between reading and writing it.
             for ($attempt = 1; $attempt <= 3; $attempt++) {
-                $new = $this->securedValues($model, $old);
+                $new = $this->securedValues($model, $id, $old);
 
                 if ($new === $old) {
                     return;
@@ -251,13 +293,17 @@ class SecureFiles extends Command
      * @param  array<string, ?string>  $values
      * @return array<string, ?string>
      */
-    private function securedValues(string $model, array $values): array
+    private function securedValues(string $model, int $id, array $values): array
     {
         foreach (self::PATH_COLUMNS as [$owner, $column, $folder, $atRoot]) {
             $path = $owner === $model ? $values[$column] : null;
 
             if ($path !== null && ($atRoot && ! str_contains($path, '/') || Str::startsWith($path, $folder)) && $this->isPublicFile($path)) {
-                $values[$column] = $this->copy($path, $folder[0]) ?? $path;
+                $values[$column] = $this->copy($path, $folder[0], isFromColumn: true) ?? $path;
+
+                if (isset($this->unclear[$path])) {
+                    $this->failures[class_basename($model).' '.$id] = "public and private storage have different files at {$path} and it may mean either; delete or rename the wrong one";
+                }
             }
 
             if ($owner === $model) {
@@ -343,43 +389,19 @@ class SecureFiles extends Command
     }
 
     /**
-     * The public file an address points to. The host may be any this
-     * installation once had, so only the path counts, if the file exists.
+     * The public file an address points to, if it exists.
      */
     private function publicPathOf(string $url): ?string
     {
-        if (preg_match('~^\s*(?:(?:https?:)?//[^/?#]*)?((?:/|(?![a-z][a-z0-9+.-]*:))[^?#]*)~i', $url, $matches) !== 1) {
-            return null;
-        }
-
-        $path = Str::start(rtrim($matches[1]), '/');
-
-        for ($at = strpos($path, '/storage/'); $at !== false; $at = strpos($path, '/storage/', $at + 1)) {
-            $file = substr($path, $at + strlen('/storage/'));
-
-            foreach ([rawurldecode($file), $file] as $candidate) {
-                if ($this->isPublicFile($candidate)) {
-                    return $candidate;
-                }
-            }
-        }
-
-        return null;
+        return Arr::first(StoredPath::publicPathsIn($url), $this->isPublicFile(...));
     }
 
     /**
-     * Whether the path is a file on the public disk this command may move:
-     * at the disk root or in a folder that holds files of internal records.
+     * Whether the path is a file on the public disk this command may move.
      */
     private function isPublicFile(string $path): bool
     {
-        $folders = array_merge(StoredPath::POLICY_DOCUMENTS, StoredPath::ASSET_IMAGES, ...array_column(RichTextImages::FIELDS, 0));
-
-        return StoredFileAuthorizer::normalizePath($path) !== null
-            && ! str_contains('/'.$path, '/.')
-            && $path !== self::SHIPPED_FILE
-            && (! str_contains($path, '/') || Str::startsWith($path, $folders))
-            && $this->public->fileExists($path);
+        return StoredPath::wasPublic($path) && $path !== self::SHIPPED_FILE && $this->public->fileExists($path);
     }
 
     // ---------------------------------------------------------------
@@ -389,8 +411,10 @@ class SecureFiles extends Command
     /**
      * The path of the file's private copy in the folder, or null if it could
      * not be made.
+     *
+     * @param  bool  $isFromColumn  the path is from a column that names a file on either disk
      */
-    private function copy(string $path, string $folder): ?string
+    private function copy(string $path, string $folder, bool $isFromColumn = false): ?string
     {
         if (isset($this->copies[$path][$folder])) {
             return $this->copies[$path][$folder];
@@ -407,19 +431,28 @@ class SecureFiles extends Command
 
             $hash = $this->hash($this->public, $path);
             $this->failuresInARow++;
-            $copy = Arr::first(
-                self::privatePaths($path, $folder, $hash),
-                fn (string $candidate): bool => ! $this->private->exists($candidate) || $this->isSameFile($path, $candidate),
-            ) ?? throw new RuntimeException('other files already have its name');
 
-            if (! $this->dryRun && ! $this->private->exists($copy)) {
-                $this->write($path, $copy);
+            if ($isFromColumn && $this->private->exists($path) && $this->hash($this->private, $path) !== $hash) {
+                $this->failuresInARow = 0;
+                $this->unclear[$path] = true;
+
+                return null;
             }
 
+            $copy = Arr::first(StoredPath::privateNames($path, $folder, $hash), fn (string $candidate): bool => $this->store($path, $candidate, $hash))
+                ?? throw new RuntimeException('other files already have its name');
             $this->failuresInARow = 0;
+            $this->hashes[$path] = $hash;
 
             return $this->copies[$path][$folder] = $copy;
         } catch (Throwable $e) {
+            if (! $this->public->fileExists($path)) {
+                // Another run has moved it since. That run updates the records first.
+                $this->failuresInARow = 0;
+
+                return null;
+            }
+
             $this->failures[$path] = $e->getMessage();
 
             return null;
@@ -427,48 +460,101 @@ class SecureFiles extends Command
     }
 
     /**
-     * The names a public file can get in a private folder, best first. They
-     * depend only on the file, so a later run finds the same ones.
+     * Make sure the private file is a copy of the public one.
      *
-     * @return list<string>
+     * @return bool false if it is another file
      */
-    private static function privatePaths(string $path, string $folder, string $hash): array
+    private function store(string $path, string $copy, string $hash): bool
     {
-        $name = Str::startsWith($path, $folder) ? substr($path, strlen($folder)) : basename($path);
-        $extension = preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($name, PATHINFO_EXTENSION));
-        $stem = trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', pathinfo($name, PATHINFO_FILENAME)), '-');
-        $unique = $folder.($stem === '' ? '' : Str::limit($stem, 60, '').'-').substr($hash, 0, 16).($extension === '' ? '' : '.'.$extension);
+        if (! $this->private->exists($copy) && ($this->dryRun || $this->write($path, $copy, $hash))) {
+            return true;
+        }
 
-        // Other names would need encoding in an address.
-        return preg_match('~^[A-Za-z0-9][A-Za-z0-9._/-]*$~', $name) === 1 ? [$folder.$name, $unique] : [$unique];
+        if ($this->hash($this->private, $copy) !== $hash) {
+            return false;
+        }
+
+        if (! $this->dryRun) {
+            $this->giveAccess($copy);
+        }
+
+        return true;
     }
 
-    private function write(string $path, string $copy): void
+    /**
+     * Copy to a name only this run uses, and give the copy its final name when
+     * it is complete.
+     *
+     * @return bool false if another run was faster
+     */
+    private function write(string $path, string $copy, string $hash): bool
     {
+        // The extension decides the content type on cloud disks.
+        $extension = pathinfo($copy, PATHINFO_EXTENSION);
+        $staging = dirname($copy).'/'.StoredPath::STAGING_PREFIX.Str::random(20).($extension === '' ? '' : '.'.$extension);
         $stream = $this->public->readStream($path) ?? throw new RuntimeException('it could not be read');
 
         try {
-            $webServer = $this->private instanceof LocalFilesystemAdapter ? $this->prepareFolder(dirname($this->private->path($copy))) : null;
+            if ($this->private instanceof LocalFilesystemAdapter) {
+                $this->prepareFolder(dirname($this->private->path($copy)));
+            }
 
-            if (! $this->private->writeStream($copy, $stream, ['visibility' => 'private'])) {
+            if (! $this->private->writeStream($staging, $stream, ['visibility' => 'private'])) {
                 throw new RuntimeException('it could not be copied to private storage');
             }
 
-            if (! $this->isSameFile($path, $copy, fresh: true)) {
+            if ($this->hash($this->private, $staging) !== $hash) {
                 throw new RuntimeException('its private copy is not complete');
             }
 
-            if ($webServer !== null) {
-                $this->share($this->private->path($copy), $webServer, 0666);
-            }
-        } catch (Throwable $e) {
-            rescue(fn () => $this->private->delete($copy), report: false);
+            $this->giveAccess($staging);
 
-            throw $e;
+            return $this->publish($staging, $copy);
         } finally {
+            rescue(fn () => $this->private->delete($staging), report: false);
+
             if (is_resource($stream)) {
                 fclose($stream);
             }
+        }
+    }
+
+    /**
+     * Give the finished copy its final name, unless a file has it.
+     */
+    private function publish(string $staging, string $copy): bool
+    {
+        if ($this->private instanceof LocalFilesystemAdapter) {
+            [$from, $to] = [$this->private->path($staging), $this->private->path($copy)];
+
+            // Unlike a rename, a link never replaces a file. Not every file system has links.
+            return @link($from, $to) || ! file_exists($to) && (@rename($from, $to) || throw new RuntimeException('its private copy could not be renamed'));
+        }
+
+        if ($this->private->exists($copy)) {
+            return false;
+        }
+
+        // With a visibility, because the disk would otherwise ask for the file's access list.
+        $this->private->getDriver()->move($staging, $copy, ['visibility' => 'private']);
+
+        return true;
+    }
+
+    /**
+     * Let the web server read a private copy (see prepareFolder()).
+     */
+    private function giveAccess(string $copy): void
+    {
+        if (! $this->private instanceof LocalFilesystemAdapter) {
+            return;
+        }
+
+        $file = $this->private->path($copy);
+        $folder = $this->prepareFolder(dirname($file));
+
+        if (! self::isReadableLike($file, $folder)) {
+            $this->share($file, $folder, 0666);
         }
     }
 
@@ -507,16 +593,33 @@ class SecureFiles extends Command
         @chmod($path, $like['mode'] & $mask);
         clearstatcache(true, $path);
 
-        // The web server may be the folder's owner or in its group, so both must be able to read.
-        $sameGroup = filegroup($path) === $like['gid'];
-        $groupReads = ($like['mode'] & 0040) !== 0;
-        $isShared = ($like['mode'] & 0004) !== 0
-            || ($sameGroup || ! $groupReads)
-            && (fileowner($path) === $like['uid'] || $sameGroup && $groupReads && self::isInGroup($like['uid'], $like['gid']));
-
-        if (! $isShared || (fileperms($path) & 0777 & $mask) !== ($like['mode'] & 0777 & $mask)) {
+        if (! self::isReadableLike($path, $like) || (fileperms($path) & 0777 & $mask) !== ($like['mode'] & 0777 & $mask)) {
             throw new RuntimeException("the web server could not be given access to it; run this command as root or as the web server's account");
         }
+    }
+
+    /**
+     * Whether everyone who can open the folder can read the path. The web
+     * server may be the folder's owner or in its group.
+     *
+     * @param  array<int|string, int>  $folder  stat of the folder the path is in
+     */
+    private static function isReadableLike(string $path, array $folder): bool
+    {
+        clearstatcache(true, $path);
+        $mode = fileperms($path);
+        $owner = fileowner($path);
+        $group = filegroup($path);
+
+        $ownerReads = $folder['uid'] === 0 || ($mode & match (true) {
+            $owner === $folder['uid'] => 0400,
+            self::isInGroup($folder['uid'], $group) => 0040,
+            default => 0004,
+        }) !== 0;
+        $groupReads = ($folder['mode'] & 0040) === 0 || ($mode & ($group === $folder['gid'] ? 0040 : 0004)) !== 0;
+        $othersRead = ($folder['mode'] & 0004) === 0 || ($mode & 0004) !== 0;
+
+        return $ownerReads && $groupReads && $othersRead;
     }
 
     private static function isInGroup(int $user, int $group): bool
@@ -525,17 +628,6 @@ class SecureFiles extends Command
 
         return $account !== false
             && ($account['gid'] === $group || in_array($account['name'], posix_getgrgid($group)['members'] ?? [], true));
-    }
-
-    private function isSameFile(string $path, string $copy, bool $fresh = false): bool
-    {
-        if ($this->public->size($path) !== $this->private->size($copy)) {
-            return false;
-        }
-
-        // Reading back a file just sent to a cloud disk is slow, and its client verifies the upload.
-        return $fresh && ! $this->private instanceof LocalFilesystemAdapter
-            || $this->hash($this->public, $path) === $this->hash($this->private, $copy);
     }
 
     private function hash(FilesystemAdapter $disk, string $path): string
@@ -556,7 +648,7 @@ class SecureFiles extends Command
     {
         foreach (self::LEFTOVER_FOLDERS as $folder) {
             foreach ($this->public->allFiles($folder) as $path) {
-                if (! isset($this->copies[$path]) && $this->isPublicFile($path)) {
+                if (! isset($this->copies[$path]) && ! isset($this->unclear[$path]) && $this->isPublicFile($path)) {
                     $this->copy($path, $folder.'/');
                 }
             }
@@ -565,7 +657,7 @@ class SecureFiles extends Command
         $folders = array_merge(StoredPath::ASSET_IMAGES, ...array_column(RichTextImages::FIELDS, 0));
 
         foreach (array_merge($this->public->files(), ...array_map(fn (string $folder): array => $this->public->allFiles($folder), $folders)) as $path) {
-            if (isset($this->copies[$path]) || isset($this->failures[$path]) || ! $this->isPublicFile($path)) {
+            if (isset($this->copies[$path]) || isset($this->failures[$path]) || isset($this->unclear[$path]) || ! $this->isPublicFile($path)) {
                 continue;
             }
 
@@ -573,9 +665,10 @@ class SecureFiles extends Command
             $hash = rescue(fn (): string => $this->hash($this->public, $path), report: false);
 
             foreach ($hash === null ? [] : $folders as $folder) {
-                foreach (self::privatePaths($path, $folder, $hash) as $copy) {
-                    if (isset($this->named[$copy]) && $this->private->exists($copy) && $this->isSameFile($path, $copy)) {
+                foreach (StoredPath::privateNames($path, $folder, $hash) as $copy) {
+                    if (isset($this->named[$copy]) && $this->private->exists($copy) && $this->hash($this->private, $copy) === $hash) {
                         $this->copies[$path][$folder] = $copy;
+                        $this->hashes[$path] = $hash;
                     }
                 }
             }
@@ -587,13 +680,14 @@ class SecureFiles extends Command
      */
     private function deletePublicFiles(): int
     {
-        $paths = array_values(array_diff(array_keys($this->copies), array_keys($this->failures)));
+        $paths = array_values(array_diff(array_keys($this->copies), array_keys($this->failures), array_keys($this->unclear)));
+        $others = $this->unhandledRootFiles();
 
-        if ($paths === []) {
+        if ($paths === [] && $others === []) {
             return 0;
         }
 
-        $inUse = $this->otherReferences($paths) + ($this->dryRun ? [] : $this->remainingReferences());
+        $inUse = $this->otherReferences([...$paths, ...$others]) + $this->remainingReferences([...$paths, ...$others]);
         $deleted = 0;
 
         foreach ($paths as $path) {
@@ -605,29 +699,84 @@ class SecureFiles extends Command
 
             if ($this->dryRun) {
                 $this->line("Would move {$path} to ".implode(', ', $this->copies[$path]));
-            } elseif (! $this->public->delete($path) || $this->public->exists($path)) {
-                $this->failures[$path] = 'it was copied, but the public file could not be deleted';
+                $deleted++;
 
                 continue;
             }
 
-            $deleted++;
+            try {
+                $deleted += $this->deletePublicFile($path) ? 1 : 0;
+            } catch (Throwable $e) {
+                $this->failures[$path] = $e->getMessage();
+            }
+        }
+
+        $unused = count(array_diff($others, array_keys($inUse)));
+
+        if ($unused > 0) {
+            $this->line("Files directly in storage/app/public that no record uses: {$unused}. Anyone with the address can open them. Check that folder and delete what should not be there.");
         }
 
         return $deleted;
     }
 
     /**
-     * Public files that records of this command still name, because an update
-     * failed or a record was saved since it was read.
+     * @return bool false if another run has deleted it
+     */
+    private function deletePublicFile(string $path): bool
+    {
+        $hash = rescue(fn (): string => $this->hash($this->public, $path), report: false);
+        $exists = $this->public->fileExists($path);
+
+        // Time has passed since the copy was made, and it will be the only one.
+        foreach ($this->copies[$path] as $copy) {
+            if (! $this->private->exists($copy) || $this->hash($this->private, $copy) !== ($exists ? $hash : $this->hashes[$path])) {
+                throw new RuntimeException("its private copy {$copy} is missing or different");
+            }
+
+            $this->giveAccess($copy);
+        }
+
+        if ($exists && (! $this->public->delete($path) || $this->public->exists($path))) {
+            throw new RuntimeException('it was copied, but the public file could not be deleted');
+        }
+
+        return $exists;
+    }
+
+    /**
+     * Files at the root of the public disk this run has not dealt with, such as
+     * old imports and images of assets that were deleted for good. Nothing
+     * tells whether they are internal, so they are only counted.
      *
+     * @return list<string>
+     */
+    private function unhandledRootFiles(): array
+    {
+        return array_values(array_filter($this->public->files(), fn (string $path): bool => $path !== self::SHIPPED_FILE
+            && ! str_starts_with($path, '.')
+            && ! isset($this->copies[$path])
+            && ! isset($this->failures[$path])
+            && ! isset($this->unclear[$path])));
+    }
+
+    /**
+     * Public files that records of this command still name, because an update
+     * failed, a record was saved since it was read or its text names the file
+     * where securedHtml() does not look, such as in a srcset.
+     *
+     * @param  list<string>  $paths
      * @return array<string, string> public path => where it is named
      */
-    private function remainingReferences(): array
+    private function remainingReferences(array $paths): array
     {
         $references = [];
 
-        $this->eachRecord(function (string $model, int $id, array $values) use (&$references): void {
+        $this->eachRecord(function (string $model, int $id, array $values) use ($paths, &$references): void {
+            if ($this->dryRun) {
+                $values = $this->securedValues($model, $id, $values);
+            }
+
             foreach (self::PATH_COLUMNS as [$owner, $column, $folder]) {
                 $path = $owner === $model ? (string) $values[$column] : '';
 
@@ -638,6 +787,10 @@ class SecureFiles extends Command
             }
 
             foreach (RichTextImages::FIELDS[$model][1] ?? [] as $column) {
+                foreach (self::pathsNamedIn((string) $values[$column], $paths) as $path) {
+                    $references[$path] = class_basename($model).' '.$id;
+                }
+
                 HtmlAttributes::rewrite((string) $values[$column], function (string $tag, array $attributes) use ($model, $id, &$references): array {
                     foreach ($this->publicReferences($attributes) as $path) {
                         $references[$path] = class_basename($model).' '.$id;
@@ -646,9 +799,34 @@ class SecureFiles extends Command
                     return [];
                 });
             }
-        });
+        }, anyText: true);
 
         return $references;
+    }
+
+    /**
+     * The paths whose public address is anywhere in the text, however it is
+     * encoded.
+     *
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    private static function pathsNamedIn(string $text, array $paths): array
+    {
+        $texts = [$text];
+
+        // A few layers, such as a style in an attribute or HTML in JSON.
+        for ($layer = 1; $layer <= 3; $layer++) {
+            $text = str_replace('\/', '/', $text);
+            $texts[] = $text;
+            $texts[] = $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5);
+            $texts[] = $text = rawurldecode($text);
+        }
+
+        // The private route's name ends like the public one.
+        $all = str_replace('/priv-storage/', '/', implode("\n", array_unique($texts)));
+
+        return str_contains($all, 'storage/') ? array_values(array_filter($paths, fn (string $path): bool => str_contains($all, 'storage/'.$path))) : [];
     }
 
     /**
@@ -682,18 +860,19 @@ class SecureFiles extends Command
                 // Uploads other records name by path are on the private disk, but the Trust Center shows the report logo from the public one.
                 $isPath = $table === 'settings';
 
-                // Slashes are escaped in JSON; "_" matches the backslash.
                 DB::table($table)->select($column)->whereNotNull($column)
-                    ->unless($isPath, fn (Builder $query) => $query->where(fn (Builder $query) => $query->where($column, 'like', '%storage/%')->orWhere($column, 'like', '%storage_/%')))
+                    ->unless($isPath, fn (Builder $query) => $query->where($column, 'like', '%storage%'))
                     ->cursor()
                     ->each(function (object $row) use ($column, $table, $isPath, $paths, &$references): void {
                         $value = str_replace('\/', '/', (string) $row->{$column});
-                        $text = $value.' '.rawurldecode(html_entity_decode($value, ENT_QUOTES | ENT_HTML5));
+                        $named = self::pathsNamedIn($value, $paths);
 
-                        foreach ($paths as $path) {
-                            if (str_contains($text, 'storage/'.$path) || $isPath && ($value === $path || str_contains($value, '"'.$path.'"'))) {
-                                $references[$path] ??= "{$table}.{$column}";
-                            }
+                        if ($isPath) {
+                            array_push($named, ...array_filter($paths, fn (string $path): bool => $value === $path || str_contains($value, '"'.$path.'"')));
+                        }
+
+                        foreach ($named as $path) {
+                            $references[$path] ??= "{$table}.{$column}";
                         }
                     });
             }

@@ -119,6 +119,9 @@ class ExportAuditEvidenceJob implements ShouldQueue
 
         $dataRequests = $dataRequestsQuery->get();
 
+        // Nobody is signed in here; the PDFs show the images this user may see.
+        $exportedBy = User::find($this->userId);
+
         Log::info("Found {$dataRequests->count()} data requests to export");
 
         // Directory/key prefix for exports
@@ -176,6 +179,7 @@ class ExportAuditEvidenceJob implements ShouldQueue
             $pdfData = [
                 'audit' => $audit,
                 'dataRequest' => $dataRequest,
+                'exportedBy' => $exportedBy,
             ];
 
             // Check if using many-to-many relationship

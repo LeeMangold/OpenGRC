@@ -12,6 +12,7 @@ use App\Filament\Resources\AssetResource\Pages\ViewAsset;
 use App\Filament\Resources\ControlResource\Pages\CreateControl;
 use App\Filament\Resources\ControlResource\Pages\EditControl;
 use App\Filament\Resources\ControlResource\Pages\ViewControl;
+use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
 use App\Filament\Resources\PolicyResource\Pages\CreatePolicy;
 use App\Filament\Resources\PolicyResource\Pages\EditPolicy;
 use App\Filament\Resources\PolicyResource\Pages\ViewPolicy;
@@ -29,10 +30,12 @@ use App\Models\Program;
 use App\Models\Standard;
 use App\Models\User;
 use App\Services\RichTextImages;
+use App\Services\StoredPath;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -255,7 +258,9 @@ class PrivateRecordFilesTest extends TestCase
     {
         Storage::disk('public')->put('control-images/old.png', $this->png());
         $url = Storage::disk('public')->url('control-images/old.png');
-        $control = Control::factory()->create(['description' => '<p>a</p><img src="'.$url.'" data-id="control-images/old.png">']);
+        $control = Control::factory()->create(['description' => '<p>a</p><img src="'.$url.'" data-id="control-images/old.png"><img src="/storage/control-images/both.png">']);
+        Storage::disk('public')->put('control-images/both.png', $this->png());
+        Storage::disk('private')->put('control-images/both.png', 'another image');
         $this->actingAs($this->userWith(['List Controls', 'Read Controls', 'Update Controls']));
 
         $page = Livewire::test(EditControl::class, ['record' => $control->id])->assertOk();
@@ -264,6 +269,68 @@ class PrivateRecordFilesTest extends TestCase
 
         $this->assertSame('Changed', $control->fresh()->title);
         $this->assertStringContainsString('<img src="'.$url.'" data-id="control-images/old.png"', $control->fresh()->description);
+        $this->assertStringContainsString('<img src="/storage/control-images/both.png"', $control->fresh()->description);
+    }
+
+    /**
+     * Open the edit page of a control, let the command move the files, and save.
+     */
+    protected function savedAfterTheMove(string $html): string
+    {
+        $control = Control::factory()->create(['description' => $html]);
+        $this->actingAs($this->userWith(['List Controls', 'Read Controls', 'Update Controls']));
+        $page = Livewire::test(EditControl::class, ['record' => $control->id])->assertOk();
+
+        $this->artisan('opengrc:secure-files')->assertSuccessful();
+        $page->fillForm(['title' => 'Changed'])->call('save')->assertHasNoErrors();
+
+        $this->assertSame('Changed', $control->fresh()->title);
+
+        return (string) $control->fresh()->description;
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function movedImages(): array
+    {
+        $url = '/storage/control-images/a.png';
+
+        return [
+            'image' => ['control-images/a.png', '<img src="'.$url.'">', '~<img src="/media/(control-images/a\.png)"~'],
+            'image with the name of the editor' => ['control-images/a.png', '<img src="'.$url.'" data-id="control-images/a.png">', '~<img src="/media/(control-images/a\.png)" data-id="\1"~'],
+            'absolute address' => ['control-images/a.png', '<img src="https://old.example'.$url.'">', '~<img src="/media/(control-images/a\.png)"~'],
+            'link' => ['control-images/a.png', '<p><a href="'.$url.'">x</a></p>', '~href="/media/(control-images/a\.png)"~'],
+            'from another folder' => ['policy-images/a.png', '<img src="/storage/policy-images/a.png" data-id="policy-images/a.png">', '~<img src="/media/(control-images/a\.png)" data-id="\1"~'],
+            'name that could not be kept' => ['control-images/my image.png', '<img src="/storage/control-images/my%20image.png">', '~<img src="/media/(control-images/my-image-[0-9a-f]{16}\.png)"~'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('movedImages')]
+    public function a_form_that_was_open_while_the_files_moved_saves_their_new_address(string $file, string $html, string $expected): void
+    {
+        Storage::disk('public')->put($file, $this->png());
+
+        $saved = $this->savedAfterTheMove('<p>a</p>'.$html);
+
+        $this->assertSame(1, preg_match($expected, $saved, $matches), $saved);
+        $this->assertStringNotContainsString('/storage/', $saved);
+        $this->get('/media/'.$matches[1])->assertOk();
+    }
+
+    #[Test]
+    public function an_old_address_stays_if_the_private_copy_is_missing_or_not_certain(): void
+    {
+        Storage::disk('public')->put('control-images/two.png', $this->png());
+        Storage::disk('private')->put('control-images/two.png', 'another image');
+        Storage::disk('private')->put('control-images/logo.png', $this->png());
+
+        $saved = $this->savedAfterTheMove('<img src="/storage/control-images/gone.png"><img src="/storage/control-images/two.png"><img src="/storage/trust-center/logo.png">');
+
+        foreach (['control-images/gone.png', 'control-images/two.png', 'trust-center/logo.png'] as $path) {
+            $this->assertStringContainsString('src="/storage/'.$path.'"', $saved);
+        }
     }
 
     // ---------------------------------------------------------------
@@ -431,13 +498,110 @@ class PrivateRecordFilesTest extends TestCase
     #[Test]
     public function each_image_folder_follows_its_record_type(): void
     {
-        foreach (RichTextImages::FIELDS as $model => [$folder]) {
+        // Access to a response depends on the response, see the tests below.
+        foreach (Arr::except(RichTextImages::FIELDS, DataRequestResponse::class) as $model => [$folder]) {
             $path = $folder[0].'a.png';
             Storage::disk('private')->put($path, $this->png());
             $label = Str::plural(class_basename($model));
 
             $this->actingAs($this->userWith(["List {$label}"]))->get('/media/'.$path)->assertOk();
             $this->actingAs($this->userWith(['Read Risks']))->get('/media/'.$path)->assertNotFound();
+        }
+    }
+
+    /**
+     * @param  list<string>  $images
+     */
+    protected function response(array $images, ?User $requestee = null): DataRequestResponse
+    {
+        $html = '';
+
+        foreach ($images as $image) {
+            Storage::disk('private')->put('data-request-response-images/'.$image, $this->png());
+            $html .= '<img src="/media/data-request-response-images/'.$image.'">';
+        }
+
+        return DataRequestResponse::factory()->create([
+            'data_request_id' => DataRequest::factory()->create()->id,
+            'requestee_id' => ($requestee ?? User::factory()->create())->id,
+            'response' => $html,
+        ]);
+    }
+
+    #[Test]
+    public function a_requestee_cannot_open_the_image_of_another_response_by_naming_it(): void
+    {
+        [$victim, $attacker] = User::factory()->count(2)->create()->all();
+        $this->response(['victim.png'], $victim);
+        $own = $this->response(['own.png'], $attacker);
+        $folder = '/media/data-request-response-images/';
+
+        $this->actingAs($victim)->get($folder.'victim.png')->assertOk();
+        $this->get($folder.'own.png')->assertNotFound();
+
+        $this->actingAs($attacker)->get($folder.'victim.png')->assertNotFound();
+        $own->update(['response' => $own->response.'<img src="'.$folder.'victim.png">']);
+        $this->get($folder.'victim.png')->assertNotFound();
+        $this->get($folder.'own.png')->assertOk();
+    }
+
+    #[Test]
+    public function a_response_image_opens_for_those_who_may_read_the_response(): void
+    {
+        $response = $this->response(['a.png']);
+        $url = '/media/data-request-response-images/a.png';
+        $subscribed = $this->userWith(['Read DataRequestResponses']);
+        $response->subscribe($subscribed);
+        $mentioned = $this->userWith(['Read DataRequestResponses']);
+        $response->comment('<span data-type="mention" data-id="'.$mentioned->id.'">@x</span>', User::factory()->create());
+
+        foreach ([$subscribed, $mentioned, $this->userWith(['Read DataRequests'])] as $reader) {
+            $this->actingAs($reader)->get($url)->assertOk();
+        }
+
+        foreach ([['Read DataRequestResponses'], ['List DataRequestResponses'], ['Create DataRequestResponses'], ['List DataRequests']] as $permissions) {
+            $this->actingAs($this->userWith($permissions))->get($url)->assertNotFound();
+        }
+
+        // Subscribed without the permission to read responses.
+        $follower = User::factory()->create();
+        $response->subscribe($follower);
+        $this->actingAs($follower)->get($url)->assertNotFound();
+    }
+
+    #[Test]
+    public function the_data_request_page_shows_the_image_of_its_response(): void
+    {
+        $response = $this->response(['a.png']);
+        $this->actingAs($this->userWith(['List DataRequests', 'Read DataRequests']));
+
+        Livewire::test(ViewDataRequest::class, ['record' => $response->data_request_id])
+            ->assertOk()->assertSeeHtml('src="/media/data-request-response-images/a.png"');
+    }
+
+    #[Test]
+    public function a_response_image_no_response_names_opens_for_nobody(): void
+    {
+        $this->response(['a.png'])->update(['response' => 'a.png']);
+        $this->actingAs($this->userWith(['List DataRequests', 'Read DataRequests', 'List DataRequestResponses', 'Read DataRequestResponses']))
+            ->get('/media/data-request-response-images/a.png')->assertNotFound();
+    }
+
+    #[Test]
+    public function an_unfinished_copy_is_not_served(): void
+    {
+        $this->actingAs($this->userWith(['List Controls', 'Read Controls', 'Read Policies']));
+
+        foreach (['control-images/', 'policies/'] as $folder) {
+            foreach (['a.png' => true, StoredPath::STAGING_PREFIX.'a.png' => false] as $name => $served) {
+                Storage::disk('private')->put($folder.$name, $this->png());
+                Policy::factory()->create(['document_path' => $folder.$name]);
+
+                foreach (['/media/', '/app/priv-storage/'] as $route) {
+                    $this->get($route.$folder.$name)->assertStatus($served ? 200 : 404);
+                }
+                $this->assertSame($served, StoredPath::link($folder.$name, [$folder]) !== null);
+            }
         }
     }
 

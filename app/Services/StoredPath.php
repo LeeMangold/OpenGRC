@@ -63,6 +63,9 @@ class StoredPath
     /** Asset images uploaded by older versions are at the disk root. */
     public const ASSET_IMAGES = ['asset-images/'];
 
+    /** Name of a copy opengrc:secure-files has not finished. No route or record may use it. */
+    public const STAGING_PREFIX = '.secure-files-';
+
     /**
      * The disk uploads are stored on: private, or the cloud disk chosen in the
      * storage settings.
@@ -247,6 +250,60 @@ class StoredPath
         }
 
         return null;
+    }
+
+    /**
+     * Whether older versions stored files of internal records at this path of
+     * the public disk: at its root or in one of their folders.
+     */
+    public static function wasPublic(string $path): bool
+    {
+        $folders = array_merge(self::POLICY_DOCUMENTS, self::ASSET_IMAGES, ...array_column(RichTextImages::FIELDS, 0));
+
+        return StoredFileAuthorizer::normalizePath($path) !== null
+            && ! str_contains('/'.$path, '/.')
+            && (! str_contains($path, '/') || Str::startsWith($path, $folders));
+    }
+
+    /**
+     * The paths an address may mean on the public disk. The host may be any
+     * this installation once had, so only the path counts.
+     *
+     * @return list<string>
+     */
+    public static function publicPathsIn(string $url): array
+    {
+        if (preg_match('~^\s*(?:(?:https?:)?//[^/?#]*)?((?:/|(?![a-z][a-z0-9+.-]*:))[^?#]*)~i', $url, $matches) !== 1) {
+            return [];
+        }
+
+        $path = Str::start(rtrim($matches[1]), '/');
+        $paths = [];
+
+        for ($at = strpos($path, '/storage/'); $at !== false; $at = strpos($path, '/storage/', $at + 1)) {
+            $file = substr($path, $at + strlen('/storage/'));
+            array_push($paths, rawurldecode($file), $file);
+        }
+
+        return $paths;
+    }
+
+    /**
+     * The names opengrc:secure-files gives a public file in a private folder,
+     * best first. They depend only on the file, so a later run finds the same
+     * ones.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function privateNames(string $path, string $folder, string $hash): array
+    {
+        $name = Str::startsWith($path, $folder) ? substr($path, strlen($folder)) : basename($path);
+        $extension = preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($name, PATHINFO_EXTENSION));
+        $stem = trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', pathinfo($name, PATHINFO_FILENAME)), '-');
+        $unique = $folder.($stem === '' ? '' : Str::limit($stem, 60, '').'-').substr($hash, 0, 16).($extension === '' ? '' : '.'.$extension);
+
+        // Other names would need encoding in an address, and /media refuses "..".
+        return preg_match('~^[A-Za-z0-9](?!.*\.\.)[A-Za-z0-9._/-]*$~', $name) === 1 ? [$folder.$name, $unique] : [$unique];
     }
 
     /**
