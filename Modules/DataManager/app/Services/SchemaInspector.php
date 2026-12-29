@@ -175,7 +175,7 @@ class SchemaInspector
     }
 
     /**
-     * Get BelongsToMany relationships that can be exported/imported.
+     * Get BelongsToMany relationships that can be exported. An import ignores them.
      *
      * @param  class-string<Model>  $modelClass
      */

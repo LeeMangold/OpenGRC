@@ -3,6 +3,7 @@
 namespace Modules\DataManager\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class RelationshipResolver
 {
@@ -45,39 +46,6 @@ class RelationshipResolver
             ->first();
 
         return $record ? (int) $record->getKey() : null;
-    }
-
-    /**
-     * Resolve ManyToMany relationships from comma-separated IDs.
-     *
-     * @param  class-string<Model>  $modelClass
-     * @return array<int> Array of valid IDs
-     */
-    public function resolveManyToManyByIds(string $modelClass, mixed $values, string $separator = ','): array
-    {
-        if ($values === null || $values === '') {
-            return [];
-        }
-
-        // Handle if already an array
-        if (is_array($values)) {
-            $ids = array_map('intval', $values);
-        } else {
-            $ids = array_map('intval', array_map('trim', explode($separator, (string) $values)));
-        }
-
-        // Filter out zeros and invalid values
-        $ids = array_filter($ids, fn ($id) => $id > 0);
-
-        if (empty($ids)) {
-            return [];
-        }
-
-        // Verify records exist and return only valid IDs
-        return $modelClass::query()
-            ->whereIn('id', $ids)
-            ->pluck('id')
-            ->toArray();
     }
 
     /**
@@ -145,7 +113,7 @@ class RelationshipResolver
     /**
      * Format relationship IDs for export as comma-separated string.
      *
-     * @param  \Illuminate\Support\Collection|array  $relatedRecords
+     * @param  Collection|array  $relatedRecords
      */
     public function formatForExport($relatedRecords): string
     {

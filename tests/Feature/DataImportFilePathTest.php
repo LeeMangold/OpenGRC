@@ -284,8 +284,8 @@ class DataImportFilePathTest extends TestCase
     }
 
     /**
-     * Rows are matched on code, email and name before id, so the id column does
-     * not decide which record already has the file.
+     * A row whose id is unknown is matched on its name, so the id column does not
+     * decide which record already has the file.
      */
     #[Test]
     public function the_record_that_is_updated_decides_which_file_it_has(): void
@@ -294,7 +294,7 @@ class DataImportFilePathTest extends TestCase
         $own = $this->vendorDocument('vendor-documents/own.pdf');
 
         $this->assertRefused($this->import('vendor_documents', $this->csv([
-            'id' => $victim->id, 'vendor_id' => $own->vendor_id, 'document_type' => 'other', 'name' => $own->name,
+            'id' => $victim->id + 100, 'vendor_id' => $own->vendor_id, 'document_type' => 'other', 'name' => $own->name,
             'status' => 'pending', 'file_name' => 'x', 'file_path' => $victim->file_path,
         ])), 'another record');
         $this->assertSame('vendor-documents/own.pdf', $own->fresh()->file_path);

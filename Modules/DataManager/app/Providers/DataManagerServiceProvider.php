@@ -68,8 +68,7 @@ class DataManagerServiceProvider extends ServiceProvider
             return new ImportService(
                 $app->make(EntityRegistry::class),
                 $app->make(SchemaInspector::class),
-                $app->make(EnumResolver::class),
-                $app->make(RelationshipResolver::class)
+                $app->make(EnumResolver::class)
             );
         });
     }

@@ -2,10 +2,12 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Services\RecordOwnerImportGuard;
 use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use League\Csv\Reader;
 
@@ -14,8 +16,7 @@ class ImportService
     public function __construct(
         protected EntityRegistry $entityRegistry,
         protected SchemaInspector $schemaInspector,
-        protected EnumResolver $enumResolver,
-        protected RelationshipResolver $relationshipResolver
+        protected EnumResolver $enumResolver
     ) {}
 
     /**
@@ -132,7 +133,6 @@ class ImportService
 
         // The mapping comes from the browser and models are unguarded, so only the offered fields count.
         $fields = $this->schemaInspector->getImportableFields($modelClass);
-        $relationships = $this->schemaInspector->getManyToManyRelationships($modelClass);
 
         $reader = Reader::createFromPath($filePath);
         $reader->setHeaderOffset(0);
@@ -147,12 +147,10 @@ class ImportService
             foreach ($reader->getRecords() as $rowIndex => $row) {
                 try {
                     $data = $this->mapRowToData($row, $columnMapping, $fields);
-                    $relationshipData = $this->extractRelationshipData($row, $columnMapping, $relationships);
 
                     $this->validateRow($data, $fields);
 
-                    $record = $this->upsertRecord($modelClass, $data, $fields);
-                    $this->syncRelationships($record, $relationshipData);
+                    $record = $this->upsertRecord($modelClass, $data);
 
                     $result->addSuccess($rowIndex, (int) $record->getKey());
                 } catch (\Exception $e) {
@@ -173,9 +171,11 @@ class ImportService
             } else {
                 DB::commit();
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            $result->setCriticalError($e->getMessage());
+            report($e);
+            $result->setRolledBack(true);
+            $result->setCriticalError('The import stopped because of an unexpected error. No changes were saved.');
         }
 
         return $result;
@@ -208,38 +208,6 @@ class ImportService
             $field = $fields[$dbField];
 
             $data[$dbField] = $this->convertValue($rawValue, $field);
-        }
-
-        return $data;
-    }
-
-    /**
-     * Extract many-to-many relationship data from a row.
-     *
-     * @param  array<string, string>  $row
-     * @param  array<int, string|null>  $mapping
-     * @param  array<string, array>  $relationships
-     * @return array<string, array<int>>
-     */
-    protected function extractRelationshipData(array $row, array $mapping, array $relationships): array
-    {
-        $data = [];
-
-        foreach ($relationships as $relationName => $relationConfig) {
-            $columnName = $relationName.'_ids';
-
-            // Find if this relationship is in the mapping
-            foreach ($row as $header => $value) {
-                if ($this->normalizeFieldName($header) === $this->normalizeFieldName($columnName)) {
-                    // Parse comma-separated IDs
-                    $data[$relationName] = $this->relationshipResolver->resolveManyToManyByIds(
-                        $relationConfig['model'] ?? '',
-                        $value
-                    );
-
-                    break;
-                }
-            }
         }
 
         return $data;
@@ -375,70 +343,80 @@ class ImportService
      *
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data
-     * @param  array<string, array>  $fields
      */
-    protected function upsertRecord(string $modelClass, array $data, array $fields): Model
+    protected function upsertRecord(string $modelClass, array $data): Model
     {
-        // Find unique identifier fields for upsert
-        $uniqueFields = $this->getUniqueFields($modelClass, $data);
-        $record = empty($uniqueFields) ? null : $modelClass::where($uniqueFields)->first();
+        $record = $this->findRecord($modelClass, $data);
 
+        app(RecordOwnerImportGuard::class)->check($data, $record);
         app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
 
         // Update the record that was checked, not the result of a second lookup.
         if ($record !== null) {
-            $record->fill($data)->save();
+            $record->fill(Arr::except($data, 'id'))->save();
 
             return $record;
-        }
-
-        if (! empty($uniqueFields)) {
-            return $modelClass::updateOrCreate($uniqueFields, $data);
         }
 
         return $modelClass::create($data);
     }
 
     /**
-     * Get unique field values for upsert lookup.
+     * Find the existing record a row is for, or null when it is for a new one.
      *
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     *
+     * @throws \InvalidArgumentException when the row does not say which record it is for
      */
-    protected function getUniqueFields(string $modelClass, array $data): array
+    protected function findRecord(string $modelClass, array $data): ?Model
     {
-        // Common unique identifiers in priority order
-        $uniqueCandidates = ['code', 'email', 'name'];
-
-        foreach ($uniqueCandidates as $field) {
-            $value = $data[$field] ?? null;
-            if ($value !== null && $value !== '') {
-                return [$field => $value];
-            }
-        }
-
-        // If 'id' is provided, use it for update
         $id = $data['id'] ?? null;
-        if ($id !== null) {
-            return ['id' => $id];
+        $record = $id === null ? null : $modelClass::find($id);
+        $key = $this->getNaturalKey($data);
+
+        if ($key !== null && $record !== null) {
+            // An export keeps spaces around a value, which reading the file removed.
+            $hasSameKey = trim((string) $record->getRawOriginal($key)) === (string) $data[$key]
+                || $modelClass::whereKey($id)->where($key, $data[$key])->exists();
+
+            if (! $hasSameKey) {
+                throw new \InvalidArgumentException("The id in this row belongs to a record with a different {$key}.");
+            }
+        } elseif ($key !== null) {
+            $query = $modelClass::where($key, $data[$key]);
+            $parentColumn = RecordOwnerImportGuard::parentColumn($modelClass);
+
+            // Two owners can each have a record of the same name.
+            if ($parentColumn !== null && isset($data[$parentColumn])) {
+                $query->where($parentColumn, $data[$parentColumn]);
+            }
+
+            $matches = $query->limit(2)->get();
+
+            if ($matches->count() > 1) {
+                throw new \InvalidArgumentException("More than one record has this {$key}. Add the id column to say which one the row is for.");
+            }
+
+            $record = $matches->first();
         }
 
-        return [];
+        if ($record === null && $id !== null && $modelClass::withoutGlobalScopes()->whereKey($id)->exists()) {
+            throw new \InvalidArgumentException('The id in this row belongs to a deleted record.');
+        }
+
+        return $record;
     }
 
     /**
-     * Sync many-to-many relationships.
+     * Get the column that identifies the row's record besides its id.
      *
-     * @param  array<string, array<int>>  $relationshipData
+     * @param  array<string, mixed>  $data
      */
-    protected function syncRelationships(Model $record, array $relationshipData): void
+    protected function getNaturalKey(array $data): ?string
     {
-        foreach ($relationshipData as $relationName => $ids) {
-            if (method_exists($record, $relationName)) {
-                $record->{$relationName}()->sync($ids);
-            }
-        }
+        // Common unique identifiers in priority order
+        return Arr::first(['code', 'email', 'name'], fn (string $field): bool => ! in_array($data[$field] ?? null, [null, ''], true));
     }
 }
 
