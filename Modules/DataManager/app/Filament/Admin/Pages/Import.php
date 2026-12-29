@@ -141,6 +141,7 @@ class Import extends Page implements HasForms
                     ->schema([
                         FileUpload::make('upload_file')
                             ->label('CSV File')
+                            ->storeFiles(false)
                             ->required()
                             // ->acceptedFileTypes(['text/csv'])
                             // ->rules([])

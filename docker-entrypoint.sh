@@ -95,6 +95,11 @@ if [ "$USER_COUNT" = "0" ]; then
     php artisan storage:link
 fi
 
+# Move uploads of internal records that older versions stored in public storage.
+# Must run before the permissions of the storage directories are set below.
+php artisan opengrc:secure-files \
+    || echo "Warning: some uploaded files are still in public storage. To try again, run: php artisan opengrc:secure-files" >&2
+
 # Clear and cache config for production
 echo "Caching configuration..."
 php artisan config:cache

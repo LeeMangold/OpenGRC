@@ -11,7 +11,6 @@ use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
 use App\Models\Policy;
-use App\Models\Program;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
@@ -46,7 +45,8 @@ class StoredFileAuthorizer
 
     /**
      * Return the path in canonical form, or null when it is not a safe
-     * relative path (empty, absolute, traversal, backslash, null byte).
+     * relative path (empty, absolute, traversal, backslash, null byte) or an
+     * unfinished copy.
      */
     public static function normalizePath(string $path): ?string
     {
@@ -55,7 +55,7 @@ class StoredFileAuthorizer
         }
 
         foreach (explode('/', $path) as $segment) {
-            if ($segment === '' || $segment === '.' || $segment === '..') {
+            if ($segment === '' || $segment === '.' || $segment === '..' || str_starts_with($segment, StoredPath::STAGING_PREFIX)) {
                 return null;
             }
         }
@@ -108,13 +108,18 @@ class StoredFileAuthorizer
                 ->contains(fn (SurveyAttachment $attachment): bool => $this->canViewSurveyAttachment($user, $attachment));
         }
 
-        $imageOwner = $this->richTextImageOwner($path);
+        if (StoredPath::isInside($path, StoredPath::RESPONSE_IMAGES)) {
+            return $this->canViewResponseImage($user, $path);
+        }
+
+        $imageOwner = RichTextImages::ownerOf($path);
 
         if ($imageOwner !== null) {
             // Rich text images. They are reachable before the record is saved,
             // and the text is client-written, so it cannot prove ownership; the
             // owners' policies are permission-only, so use the class rule.
-            return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], $imageOwner);
+            return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], $imageOwner)
+                || $this->isShownToRequestee($user, $path);
         }
 
         if (StoredPath::isInside($path, StoredPath::APPLICATION_LOGOS)) {
@@ -126,7 +131,7 @@ class StoredFileAuthorizer
         }
 
         if (StoredPath::isInside($path, StoredPath::POLICY_DOCUMENTS)) {
-            return $this->anyViewable($user, $this->exactMatches(Policy::query(), 'document_path', $path));
+            return $this->anyViewable($user, $this->exactMatches(Policy::withTrashed(), 'document_path', $path));
         }
 
         if (StoredPath::isInside($path, StoredPath::REPORT_ASSETS)) {
@@ -147,8 +152,8 @@ class StoredFileAuthorizer
             return $attachments->contains(fn (FileAttachment $attachment): bool => $this->canViewFileAttachment($user, $attachment));
         }
 
-        // Asset images use Filament's default directory (the disk root).
-        return $this->anyViewable($user, $this->exactMatches(Asset::query(), 'image_url', $path));
+        // Asset images. Older ones are at the disk root too.
+        return $this->anyViewable($user, $this->exactMatches(Asset::withTrashed(), 'image_url', $path));
     }
 
     /**
@@ -178,18 +183,52 @@ class StoredFileAuthorizer
     }
 
     /**
-     * The record type whose rich text editors store images in the path's folder.
-     *
-     * @return class-string<Model>|null
+     * Who may read a response depends on the response, and its text is
+     * client-written, so naming an image proves nothing: the user must be
+     * allowed to read every response that names it.
      */
-    private function richTextImageOwner(string $path): ?string
+    private function canViewResponseImage(User $user, string $path): bool
     {
-        return match (true) {
-            StoredPath::isInside($path, StoredPath::PROGRAM_IMAGES) => Program::class,
-            StoredPath::isInside($path, StoredPath::POLICY_IMAGES) => Policy::class,
-            StoredPath::isInside($path, StoredPath::CONTROL_IMAGES) => Control::class,
-            default => null,
-        };
+        $responses = DataRequestResponse::whereRaw("response LIKE ? ESCAPE '!'", ['%'.$this->escapeLike($path).'%'])
+            ->get()
+            ->filter(fn (DataRequestResponse $response): bool => str_contains((string) $response->response, $path));
+
+        return $responses->isNotEmpty()
+            && $responses->every(fn (DataRequestResponse $response): bool => $this->canViewResponse($user, $response));
+    }
+
+    /**
+     * The requestee may update the response without any read permission, and the
+     * data request's pages show its responses.
+     */
+    private function canViewResponse(User $user, DataRequestResponse $response): bool
+    {
+        return Gate::forUser($user)->any(['view', 'update'], $response)
+            || $this->canView($user, DataRequest::find($response->data_request_id));
+    }
+
+    /**
+     * The response page shows a requestee the texts below without any read
+     * permission. The response is theirs to write, so it can't give access to
+     * the images of another record type.
+     */
+    private function isShownToRequestee(User $user, string $path): bool
+    {
+        return DataRequestResponse::where('requestee_id', $user->id)->lazyById()->contains(function (DataRequestResponse $response) use ($path): bool {
+            $request = DataRequest::find($response->data_request_id);
+            $items = $request === null ? collect() : $request->auditItems->concat([$request->auditItem]);
+            $texts = [$request?->details];
+
+            foreach ($items->pluck('auditable')->filter() as $auditable) {
+                $texts[] = $auditable->getAttribute('details') ?? $auditable->getAttribute('description');
+
+                if ($auditable instanceof Control) {
+                    $texts = [...$texts, ...$auditable->implementations->pluck('details')];
+                }
+            }
+
+            return collect($texts)->contains(fn (?string $text): bool => str_contains((string) $text, RichTextImages::url($path)));
+        });
     }
 
     public function canViewSurveyAttachment(User $user, SurveyAttachment $attachment): bool
@@ -243,12 +282,7 @@ class StoredFileAuthorizer
 
         $response = DataRequestResponse::find($attachment->data_request_response_id);
 
-        // The requestee may update the response without any read permission, and
-        // works with its attachments there. The data request's view page lists
-        // its responses' attachments.
-        return $response !== null
-            && (Gate::forUser($user)->any(['view', 'update'], $response)
-                || $this->canView($user, DataRequest::find($response->data_request_id)));
+        return $response !== null && $this->canViewResponse($user, $response);
     }
 
     private function canView(User $user, ?Model $record): bool

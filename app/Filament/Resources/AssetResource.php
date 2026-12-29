@@ -12,6 +12,7 @@ use App\Filament\Resources\AssetResource\RelationManagers\ImplementationsRelatio
 use App\Filament\Resources\AssetResource\RelationManagers\RisksRelationManager;
 use App\Models\Asset;
 use App\Models\User;
+use App\Services\StoredPath;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -435,7 +436,7 @@ class AssetResource extends Resource
                         TagsInput::make('tags')
                             ->columnSpanFull(),
 
-                        FileUpload::make('image_url')
+                        StoredPath::privateUpload(FileUpload::make('image_url'), 'asset-images', StoredPath::assetImageLink(...))
                             ->preventFilePathTampering()
                             ->image()
                             ->label('Asset Image')
@@ -1066,6 +1067,12 @@ class AssetResource extends Resource
                             Group::make([
                                 ImageEntry::make('image_url')
                                     ->hiddenLabel()
+                                    // Anything but an absolute address is taken for a path.
+                                    ->state(function (Asset $record): ?string {
+                                        $link = StoredPath::assetImageLink($record->image_url);
+
+                                        return $link === null ? null : url($link);
+                                    })
                                     ->height(150)
                                     ->grow(false)
                                     ->visible(fn ($state) => ! empty($state)),

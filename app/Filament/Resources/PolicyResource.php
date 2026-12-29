@@ -15,6 +15,8 @@ use App\Filament\Resources\PolicyResource\RelationManagers\ExceptionsRelationMan
 use App\Filament\Resources\PolicyResource\RelationManagers\ImplementationsRelationManager;
 use App\Filament\Resources\PolicyResource\RelationManagers\RisksRelationManager;
 use App\Models\Policy;
+use App\Services\RichTextImages;
+use App\Services\StoredPath;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -59,6 +61,11 @@ class PolicyResource extends Resource
     protected static string|\UnitEnum|null $navigationGroup = 'Entities';
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    public static function documentLink(?string $path): ?string
+    {
+        return StoredPath::link($path, StoredPath::POLICY_DOCUMENTS);
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -130,20 +137,17 @@ class PolicyResource extends Resource
                 Section::make('Policy Content')
                     ->columnSpanFull()
                     ->schema([
-                        RichEditor::make('policy_scope')
-                            ->fileAttachmentsDirectory('policy-images')
+                        RichTextImages::editor(RichEditor::make('policy_scope'), Policy::class)
                             ->label('Policy Scope')
                             ->columnSpanFull()
                             ->helperText('Define the scope and applicability of this policy'),
 
-                        RichEditor::make('purpose')
-                            ->fileAttachmentsDirectory('policy-images')
+                        RichTextImages::editor(RichEditor::make('purpose'), Policy::class)
                             ->label('Purpose')
                             ->columnSpanFull()
                             ->helperText('Explain the purpose and objectives of this policy'),
 
-                        RichEditor::make('body')
-                            ->fileAttachmentsDirectory('policy-images')
+                        RichTextImages::editor(RichEditor::make('body'), Policy::class)
                             ->label('Policy Body')
                             ->columnSpanFull()
                             ->helperText('Main content and requirements of the policy'),
@@ -153,12 +157,12 @@ class PolicyResource extends Resource
                 Section::make('Policy Document')
                     ->columnSpanFull()
                     ->schema([
-                        FileUpload::make('document_path')
+                        StoredPath::privateUpload(FileUpload::make('document_path'), 'policies', self::documentLink(...))
                             ->preventFilePathTampering()
                             ->label('Upload Policy Document')
                             ->acceptedFileTypes(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
                             ->maxSize(10240)
-                            ->directory('policies')
+                            ->openable()
                             ->columnSpanFull()
                             ->helperText('Upload a policy document instead of filling in the fields above (PDF, DOC, DOCX - max 10MB)'),
                     ])
@@ -492,7 +496,8 @@ class PolicyResource extends Resource
                                     ->formatStateUsing(fn ($state) => $state ? 'Document Uploaded' : 'No Document')
                                     ->badge()
                                     ->color(fn ($state) => $state ? 'success' : 'gray')
-                                    ->icon(fn ($state) => $state ? 'heroicon-o-document-check' : 'heroicon-o-document'),
+                                    ->icon(fn ($state) => $state ? 'heroicon-o-document-check' : 'heroicon-o-document')
+                                    ->url(fn (Policy $record): ?string => self::documentLink($record->document_path), shouldOpenInNewTab: true),
                             ]),
                     ])
                     ->collapsible(),

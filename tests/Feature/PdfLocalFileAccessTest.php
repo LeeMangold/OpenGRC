@@ -223,7 +223,12 @@ class PdfLocalFileAccessTest extends TestCase
             ]);
         }
 
-        ExportAuditEvidenceJob::dispatchSync($audit->id, User::factory()->create()->id);
+        return $this->exportedPdf($audit, User::factory()->create());
+    }
+
+    protected function exportedPdf(Audit $audit, User $user): string
+    {
+        ExportAuditEvidenceJob::dispatchSync($audit->id, $user->id);
 
         $file = $this->realFile('framework/testing/'.Str::random(12).'.zip', (string) Storage::disk('s3')->get("exports/audit_{$audit->id}/audit_{$audit->id}_data_requests.zip"));
         $zip = new ZipArchive;
@@ -404,6 +409,79 @@ class PdfLocalFileAccessTest extends TestCase
         setting(['report.logo' => $logo]);
 
         $this->assertEmbeds(self::LEGITIMATE_WIDTH, $this->report('implementation', '<p>Text</p>'));
+    }
+
+    /**
+     * Give a control, its implementation and an audit of them an image of their
+     * own width in each text, and return the PDF the user gets.
+     *
+     * @param  list<string>  $permissions
+     */
+    protected function reportWithPrivateImages(string $report, array $permissions): string
+    {
+        $image = function (string $path, int $width): string {
+            Storage::disk('private')->put($path, $this->png($width));
+
+            return '<img src="/media/'.$path.'">';
+        };
+        $control = Control::factory()->create(['description' => $image('control-images/a.png', 41)]);
+        $implementation = Implementation::factory()->create(['details' => $image('implementation-images/a.png', 43)]);
+        $control->implementations()->attach($implementation);
+
+        if ($report !== 'evidence') {
+            $user = $this->signInWith([...$permissions, 'List Audits', 'Read Audits']);
+            $audit = Audit::factory()->create(['audit_type' => $report, 'status' => WorkflowStatus::INPROGRESS, 'manager_id' => $user->id]);
+            $audited = $report === 'implementations' ? $implementation : $control;
+            AuditItem::factory()->create([
+                'audit_id' => $audit->id,
+                'auditable_id' => $audited->id,
+                'auditable_type' => $audited::class,
+                'auditor_notes' => $image('audit-item-images/a.png', 47),
+            ]);
+
+            return $this->downloaded(Livewire::test(ViewAudit::class, ['record' => $audit->id])->assertOk()->callAction('ReportsButton'));
+        }
+
+        $user = $this->signInWith($permissions);
+        auth()->logout();
+        setting(['storage.driver' => 's3']);
+        Storage::fake('s3');
+        $audit = Audit::factory()->create();
+        $item = AuditItem::factory()->create(['audit_id' => $audit->id, 'auditable_id' => $control->id, 'auditable_type' => Control::class]);
+        $request = DataRequest::factory()->create(['audit_id' => $audit->id, 'audit_item_id' => $item->id, 'code' => 'DR-1', 'details' => $image('data-request-images/a.png', 53)]);
+        DataRequestResponse::factory()->create(['data_request_id' => $request->id, 'response' => $image('data-request-response-images/a.png', 59)]);
+
+        return $this->exportedPdf($audit, $user);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, list<int>>}>
+     */
+    public static function reportsWithPrivateImages(): array
+    {
+        return [
+            'audit' => ['standards', ['Read Controls' => [41], 'Read Implementations' => [43], 'Read AuditItems' => [47]]],
+            'implementation' => ['implementations', ['Read Implementations' => [43], 'Read AuditItems' => [47]]],
+            'evidence export' => ['evidence', ['Read Controls' => [41], 'Read DataRequests' => [53, 59]]],
+        ];
+    }
+
+    /**
+     * @param  array<string, list<int>>  $images  permission => widths of the images it opens
+     */
+    #[Test]
+    #[DataProvider('reportsWithPrivateImages')]
+    public function report_shows_the_private_images_the_exporting_user_may_see(string $report, array $images): void
+    {
+        foreach ([[], ...array_map(fn (string $permission): array => [$permission], array_keys($images))] as $permissions) {
+            $pdf = $this->reportWithPrivateImages($report, $permissions);
+
+            foreach ($images as $permission => $widths) {
+                foreach ($widths as $width) {
+                    in_array($permission, $permissions, true) ? $this->assertEmbeds($width, $pdf) : $this->assertDoesNotEmbed($width, $pdf);
+                }
+            }
+        }
     }
 
     #[Test]
