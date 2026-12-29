@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AuditResource\RelationManagers;
 
 use App\Models\User;
+use App\Services\StoredFileAuthorizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -26,11 +27,12 @@ class AttachmentsRelationManager extends RelationManager
     {
         return $schema
             ->components([
-                TextArea::make('description')
+                Textarea::make('description')
                     ->label('Description')
                     ->columnSpanFull()
                     ->required(),
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->downloadable()
                     ->openable()
                     ->columnSpanFull()
@@ -39,12 +41,13 @@ class AttachmentsRelationManager extends RelationManager
                     ->disk(setting('storage.driver', config('filesystems.default')))
                     ->visibility('private')
                     ->storeFileNamesIn('file_name')
-                    ->getUploadedFileNameForStorageUsing(fn ($file) => $file->getClientOriginalName())
-                    ->deleteUploadedFileUsing(function ($state) {
-                        if ($state) {
-                            Storage::disk(setting('storage.driver', config('filesystems.default')))->delete($state);
-                        }
-                    }),
+                    // This list also shows the audit's response evidence and
+                    // evidence exports, which this field did not store, so link
+                    // by the same rule as the private file route.
+                    ->getUploadedFileUsing(static fn (FileUpload $component, string $file, string|array|null $storedFileNames): ?array => app(StoredFileAuthorizer::class)->allows(auth()->user(), $component->getDiskName(), $file)
+                        ? $component->getUploadedFile($file, $storedFileNames)
+                        : null)
+                    ->getUploadedFileNameForStorageUsing(fn ($file) => $file->getClientOriginalName()),
                 DateTimePicker::make('updated_at')
                     ->label('Uploaded At')
                     ->default(now())
@@ -105,6 +108,7 @@ class AttachmentsRelationManager extends RelationManager
             ->headerActions([
                 ActionGroup::make([
                     Action::make('DownloadDraftReport')
+                        ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                         ->label('Download Draft Report')
                         ->icon('heroicon-o-document')
                         ->action(function ($record) {
@@ -122,6 +126,7 @@ class AttachmentsRelationManager extends RelationManager
                             );
                         }),
                     Action::make('DownloadFinalReport')
+                        ->authorize(fn (): bool => auth()->user()->can('export', $this->getOwnerRecord()))
                         ->label('Download Final Report')
                         ->icon('heroicon-o-document')
                         ->action(function ($record) {

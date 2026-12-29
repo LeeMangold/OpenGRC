@@ -22,6 +22,7 @@ class ListUsers extends ListRecords
     {
         return [
             Action::make('create')
+                ->authorize('create')
                 ->label('Invite New User')
                 ->schema([
                     TextInput::make('name')

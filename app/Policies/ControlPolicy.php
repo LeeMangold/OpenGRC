@@ -44,4 +44,19 @@ class ControlPolicy
     {
         return $user->can('Delete '.Str::plural(class_basename($this->model)));
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $this->restore($user);
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $this->forceDelete($user);
+    }
 }

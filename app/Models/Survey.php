@@ -6,6 +6,7 @@ use App\Casts\SanitizedHtml;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Models\Concerns\Approvable;
+use App\Services\VendorSurveyAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,14 @@ use Spatie\Activitylog\Support\LogOptions;
 class Survey extends Model
 {
     use Approvable, HasFactory, LogsActivity, SoftDeletes;
+
+    /**
+     * Relations that are part of a checklist itself: its template, questions and answers.
+     * Anyone who may view the checklist may see them.
+     *
+     * @var list<string>
+     */
+    public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers'];
 
     protected $fillable = [
         'survey_template_id',
@@ -59,6 +68,16 @@ class Survey extends Model
                 $survey->access_token = Str::random(64);
             }
         });
+
+        // The token link always leads to the current respondent, so whoever had it before must lose it
+        static::updating(function (Survey $survey) {
+            $respondentChanged = VendorSurveyAccess::normalizeEmail($survey->getOriginal('respondent_email'))
+                !== VendorSurveyAccess::normalizeEmail($survey->respondent_email);
+
+            if ($respondentChanged || $survey->isDirty('vendor_id')) {
+                $survey->access_token = Str::random(64);
+            }
+        });
     }
 
     public function template(): BelongsTo
@@ -87,11 +106,16 @@ class Survey extends Model
     }
 
     /**
-     * Scope a query to only include checklists.
+     * Scope a query to only include checklists made from a checklist template. One made
+     * from another template (possible before the template was checked on create) would
+     * expose that template's title and questions as its own.
      */
     public function scopeChecklists(Builder $query): Builder
     {
-        return $query->where('type', SurveyType::INTERNAL_CHECKLIST);
+        return $query->where('type', SurveyType::INTERNAL_CHECKLIST)
+            ->whereIn('survey_template_id', SurveyTemplate::withTrashed()
+                ->where('type', SurveyType::INTERNAL_CHECKLIST)
+                ->select('id'));
     }
 
     /**
@@ -181,7 +205,7 @@ class Survey extends Model
         return URL::temporarySignedRoute(
             'vendor.survey.magic-link',
             now()->addHours($expiryHours),
-            ['survey' => $this->id]
+            ['survey' => $this->id, 'respondent' => VendorSurveyAccess::respondentKey($this)]
         );
     }
 

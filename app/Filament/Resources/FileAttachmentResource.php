@@ -41,6 +41,7 @@ class FileAttachmentResource extends Resource
                     ->required()
                     ->columnSpanFull(),
                 FileUpload::make('file_path')
+                    ->preventFilePathTampering()
                     ->label('File')
                     ->preserveFilenames()
                     ->disk(setting('storage.driver', 'private'))
@@ -88,6 +89,7 @@ class FileAttachmentResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(FileAttachmentExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -97,10 +99,12 @@ class FileAttachmentResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(FileAttachmentExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ]);
     }

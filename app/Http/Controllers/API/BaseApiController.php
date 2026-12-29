@@ -3,7 +3,13 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\RelationAuthorizer;
+use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -28,6 +34,40 @@ abstract class BaseApiController extends Controller
      * Relations to eager load on show
      */
     protected array $showRelations = [];
+
+    /**
+     * Relation paths a caller may request on show via ?with=.
+     * Anything not listed is refused with 422.
+     *
+     * @var list<string>
+     */
+    protected array $allowedWith = [];
+
+    /**
+     * The possible target models of each polymorphic (MorphTo) relation, keyed by the
+     * dotted relation path that ends in the MorphTo segment. A MorphTo relation with no
+     * entry here is never loaded, because its related model can't be resolved statically.
+     *
+     * @var array<string, list<class-string<Model>>>
+     */
+    protected array $morphTargets = [];
+
+    /**
+     * Relation paths that are part of the record itself (owned children with no policy of
+     * their own, such as a checklist's questions and answers). Anyone who may view the
+     * record may load them, without viewAny on the related model.
+     *
+     * @var list<string>
+     */
+    protected array $parentAuthorizedRelations = [];
+
+    /**
+     * The only user columns exposed when a single user is shown as part of a record
+     * (owner, manager, assignee...) to a caller who can't list users.
+     *
+     * @var list<string>
+     */
+    protected const USER_DISPLAY_COLUMNS = ['id', 'name', 'email'];
 
     /**
      * Fields that can be searched
@@ -56,11 +96,12 @@ abstract class BaseApiController extends Controller
     {
         $this->authorize('viewAny', $this->modelClass);
 
-        $query = $this->modelClass::query();
+        $query = $this->baseQuery();
 
         // Eager load relationships
-        if (! empty($this->indexRelations)) {
-            $query->with($this->indexRelations);
+        $relations = $this->authorizedRelations($request, $this->indexRelations);
+        if (! empty($relations)) {
+            $query->with($relations);
         }
 
         // Allow custom query modifications
@@ -69,13 +110,14 @@ abstract class BaseApiController extends Controller
         // Search
         if ($request->has('search') && ! empty($this->searchableFields)) {
             $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                foreach ($this->searchableFields as $field) {
+            $searchableFields = $this->searchableFields($request);
+            $query->where(function ($q) use ($search, $searchableFields) {
+                foreach ($searchableFields as $field) {
                     if (str_contains($field, '.')) {
                         // Handle relationship fields
                         $parts = explode('.', $field);
-                        $relation = $parts[0];
-                        $column = $parts[1];
+                        $column = array_pop($parts);
+                        $relation = implode('.', $parts);
                         $q->orWhereHas($relation, function ($subQuery) use ($column, $search) {
                             $subQuery->where($column, 'like', "%{$search}%");
                         });
@@ -99,6 +141,7 @@ abstract class BaseApiController extends Controller
 
         if ($request->boolean('no_pagination')) {
             $resources = $query->get();
+            $this->relationAuthorizer($request)->dropUndeclaredMorphs($resources, $relations);
 
             return response()->json([
                 'data' => $resources,
@@ -106,6 +149,7 @@ abstract class BaseApiController extends Controller
         }
 
         $resources = $query->paginate($perPage);
+        $this->relationAuthorizer($request)->dropUndeclaredMorphs($resources->getCollection(), $relations);
 
         return response()->json($resources, JsonResponse::HTTP_OK);
     }
@@ -122,9 +166,7 @@ abstract class BaseApiController extends Controller
         $resource = $this->modelClass::create($validatedData);
 
         // Load relationships if specified
-        if (! empty($this->showRelations)) {
-            $resource->load($this->showRelations);
-        }
+        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
 
         return response()->json([
             'message' => $this->resourceName.' created successfully',
@@ -137,22 +179,12 @@ abstract class BaseApiController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $this->authorize('view', $this->modelClass);
+        $resource = $this->baseQuery()->findOrFail($id);
 
-        $query = $this->modelClass::query();
+        $this->authorize('view', $resource);
 
-        // Eager load relationships
-        if (! empty($this->showRelations)) {
-            $query->with($this->showRelations);
-        }
-
-        // Allow loading additional relationships via query param
-        if ($request->has('with')) {
-            $with = explode(',', $request->input('with'));
-            $query->with($with);
-        }
-
-        $resource = $query->findOrFail($id);
+        // Default relations plus any requested via ?with=, each authorized for the caller
+        $this->loadAuthorizedRelations($request, $resource, $this->showRelations, acceptRequested: true);
 
         return response()->json([
             'data' => $resource,
@@ -164,19 +196,23 @@ abstract class BaseApiController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        $resource = $this->modelClass::findOrFail($id);
+        $resource = $this->baseQuery()->findOrFail($id);
 
         $this->authorize('update', $resource);
 
         $validatedData = $this->validateUpdate($request, $resource);
 
+        // The policy judges the record where it is now. Ask again about where it would end up,
+        // so nobody can move a record to a parent they have no say over.
+        $changed = $resource->withoutRelations();
+        $changed->setRawAttributes([...$resource->getAttributes(), ...$validatedData]);
+        $this->authorize('update', $changed);
+
         $resource->update($validatedData);
 
         // Refresh and load relationships
         $resource->refresh();
-        if (! empty($this->showRelations)) {
-            $resource->load($this->showRelations);
-        }
+        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
 
         return response()->json([
             'message' => $this->resourceName.' updated successfully',
@@ -189,7 +225,7 @@ abstract class BaseApiController extends Controller
      */
     public function destroy(int $id): JsonResponse
     {
-        $resource = $this->modelClass::findOrFail($id);
+        $resource = $this->baseQuery()->findOrFail($id);
 
         $this->authorize('delete', $resource);
 
@@ -221,6 +257,169 @@ abstract class BaseApiController extends Controller
             'message' => $this->resourceName.' restored successfully',
             'data' => $resource,
         ], JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * The query every record lookup and listing starts from. Override it to restrict a
+     * controller to a subset of its model's rows (e.g. one survey type).
+     *
+     * @return Builder<Model>
+     */
+    protected function baseQuery(): Builder
+    {
+        return $this->modelClass::query();
+    }
+
+    /**
+     * Load the authorized relations onto a record (see authorizedRelations()), then drop
+     * any polymorphic relation that resolved to an undeclared type. A caller who may write
+     * the record but not read it gets no relations back.
+     *
+     * @param  array<int, string>  $defaults
+     *
+     * @throws AuthorizationException
+     */
+    protected function loadAuthorizedRelations(Request $request, Model $resource, array $defaults, bool $acceptRequested = false): void
+    {
+        if (! $request->user()?->can('view', $resource)) {
+            return;
+        }
+
+        $relations = $this->authorizedRelations($request, $defaults, $acceptRequested);
+
+        if ($relations !== []) {
+            $resource->load($relations);
+            $this->relationAuthorizer($request)->dropUndeclaredMorphs([$resource], $relations);
+        }
+    }
+
+    /**
+     * The searchable fields this caller may search on. A field on a related model is
+     * skipped unless the caller may load that relation (same rule as eager loading), so a
+     * search can't reveal whether a hidden record matches.
+     *
+     * @return list<string>
+     */
+    protected function searchableFields(Request $request): array
+    {
+        $authorizer = $this->relationAuthorizer($request);
+        $fields = [];
+
+        foreach ($this->searchableFields as $field) {
+            if (str_contains($field, '.')) {
+                [$result] = $authorizer->check(substr($field, 0, (int) strrpos($field, '.')));
+
+                if ($result !== 'allowed') {
+                    continue;
+                }
+            }
+
+            $fields[] = $field;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * The rule deciding which relations of this controller's model the caller may load.
+     */
+    private function relationAuthorizer(Request $request): RelationAuthorizer
+    {
+        $user = $request->user();
+
+        return new RelationAuthorizer(
+            $user instanceof User ? $user : null,
+            $this->modelClass,
+            $this->morphTargets,
+            $this->parentAuthorizedRelations,
+            static::USER_DISPLAY_COLUMNS,
+        );
+    }
+
+    /**
+     * The relation paths to eager-load for this request. Every eager load in the API goes
+     * through here.
+     *
+     * Each path is walked segment by segment and the caller must be able to viewAny the
+     * model at every step, unless the parent record's own check covers it (see
+     * RelationAuthorizer). A default relation is cut back silently to the part the caller
+     * may see: the first segment they can't see is dropped with its dotted descendants,
+     * and the segments before it still load. Relations named in ?with= (only when
+     * $acceptRequested) must be listed in $allowedWith: a malformed or unknown name is a
+     * 422 and an unauthorized one a 403.
+     *
+     * @param  array<int, string>  $defaults
+     * @return array<int|string, string|Closure> relation paths, or path => load constraint
+     *
+     * @throws AuthorizationException
+     */
+    protected function authorizedRelations(Request $request, array $defaults, bool $acceptRequested = false): array
+    {
+        $authorizer = $this->relationAuthorizer($request);
+        $relations = $authorizer->permitted($defaults);
+
+        if ($acceptRequested && $request->has('with')) {
+            foreach ($this->requestedRelations($request) as $path) {
+                [$result, , $constraint] = $authorizer->check($path);
+
+                if ($result === 'invalid') {
+                    $this->rejectWith("The relation '{$path}' can't be loaded.");
+                }
+
+                if ($result === 'denied') {
+                    throw new AuthorizationException("You are not authorized to load the relation '{$path}'.");
+                }
+
+                $relations[$path] = $constraint;
+            }
+        }
+
+        return RelationAuthorizer::eagerLoads($relations);
+    }
+
+    /**
+     * Parse ?with= into a list of relation paths, refusing anything malformed or not in
+     * $allowedWith with a 422 before any relation method is called.
+     *
+     * @return list<string>
+     */
+    private function requestedRelations(Request $request): array
+    {
+        $with = $request->input('with');
+
+        if (! is_string($with)) {
+            $this->rejectWith('The with parameter must be a comma-separated list of relation names.');
+        }
+
+        $paths = [];
+
+        foreach (explode(',', $with) as $path) {
+            $path = trim($path);
+
+            if ($path === '') {
+                continue;
+            }
+
+            if (! preg_match('/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$/D', $path)
+                || ! in_array($path, $this->allowedWith, true)) {
+                $this->rejectWith("The relation '{$path}' is not available on this resource.");
+            }
+
+            $paths[] = $path;
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @throws HttpResponseException
+     */
+    private function rejectWith(string $message): never
+    {
+        throw new HttpResponseException(response()->json([
+            'message' => $message,
+            'errors' => ['with' => [$message]],
+        ], JsonResponse::HTTP_UNPROCESSABLE_ENTITY));
     }
 
     /**

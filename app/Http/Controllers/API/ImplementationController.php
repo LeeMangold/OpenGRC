@@ -15,6 +15,8 @@ class ImplementationController extends BaseApiController
 
     protected array $showRelations = ['controls', 'risks', 'assets', 'implementationOwner'];
 
+    protected array $allowedWith = ['controls', 'risks', 'assets', 'implementationOwner', 'policies', 'applications', 'vendors'];
+
     protected array $searchableFields = ['title', 'details', 'notes'];
 
     protected array $sortableFields = ['id', 'title', 'status', 'effectiveness', 'created_at', 'updated_at'];

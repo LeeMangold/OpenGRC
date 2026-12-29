@@ -15,6 +15,8 @@ class PolicyController extends BaseApiController
 
     protected array $showRelations = ['status', 'scope', 'department', 'owner', 'creator', 'updater', 'controls', 'implementations', 'risks'];
 
+    protected array $allowedWith = ['status', 'scope', 'department', 'owner', 'creator', 'updater', 'controls', 'implementations', 'risks'];
+
     protected array $searchableFields = ['code', 'name', 'policy_scope', 'purpose', 'body'];
 
     protected array $sortableFields = ['id', 'code', 'name', 'created_at', 'updated_at'];
@@ -27,7 +29,6 @@ class PolicyController extends BaseApiController
             'policy_scope' => 'nullable|string',
             'purpose' => 'nullable|string',
             'body' => 'nullable|string',
-            'document_path' => 'nullable|string|max:255',
             'scope_id' => 'nullable|exists:taxonomies,id',
             'department_id' => 'nullable|exists:taxonomies,id',
             'status_id' => 'nullable|exists:taxonomies,id',
@@ -45,12 +46,11 @@ class PolicyController extends BaseApiController
     protected function validateUpdate(Request $request, $resource): array
     {
         return $request->validate([
-            'code' => 'sometimes|string|max:255|unique:policies,code,' . $resource->id,
+            'code' => 'sometimes|string|max:255|unique:policies,code,'.$resource->id,
             'name' => 'sometimes|string|max:255',
             'policy_scope' => 'nullable|string',
             'purpose' => 'nullable|string',
             'body' => 'nullable|string',
-            'document_path' => 'nullable|string|max:255',
             'scope_id' => 'nullable|exists:taxonomies,id',
             'department_id' => 'nullable|exists:taxonomies,id',
             'status_id' => 'nullable|exists:taxonomies,id',

@@ -20,6 +20,7 @@ use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use League\Csv\Reader;
+use Livewire\Attributes\Locked;
 use Notification;
 
 class Import extends Page
@@ -45,6 +46,8 @@ class Import extends Page
 
     public ?string $import_type = 'controls';
 
+    // The server opens this path, so the browser must not choose it.
+    #[Locked]
     public ?string $data_file_path;
 
     public bool $isDataFileValid = false;
@@ -56,6 +59,27 @@ class Import extends Page
     public ?array $finalData = [];
 
     public $currentItems;
+
+    public static function canAccess(): bool
+    {
+        return static::canImport('controls') || static::canImport('implementations');
+    }
+
+    /**
+     * A file creates new records and overwrites the ones whose code it names.
+     */
+    protected static function canImport(?string $type): bool
+    {
+        $entity = match ($type) {
+            'controls' => 'Controls',
+            'implementations' => 'Implementations',
+            default => null,
+        };
+
+        return $entity !== null
+            && (auth()->user()?->can("Create {$entity}") ?? false)
+            && (auth()->user()?->can("Update {$entity}") ?? false);
+    }
 
     public function form(Schema $schema): Schema
     {
@@ -123,6 +147,7 @@ class Import extends Page
 
     public function validateDataFile(): bool
     {
+        abort_unless(static::canImport($this->import_type), 403);
 
         if ($this->import_type === 'controls') {
             $this->currentItems = Control::all();
@@ -139,6 +164,8 @@ class Import extends Page
 
     public function validateControlFile(): bool
     {
+        abort_unless(static::canImport($this->import_type), 403);
+
         try {
             $reader = Reader::createFromPath($this->data_file_path, 'r');
             $reader->setHeaderOffset(0);
@@ -172,6 +199,8 @@ class Import extends Page
 
     public function validateImplementationFile(): bool
     {
+        abort_unless(static::canImport($this->import_type), 403);
+
         try {
             $reader = Reader::createFromPath($this->data_file_path, 'r');
             $reader->setHeaderOffset(0);
@@ -205,6 +234,8 @@ class Import extends Page
 
     public function preProcessData(): bool
     {
+        abort_unless(static::canImport($this->import_type), 403);
+
         $has_errors = false;
         $error_array = [];
 
@@ -279,6 +310,8 @@ class Import extends Page
 
     public function save()
     {
+        abort_unless(static::canImport($this->import_type), 403);
+
         foreach ($this->finalData as $row) {
 
             $owner = User::where('email', $row['owner'])->first();

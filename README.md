@@ -76,8 +76,10 @@ If you already run OpenGRC with an older `docker-compose.yml`:
 3. Run `docker compose up -d --build`, then restore the uploads:
    `docker compose cp ./opengrc-uploads/. app:/var/www/html/storage/app/` and
    `docker compose exec app chown -R www-data:www-data storage/app`
-4. If you still sign in with the old default password, `admin123`, change it in OpenGRC.
-   Setting `ADMIN_PASSWORD` does not change an existing account.
+4. If an account still uses the old default password, `admin123`, the first start replaces it with
+   a random one and prints that once in `docker compose logs app`. It also signs the account out
+   and revokes its API and MCP tokens. You choose a new password when you sign in. Setting
+   `ADMIN_PASSWORD` does not change an existing account.
 
 To install directly onto a server instead:
 
@@ -132,6 +134,11 @@ If you installed directly onto a server from a git clone, `./update.sh` pulls th
 code, installs dependencies, runs database migrations and rebuilds the frontend. Back up
 your database and `.env` file first. The script runs `git stash`, so local changes to
 tracked files are set aside and not restored.
+
+The update also replaces any account password that is still a published default, such as
+`admin123`, and prints the new one once, so note it before you close the terminal. If you run the
+update unattended, look for it in the output you saved. The first update that brings in this check
+still runs the old script, so run `php artisan opengrc:rotate-default-admin-password` once after it.
 
 Please do not report security issues in public issues. See [SECURITY.md](SECURITY.md) for
 how to report a vulnerability, or use the contact details published at

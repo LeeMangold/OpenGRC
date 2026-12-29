@@ -13,6 +13,7 @@ use App\Models\Audit;
 use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
+use App\Services\StoredPath;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -131,6 +132,7 @@ class DataRequestResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(DataRequestExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -143,10 +145,12 @@ class DataRequestResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(DataRequestExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ]);
     }
@@ -300,7 +304,7 @@ class DataRequestResource extends Resource
                                             $storage = Storage::disk(config('filesystems.default'));
                                             $downloadUrl = null;
 
-                                            if ($storage->exists($attachment->file_path)) {
+                                            if (StoredPath::isInside($attachment->file_path, StoredPath::RESPONSE_ATTACHMENTS) && $storage->exists($attachment->file_path)) {
                                                 $driver = config('filesystems.default');
                                                 if (in_array($driver, ['s3', 'minio'])) {
                                                     $downloadUrl = $storage->temporaryUrl($attachment->file_path, now()->addMinutes(5));
@@ -344,6 +348,7 @@ class DataRequestResource extends Resource
     {
         return [
             Action::make('reassign')
+                ->authorize('update')
                 ->label('Reassign Request')
                 ->icon('heroicon-o-arrow-path')
                 ->color('warning')
@@ -420,6 +425,7 @@ class DataRequestResource extends Resource
         if ($record->responses()->exists()) {
             // Accept button
             $actions[] = Action::make('set_accepted')
+                ->authorize('update')
                 ->label('Accept')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
@@ -450,6 +456,7 @@ class DataRequestResource extends Resource
 
             // Reject button
             $actions[] = Action::make('set_rejected')
+                ->authorize('update')
                 ->label('Reject')
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
@@ -480,6 +487,7 @@ class DataRequestResource extends Resource
 
             // Reassign button
             $actions[] = Action::make('reassign')
+                ->authorize('update')
                 ->label('Reassign')
                 ->icon('heroicon-o-user-group')
                 ->color('gray')
@@ -552,6 +560,7 @@ class DataRequestResource extends Resource
             $audit = $record->audit;
             if ($audit && $audit->manager_id === auth()->id()) {
                 $actions[] = Action::make('change_due_date')
+                    ->authorize(fn (DataRequest $record): bool => auth()->user()->can('update', $record) && $record->audit?->isManagedBy(auth()->user()))
                     ->label('Change Due Date')
                     ->icon('heroicon-o-calendar')
                     ->color('gray')
@@ -600,6 +609,7 @@ class DataRequestResource extends Resource
         if ($record->responses()->exists()) {
             // Accept button
             $actions[] = Action::make('set_accepted')
+                ->authorize('update')
                 ->label('Accept')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
@@ -630,6 +640,7 @@ class DataRequestResource extends Resource
 
             // Reject button
             $actions[] = Action::make('set_rejected')
+                ->authorize('update')
                 ->label('Reject')
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
@@ -660,6 +671,7 @@ class DataRequestResource extends Resource
 
             // Reassign button
             $actions[] = Action::make('reassign')
+                ->authorize('update')
                 ->label('Reassign')
                 ->icon('heroicon-o-user-group')
                 ->color('gray')
@@ -732,6 +744,7 @@ class DataRequestResource extends Resource
             $audit = $record->audit;
             if ($audit && $audit->manager_id === auth()->id()) {
                 $actions[] = Action::make('change_due_date')
+                    ->authorize(fn (DataRequest $record): bool => auth()->user()->can('update', $record) && $record->audit?->isManagedBy(auth()->user()))
                     ->label('Change Due Date')
                     ->icon('heroicon-o-calendar')
                     ->color('gray')

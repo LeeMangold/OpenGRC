@@ -8,9 +8,9 @@ use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\VendorResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
-use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use App\Services\HtmlSanitizerService;
+use App\Services\SurveyAttachmentSync;
 use App\Services\VendorRiskScoringService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -26,9 +26,11 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 
+/**
+ * @property-read Schema $form
+ */
 class RespondToSurveyInternal extends Page implements HasForms
 {
     use InteractsWithForms;
@@ -74,15 +76,12 @@ class RespondToSurveyInternal extends Page implements HasForms
         foreach ($this->record->template->questions as $question) {
             $answer = $this->record->answers()
                 ->where('survey_question_id', $question->id)
-                ->with('attachments')
                 ->first();
 
             if ($answer) {
                 // For file questions, load attachment paths
                 if ($question->question_type === QuestionType::FILE) {
-                    $data["question_{$question->id}"] = $answer->attachments
-                        ->pluck('file_path')
-                        ->toArray();
+                    $data["question_{$question->id}"] = SurveyAttachmentSync::formPaths($answer);
                 } else {
                     $data["question_{$question->id}"] = $answer->answer_value;
                 }
@@ -164,6 +163,8 @@ class RespondToSurveyInternal extends Page implements HasForms
                 ->disk(config('filesystems.default'))
                 ->directory('survey-attachments')
                 ->visibility('private')
+                ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
+                    && SurveyAttachmentSync::isAttached($this->record, $question, $file))
                 ->maxSize(10240), // 10MB
 
             default => TextInput::make($fieldName)
@@ -204,6 +205,11 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     public function save(): void
     {
+        abort_unless(auth()->user()->can('Update Surveys'), 403);
+
+        // Refuse a bad new upload before anything is saved or deleted.
+        SurveyAttachmentSync::validatePendingUploads($this->form);
+
         $data = $this->form->getRawState();
 
         // Update status to in progress if it was draft or sent
@@ -232,7 +238,7 @@ class RespondToSurveyInternal extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                SurveyAttachmentSync::syncDraft($answer, $this->form, $fieldName, 'survey-attachments', auth()->id());
             } else {
                 SurveyAnswer::updateOrCreate(
                     [
@@ -256,41 +262,26 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     /**
      * Sync file attachments for a survey answer.
+     *
+     * @param  list<string>  $freshPaths  paths this request stored from new uploads
      */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths): void
+    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths): void
     {
-        $filePaths = is_array($filePaths) ? $filePaths : ($filePaths ? [$filePaths] : []);
-        $disk = config('filesystems.default');
-
-        // Get current attachment paths
-        $existingPaths = $answer->attachments->pluck('file_path')->toArray();
-
-        // Delete attachments that are no longer in the form
-        foreach ($answer->attachments as $attachment) {
-            if (! in_array($attachment->file_path, $filePaths)) {
-                // Delete the file from storage
-                Storage::disk($disk)->delete($attachment->file_path);
-                $attachment->delete();
-            }
-        }
-
-        // Add new attachments
-        foreach ($filePaths as $filePath) {
-            if (! in_array($filePath, $existingPaths) && Storage::disk($disk)->exists($filePath)) {
-                SurveyAttachment::create([
-                    'survey_answer_id' => $answer->id,
-                    'file_name' => basename($filePath),
-                    'file_path' => $filePath,
-                    'file_size' => Storage::disk($disk)->size($filePath),
-                    'uploaded_by' => auth()->id(),
-                ]);
-            }
-        }
+        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'survey-attachments', auth()->id());
     }
 
     public function submit(): void
     {
+        abort_unless(auth()->user()->can('Update Surveys'), 403);
+
+        // Raw form state (statePath 'data') before getState() stores new uploads,
+        // to tell the stored uploads apart from paths the client submitted.
+        $rawState = $this->data ?? [];
         $data = $this->form->getState();
+
+        if (! SurveyAttachmentSync::uploadsAreStored($this->record, $this->form, $rawState)) {
+            return;
+        }
 
         // Validate required questions
         $missingRequired = [];
@@ -336,7 +327,7 @@ class RespondToSurveyInternal extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
             } else {
                 SurveyAnswer::updateOrCreate(
                     [
@@ -453,11 +444,13 @@ class RespondToSurveyInternal extends Page implements HasForms
     {
         return [
             Action::make('save')
+                ->authorize(fn (): bool => auth()->user()->can('Update Surveys'))
                 ->label(__('Save Progress'))
                 ->icon('heroicon-o-bookmark')
                 ->color('gray')
                 ->action('save'),
             Action::make('submit')
+                ->authorize(fn (): bool => auth()->user()->can('Update Surveys'))
                 ->label(__('Submit Assessment'))
                 ->icon('heroicon-o-check-circle')
                 ->color('primary')

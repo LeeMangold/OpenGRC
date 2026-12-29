@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class SurveyAttachment extends Model
 {
@@ -29,6 +29,25 @@ class SurveyAttachment extends Model
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    /**
+     * The earliest row naming this path. An upload's own row is always created
+     * first, so a later row naming the same file was copied from someone else's
+     * answer. Compared in PHP because MySQL collations ignore case.
+     */
+    public static function originalForPath(string $path): ?self
+    {
+        return self::query()
+            ->where('file_path', $path)
+            ->orderBy('id')
+            ->get()
+            ->first(fn (self $attachment): bool => $attachment->file_path === $path);
+    }
+
+    public function isOriginalForPath(): bool
+    {
+        return self::originalForPath($this->file_path)?->is($this) ?? false;
     }
 
     /**

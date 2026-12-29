@@ -56,6 +56,7 @@ class MailSchema
                 ->helperText('The email address to send emails from'),
             Actions::make([
                 Action::make('sendTestEmail')
+                    ->authorize(fn (): bool => auth()->user()->can('Manage Preferences'))
                     ->label('Send Test Email')
                     ->color('primary')
                     ->action(function ($livewire) {

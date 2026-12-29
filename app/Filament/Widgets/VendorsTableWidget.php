@@ -39,7 +39,7 @@ class VendorsTableWidget extends BaseWidget
                 TextColumn::make('vendorManager.name')
                     ->label(__('Vendor Manager'))
                     ->formatStateUsing(function (Vendor $record): string {
-                        /** @var \App\Models\User|null $vendorManager */
+                        /** @var User|null $vendorManager */
                         $vendorManager = $record->vendorManager;
 
                         return $vendorManager
@@ -96,17 +96,20 @@ class VendorsTableWidget extends BaseWidget
                         ->icon('heroicon-o-pencil')
                         ->url(fn (Vendor $record): string => VendorResource::getUrl('edit', ['record' => $record])),
                     Action::make('assess_risk')
+                        ->authorize(fn (Vendor $record): bool => VendorAssessmentService::canAssess($record))
                         ->label(__('Assess Risk'))
                         ->icon('heroicon-o-clipboard-document-check')
                         ->color('primary')
                         ->schema(VendorAssessmentService::getAssessRiskFormSchema())
                         ->action(fn (Vendor $record, array $data) => VendorAssessmentService::handleAssessRisk($record, $data)),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->authorize('delete'),
                 ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ])
             ->emptyStateHeading(__('No vendors'))

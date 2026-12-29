@@ -13,6 +13,8 @@ class RiskController extends BaseApiController
 
     protected array $showRelations = ['implementations'];
 
+    protected array $allowedWith = ['implementations', 'policies', 'programs', 'assets'];
+
     protected array $searchableFields = ['title', 'description', 'mitigation'];
 
     protected array $sortableFields = ['id', 'title', 'likelihood', 'impact', 'risk_level', 'created_at', 'updated_at'];

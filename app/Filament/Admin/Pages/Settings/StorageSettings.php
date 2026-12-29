@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages\Settings;
 
+use App\Services\EnvFileWriter;
 use Artisan;
 use Exception;
 use Filament\Actions\Action;
@@ -11,10 +12,12 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 use Log;
+use SensitiveParameter;
 use Throwable;
 
 class StorageSettings extends BaseSettings
@@ -24,6 +27,21 @@ class StorageSettings extends BaseSettings
     protected static ?int $navigationSort = 2;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-circle-stack';
+
+    /** S3 access key IDs; S3-compatible services allow more than the AWS format. */
+    private const ACCESS_KEY_PATTERN = '/\A[\x21-\x7E]+\z/';
+
+    private const S3_REGION_PATTERN = '/\A[a-z0-9-]+\z/';
+
+    /** Current and legacy (up to 255 characters, mixed case, underscores) names, with an optional Ceph tenant, or an access point ARN. */
+    private const S3_BUCKET_PATTERN = '/\A(?:(?:[A-Za-z0-9_]{1,64}:)?[A-Za-z0-9._-]{3,255}|arn:aws[a-z-]*:s3[a-z-]*:[A-Za-z0-9:\/._-]{1,255})\z/';
+
+    private const DIGITALOCEAN_REGION_PATTERN = '/\A[a-z0-9]+\z/i';
+
+    private const DIGITALOCEAN_BUCKET_PATTERN = '/\A[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\z/i';
+
+    /** Lets afterSave() undo the save when a value can't be written to the environment file. */
+    protected ?bool $hasDatabaseTransactions = true;
 
     public static function canAccess(): bool
     {
@@ -84,6 +102,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 's3')
                                     ->required(fn ($get) => $get('storage.driver') === 's3')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 's3')
+                                    ->regex(self::ACCESS_KEY_PATTERN)
+                                    ->validationMessages(['regex' => 'The access key may not contain spaces, line breaks or other control characters.'])
                                     ->disabled($isLocked)
                                     ->placeholder(fn () => filled(setting('storage.s3.key')) ? '••••••••' : null)
                                     ->helperText(fn () => filled(setting('storage.s3.key'))
@@ -106,6 +126,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 's3')
                                     ->required(fn ($get) => $get('storage.driver') === 's3')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 's3')
+                                    ->regex(EnvFileWriter::VALUE_PATTERN)
+                                    ->validationMessages(['regex' => 'The secret key may not contain line breaks or other control characters.'])
                                     ->disabled($isLocked)
                                     ->placeholder(fn () => filled(setting('storage.s3.secret')) ? '••••••••' : null)
                                     ->helperText(fn () => filled(setting('storage.s3.secret'))
@@ -128,6 +150,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 's3')
                                     ->required(fn ($get) => $get('storage.driver') === 's3')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 's3')
+                                    ->regex(self::S3_REGION_PATTERN)
+                                    ->validationMessages(['regex' => 'Enter a region code such as us-east-1.'])
                                     ->disabled($isLocked),
 
                                 TextInput::make('storage.s3.bucket')
@@ -135,6 +159,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 's3')
                                     ->required(fn ($get) => $get('storage.driver') === 's3')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 's3')
+                                    ->regex(self::S3_BUCKET_PATTERN)
+                                    ->validationMessages(['regex' => 'Enter a valid bucket name.'])
                                     ->disabled($isLocked),
 
                                 TextInput::make('storage.digitalocean.key')
@@ -143,6 +169,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->required(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 'digitalocean')
+                                    ->regex(self::ACCESS_KEY_PATTERN)
+                                    ->validationMessages(['regex' => 'The access key may not contain spaces, line breaks or other control characters.'])
                                     ->disabled($isLocked)
                                     ->placeholder(fn () => filled(setting('storage.digitalocean.key')) ? '••••••••' : null)
                                     ->helperText(fn () => filled(setting('storage.digitalocean.key'))
@@ -165,6 +193,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->required(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 'digitalocean')
+                                    ->regex(EnvFileWriter::VALUE_PATTERN)
+                                    ->validationMessages(['regex' => 'The secret key may not contain line breaks or other control characters.'])
                                     ->disabled($isLocked)
                                     ->placeholder(fn () => filled(setting('storage.digitalocean.secret')) ? '••••••••' : null)
                                     ->helperText(fn () => filled(setting('storage.digitalocean.secret'))
@@ -188,6 +218,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->required(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 'digitalocean')
+                                    ->regex(self::DIGITALOCEAN_REGION_PATTERN)
+                                    ->validationMessages(['regex' => 'Enter a region code such as nyc3.'])
                                     ->disabled($isLocked),
 
                                 TextInput::make('storage.digitalocean.bucket')
@@ -196,6 +228,8 @@ class StorageSettings extends BaseSettings
                                     ->visible(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->required(fn ($get) => $get('storage.driver') === 'digitalocean')
                                     ->dehydrated(fn ($get) => $get('storage.driver') === 'digitalocean')
+                                    ->regex(self::DIGITALOCEAN_BUCKET_PATTERN)
+                                    ->validationMessages(['regex' => 'Enter a valid Space name.'])
                                     ->disabled($isLocked),
 
                             ]),
@@ -355,12 +389,27 @@ class StorageSettings extends BaseSettings
                 static::updateFilesystemDisk($driver);
                 Log::info('Successfully updated environment variables for driver: '.$driver);
             }
+        } catch (InvalidArgumentException $e) {
+            Log::error('Storage settings were not saved: '.$e->getMessage());
+
+            Notification::make()
+                ->title('Storage settings were not saved')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+
+            throw (new Halt)->rollBackDatabaseTransaction();
         } catch (Throwable $e) {
             Log::error('Failed to update environment variables after save: '.$e->getMessage());
             Log::error('Exception trace: '.$e->getTraceAsString());
 
-            // Don't break the save process, just log the error
-            // The user's settings will still be saved
+            // Keep the save: the storage disks are configured from the settings table,
+            // and some deployments have no writable .env file.
+            Notification::make()
+                ->title('The .env file was not updated')
+                ->body('Your storage settings were saved, but the .env file could not be written. Check that it exists and that the web server can write to it.')
+                ->warning()
+                ->send();
         }
     }
 
@@ -491,7 +540,7 @@ class StorageSettings extends BaseSettings
             }
 
             // Validate region format
-            if (filled($region) && ! preg_match('/^[a-z0-9]+$/', strtolower($region))) {
+            if (filled($region) && ! preg_match('/\A[a-z0-9]+\z/', strtolower($region))) {
                 throw new Exception('Invalid DigitalOcean region format. Please use a valid region code like "nyc3", "sfo3", or "fra1".');
             }
 
@@ -547,12 +596,12 @@ class StorageSettings extends BaseSettings
         }
 
         // Additional validation for region format
-        if (! preg_match('/^[a-z0-9]+$/', strtolower($doConfig['region']))) {
+        if (! preg_match('/\A[a-z0-9]+\z/', strtolower($doConfig['region']))) {
             throw new Exception('Invalid DigitalOcean region format. Please use a valid region code like "nyc3", "sfo3", or "fra1".');
         }
 
         // Validate space name format (should not have special chars)
-        if (! preg_match('/^[a-z0-9][a-z0-9-]*[a-z0-9]$/', strtolower($doConfig['bucket']))) {
+        if (! preg_match('/\A[a-z0-9][a-z0-9-]*[a-z0-9]\z/', strtolower($doConfig['bucket']))) {
             throw new Exception('Invalid DigitalOcean Space name format. Space names must contain only lowercase letters, numbers, and hyphens, and cannot start or end with a hyphen.');
         }
     }
@@ -791,13 +840,11 @@ class StorageSettings extends BaseSettings
                 'AWS_SECRET_ACCESS_KEY' => $s3Config['secret'],
                 'AWS_DEFAULT_REGION' => $s3Config['region'],
                 'AWS_BUCKET' => $s3Config['bucket'],
+                'FILESYSTEM_DISK' => 's3',
             ];
 
             Log::info('About to write S3 env vars:', array_keys($envVars));
             static::writeEnvVars($envVars);
-
-            // Set the default filesystem to s3
-            static::writeEnvVars(['FILESYSTEM_DISK' => 's3']);
 
             Log::info('Updated S3 environment variables', [
                 'bucket' => $s3Config['bucket'],
@@ -861,13 +908,11 @@ class StorageSettings extends BaseSettings
                 'DO_SPACES_BUCKET' => $doConfig['bucket'],
                 'DO_SPACES_ENDPOINT' => $endpoint,
                 'DO_SPACES_USE_PATH_STYLE' => 'true',
+                'FILESYSTEM_DISK' => 'digitalocean',
             ];
 
             Log::info('About to write env vars:', array_keys($envVars));
             static::writeEnvVars($envVars);
-
-            // Set the default filesystem to digitalocean
-            static::writeEnvVars(['FILESYSTEM_DISK' => 'digitalocean']);
 
             Log::info('Updated DigitalOcean environment variables', [
                 'endpoint' => $endpoint,
@@ -920,44 +965,9 @@ class StorageSettings extends BaseSettings
         }
     }
 
-    protected static function writeEnvVars(array $vars): void
+    protected static function writeEnvVars(#[SensitiveParameter] array $vars): void
     {
-        // Validate that $vars is actually an array
-        if (! is_array($vars) || empty($vars)) {
-            Log::warning('writeEnvVars called with invalid or empty vars', ['vars' => $vars]);
-
-            return;
-        }
-
-        $envPath = base_path('.env');
-
-        if (! File::exists($envPath)) {
-            throw new Exception('.env file not found');
-        }
-
-        $envContent = File::get($envPath);
-
-        foreach ($vars as $key => $value) {
-            // Ensure key is a string
-            if (! is_string($key) || empty($key)) {
-                Log::warning('Skipping invalid env var key', ['key' => $key, 'value' => $value]);
-
-                continue;
-            }
-
-            $pattern = "/^{$key}=.*$/m";
-            $replacement = $key.'='.(empty($value) ? '' : $value);
-
-            if (preg_match($pattern, $envContent)) {
-                // Update existing variable
-                $envContent = preg_replace($pattern, $replacement, $envContent);
-            } else {
-                // Add new variable at the end
-                $envContent .= "\n{$replacement}";
-            }
-        }
-
-        File::put($envPath, $envContent);
+        EnvFileWriter::forApplication()->write($vars);
 
         // Don't cache config during active Livewire requests to avoid disrupting form state
         // Just clear the cache so new env values are picked up
@@ -1097,12 +1107,12 @@ class StorageSettings extends BaseSettings
             }
 
             // Validate region format
-            if (! preg_match('/^[a-z0-9]+$/', strtolower($region))) {
+            if (! preg_match('/\A[a-z0-9]+\z/', strtolower($region))) {
                 throw new Exception('Invalid DigitalOcean region format. Please use a valid region code like "nyc3", "sfo3", or "fra1".');
             }
 
             // Validate bucket format
-            if (! preg_match('/^[a-z0-9][a-z0-9-]*[a-z0-9]$/', strtolower($bucket))) {
+            if (! preg_match('/\A[a-z0-9][a-z0-9-]*[a-z0-9]\z/', strtolower($bucket))) {
                 throw new Exception('Invalid DigitalOcean Space name format. Space names must contain only lowercase letters, numbers, and hyphens.');
             }
 

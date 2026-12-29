@@ -4,6 +4,8 @@ namespace App\Filament\Resources\VendorDocumentResource\Pages;
 
 use App\Enums\VendorDocumentStatus;
 use App\Filament\Resources\VendorDocumentResource;
+use App\Models\VendorDocument;
+use App\Services\StoredPath;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -20,14 +22,18 @@ class ViewVendorDocument extends ViewRecord
     {
         return [
             Action::make('download')
+                ->authorize('view')
                 ->label('Download')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('gray')
-                ->action(function () {
+                ->action(function (VendorDocument $record) {
+                    abort_unless(StoredPath::isInside($record->file_path, StoredPath::VENDOR_DOCUMENTS), 404);
+
                     return Storage::disk(config('filesystems.default'))
-                        ->download($this->record->file_path, $this->record->file_name);
+                        ->download($record->file_path, $record->file_name);
                 }),
             Action::make('approve')
+                ->authorize('update')
                 ->label('Approve')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
@@ -56,6 +62,7 @@ class ViewVendorDocument extends ViewRecord
                     VendorDocumentStatus::UNDER_REVIEW,
                 ])),
             Action::make('reject')
+                ->authorize('update')
                 ->label('Reject')
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')

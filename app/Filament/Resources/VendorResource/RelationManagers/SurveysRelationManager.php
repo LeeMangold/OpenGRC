@@ -112,6 +112,7 @@ class SurveysRelationManager extends RelationManager
             ])
             ->headerActions([
                 Action::make('assess_risk')
+                    ->authorize(fn (): bool => VendorAssessmentService::canAssess($this->ownerRecord))
                     ->label(__('Assess Risk'))
                     ->icon('heroicon-o-clipboard-document-check')
                     ->color('primary')
@@ -122,6 +123,7 @@ class SurveysRelationManager extends RelationManager
                 ViewAction::make()
                     ->url(fn ($record) => SurveyResource::getUrl('view', ['record' => $record])),
                 Action::make('resend_invitation')
+                    ->authorize('update')
                     ->label(__('Resend'))
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')

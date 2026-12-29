@@ -6,6 +6,7 @@ use App\Enums\SurveyStatus;
 use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
+use App\Models\User;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -49,7 +50,7 @@ class SurveysTableWidget extends BaseWidget
                         if ($record->respondent_email) {
                             return $record->respondent_email;
                         }
-                        /** @var \App\Models\User|null $assignedTo */
+                        /** @var User|null $assignedTo */
                         $assignedTo = $record->assignedTo;
                         if ($assignedTo) {
                             return $assignedTo->trashed()
@@ -107,6 +108,7 @@ class SurveysTableWidget extends BaseWidget
                         ->icon('heroicon-o-pencil')
                         ->url(fn (Survey $record): string => SurveyResource::getUrl('edit', ['record' => $record])),
                     Action::make('copy_link')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.copy_link'))
                         ->icon('heroicon-o-clipboard-document')
                         ->color('gray')
@@ -117,6 +119,7 @@ class SurveysTableWidget extends BaseWidget
                         ])
                         ->visible(fn (Survey $record): bool => $record->access_token !== null),
                     Action::make('send_invitation')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.send_invitation'))
                         ->icon('heroicon-o-envelope')
                         ->color('primary')
@@ -145,6 +148,7 @@ class SurveysTableWidget extends BaseWidget
                         })
                         ->visible(fn (Survey $record): bool => ! empty($record->respondent_email) && $record->status === SurveyStatus::DRAFT),
                     Action::make('resend_invitation')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.resend_invitation'))
                         ->icon('heroicon-o-arrow-path')
                         ->color('gray')
@@ -170,12 +174,14 @@ class SurveysTableWidget extends BaseWidget
                             }
                         })
                         ->visible(fn (Survey $record): bool => ! empty($record->respondent_email) && in_array($record->status, [SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->authorize('delete'),
                 ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
                 ]),
             ])
             ->headerActions([

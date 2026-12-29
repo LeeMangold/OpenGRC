@@ -60,6 +60,7 @@ class User extends Authenticatable implements Commenter, FilamentUser
     protected $hidden = [
         'password',
         'remember_token',
+        'breezySessions',
     ];
 
     /**

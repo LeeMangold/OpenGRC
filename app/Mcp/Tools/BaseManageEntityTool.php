@@ -3,6 +3,8 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\EntityConfig;
+use App\Mcp\Traits\AuthorizesRelations;
+use App\Services\RelationAuthorizer;
 use DateTimeInterface;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -29,6 +31,8 @@ use Laravel\Mcp\Server\Tool;
  */
 abstract class BaseManageEntityTool extends Tool
 {
+    use AuthorizesRelations;
+
     /**
      * Map of MCP actions to permission action names.
      */
@@ -149,6 +153,54 @@ abstract class BaseManageEntityTool extends Tool
     }
 
     /**
+     * Cut the configured relations and counts back to those the caller may see, so the
+     * handlers and formatters below only ever load and print those.
+     *
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>
+     */
+    protected function authorizedConfig(array $config, RelationAuthorizer $relations): array
+    {
+        foreach (['list_relations', 'list_counts', 'detail_relations'] as $key) {
+            $config[$key] = array_keys($relations->permitted($config[$key] ?? []));
+        }
+
+        return $config;
+    }
+
+    /**
+     * Check the policy of the record itself. Audit items also take a place on the
+     * audit team, which the permission name alone does not say.
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $config
+     */
+    protected function authorizeRecord(Request $request, string $ability, array $validated, array $config): ?Response
+    {
+        $record = $config['model']::find($validated['id'] ?? null);
+
+        if ($record === null) {
+            return null;
+        }
+
+        // An update must also be allowed where the record would end up, not only where it is now.
+        $changed = $record->withoutRelations();
+        if ($ability === 'update') {
+            $changes = array_intersect_key($validated['data'] ?? [], array_flip($config['update_fields'] ?? []));
+            $changed->setRawAttributes([...$record->getAttributes(), ...$changes]);
+        }
+
+        if ($request->user()->can($ability, $record) && $request->user()->can($ability, $changed)) {
+            return null;
+        }
+
+        return Response::text(json_encode([
+            'success' => false,
+            'error' => "You do not have permission to {$ability} this {$config['label']}.",
+        ], JSON_PRETTY_PRINT));
+    }
+
+    /**
      * Handle the tool request.
      */
     public function handle(Request $request): Response
@@ -179,11 +231,24 @@ abstract class BaseManageEntityTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        if (in_array($action, ['update', 'delete'], true) && $error = $this->authorizeRecord($request, $action, $validated, $config)) {
+            return $error;
+        }
+
+        $relations = $this->relationAuthorizer($request, $config['model'], $config['owned_relations'] ?? [], $config['morph_targets'] ?? []);
+
+        // A caller who may write the record but not read it gets no relations back.
+        if (in_array($action, ['create', 'update'], true) && ! $request->user()?->can($this->getPermissionName('Read'))) {
+            $config = [...$config, 'list_relations' => [], 'list_counts' => [], 'detail_relations' => []];
+        }
+
+        $config = $this->authorizedConfig($config, $relations);
+
         return match ($action) {
-            'list' => $this->handleList($validated, $config),
-            'get' => $this->handleGet($validated, $config),
-            'create' => $this->handleCreate($validated, $config),
-            'update' => $this->handleUpdate($validated, $config),
+            'list' => $this->handleList($validated, $config, $relations),
+            'get' => $this->handleGet($validated, $config, $relations),
+            'create' => $this->handleCreate($validated, $config, $relations),
+            'update' => $this->handleUpdate($validated, $config, $relations),
             'delete' => $this->handleDelete($validated, $config),
         };
     }
@@ -191,15 +256,14 @@ abstract class BaseManageEntityTool extends Tool
     /**
      * Handle list action - returns paginated list of entities.
      */
-    protected function handleList(array $validated, array $config): Response
+    protected function handleList(array $validated, array $config, RelationAuthorizer $relations): Response
     {
         $modelClass = $config['model'];
         $query = $modelClass::query();
 
         // Load relations for list view
-        if (! empty($config['list_relations'])) {
-            $query->with($config['list_relations']);
-        }
+        $eagerLoads = RelationAuthorizer::eagerLoads($relations->permitted($config['list_relations']));
+        $query->with($eagerLoads);
 
         // Add counts
         if (! empty($config['list_counts'])) {
@@ -218,6 +282,7 @@ abstract class BaseManageEntityTool extends Tool
         // Paginate with default of 50 items per page
         $page = $validated['page'] ?? 1;
         $results = $query->paginate(50, ['*'], 'page', $page);
+        $relations->dropUndeclaredMorphs($results->getCollection(), $eagerLoads);
 
         // Format results
         $items = $results->map(function ($item) use ($config) {
@@ -243,7 +308,7 @@ abstract class BaseManageEntityTool extends Tool
     /**
      * Handle get action - returns a single entity by ID.
      */
-    protected function handleGet(array $validated, array $config): Response
+    protected function handleGet(array $validated, array $config, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -253,14 +318,7 @@ abstract class BaseManageEntityTool extends Tool
         }
 
         $modelClass = $config['model'];
-        $query = $modelClass::query();
-
-        // Load relations for detail view
-        if (! empty($config['detail_relations'])) {
-            $query->with($config['detail_relations']);
-        }
-
-        $entity = $query->find($validated['id']);
+        $entity = $modelClass::query()->find($validated['id']);
 
         if (! $entity) {
             return Response::text(json_encode([
@@ -268,6 +326,9 @@ abstract class BaseManageEntityTool extends Tool
                 'error' => "{$config['label']} with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
         }
+
+        // Load relations for detail view
+        $relations->loadOnto($entity, $config['detail_relations']);
 
         $result = [
             'success' => true,
@@ -282,7 +343,7 @@ abstract class BaseManageEntityTool extends Tool
     /**
      * Handle create action.
      */
-    protected function handleCreate(array $validated, array $config): Response
+    protected function handleCreate(array $validated, array $config, RelationAuthorizer $relations): Response
     {
         if (empty($validated['data'])) {
             return Response::text(json_encode([
@@ -318,7 +379,7 @@ abstract class BaseManageEntityTool extends Tool
         }
 
         try {
-            return DB::transaction(function () use ($config, $data, $needsAutoCode) {
+            return DB::transaction(function () use ($config, $data, $needsAutoCode, $relations) {
                 $modelClass = $config['model'];
 
                 // Auto-generate code inside transaction with locking to prevent race conditions
@@ -348,9 +409,7 @@ abstract class BaseManageEntityTool extends Tool
                 $entity = $modelClass::create($filteredData);
 
                 // Load relations for response
-                if (! empty($config['detail_relations'])) {
-                    $entity->load($config['detail_relations']);
-                }
+                $relations->loadOnto($entity, $config['detail_relations']);
 
                 $nameField = $config['name_field'] ?? 'name';
                 $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
@@ -373,7 +432,7 @@ abstract class BaseManageEntityTool extends Tool
     /**
      * Handle update action.
      */
-    protected function handleUpdate(array $validated, array $config): Response
+    protected function handleUpdate(array $validated, array $config, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -402,7 +461,7 @@ abstract class BaseManageEntityTool extends Tool
         $data = $validated['data'];
 
         try {
-            return DB::transaction(function () use ($entity, $config, $data) {
+            return DB::transaction(function () use ($entity, $config, $data, $relations) {
                 // Filter data to only include allowed update fields
                 $allowedFields = $config['update_fields'] ?? [];
                 $filteredData = array_intersect_key($data, array_flip($allowedFields));
@@ -433,9 +492,7 @@ abstract class BaseManageEntityTool extends Tool
                 $entity->update($filteredData);
 
                 // Reload with relations
-                if (! empty($config['detail_relations'])) {
-                    $entity->load($config['detail_relations']);
-                }
+                $relations->loadOnto($entity, $config['detail_relations']);
 
                 $nameField = $config['name_field'] ?? 'name';
                 $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
@@ -598,7 +655,7 @@ abstract class BaseManageEntityTool extends Tool
         }
 
         // Add other fields
-        foreach (array_keys($config['create_fields'] ?? []) as $field) {
+        foreach ([...array_keys($config['create_fields'] ?? []), ...($config['read_only_fields'] ?? [])] as $field) {
             if (! isset($output[$field]) && isset($item->{$field})) {
                 $value = $item->{$field};
 

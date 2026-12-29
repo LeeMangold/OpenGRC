@@ -7,10 +7,10 @@ use App\Enums\SurveyStatus;
 use App\Filament\Vendor\Resources\SurveyResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
-use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use App\Notifications\DropdownNotification;
 use App\Services\HtmlSanitizerService;
+use App\Services\SurveyAttachmentSync;
 use App\Services\VendorRiskScoringService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -27,9 +27,12 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 
+/**
+ * @property-read Schema $form
+ */
 class RespondToSurvey extends Page implements HasForms
 {
     use InteractsWithForms;
@@ -38,6 +41,7 @@ class RespondToSurvey extends Page implements HasForms
 
     protected string $view = 'filament.vendor.pages.respond-to-survey';
 
+    #[Locked]
     public Survey|Model|int|string|null $record = null;
 
     public ?array $data = [];
@@ -47,30 +51,56 @@ class RespondToSurvey extends Page implements HasForms
         // Use Filament's record resolution method instead of direct find
         $this->record = $this->resolveRecord($record);
 
-        // Verify vendor access - user must be the respondent OR belong to the vendor
-        $vendorUser = Auth::guard('vendor')->user();
-        $isRespondent = $this->record->respondent_email === $vendorUser?->email;
-        $isVendorMember = $this->record->vendor_id === $vendorUser?->vendor_id;
-
-        if (! $isRespondent && ! $isVendorMember) {
-            abort(403);
-        }
-
-        // Check if survey can be responded to
-        if (! in_array($this->record->status, [SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])) {
-            Notification::make()
-                ->title('Survey cannot be modified')
-                ->body('This survey has already been completed or is not available for response.')
-                ->warning()
-                ->send();
-
-            $this->redirect(SurveyResource::getUrl('view', ['record' => $this->record]));
-
+        if (! $this->ensureCanRespond()) {
             return;
         }
 
         // Load existing answers
         $this->loadExistingAnswers();
+    }
+
+    /**
+     * Runs on every request after the first one, so a page that is still open stops
+     * showing the survey as soon as the user loses access to it.
+     */
+    public function hydrate(): void
+    {
+        $this->authorizedRecord();
+    }
+
+    /**
+     * The survey, for a user who is its respondent OR belongs to its vendor.
+     */
+    protected function authorizedRecord(): Survey
+    {
+        $survey = $this->record;
+
+        abort_unless($survey instanceof Survey && Auth::guard('vendor')->user()?->can('update', $survey), 403);
+
+        return $survey;
+    }
+
+    /**
+     * Check that the current user may answer this survey and that it is still open.
+     * mount() only covers the first request, so save() and submit() call this too.
+     */
+    protected function ensureCanRespond(): bool
+    {
+        $survey = $this->authorizedRecord();
+
+        if (in_array($survey->status, [SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])) {
+            return true;
+        }
+
+        Notification::make()
+            ->title('Survey cannot be modified')
+            ->body('This survey has already been completed or is not available for response.')
+            ->warning()
+            ->send();
+
+        $this->redirect(SurveyResource::getUrl('view', ['record' => $survey]));
+
+        return false;
     }
 
     protected function resolveRecord(int|string $key): Model
@@ -87,15 +117,12 @@ class RespondToSurvey extends Page implements HasForms
         foreach ($this->record->template->questions as $question) {
             $answer = $this->record->answers()
                 ->where('survey_question_id', $question->id)
-                ->with('attachments')
                 ->first();
 
             if ($answer) {
                 // For file questions, load attachment paths
                 if ($question->question_type === QuestionType::FILE) {
-                    $data["question_{$question->id}"] = $answer->attachments
-                        ->pluck('file_path')
-                        ->toArray();
+                    $data["question_{$question->id}"] = SurveyAttachmentSync::formPaths($answer);
                 } else {
                     $data["question_{$question->id}"] = $answer->answer_value;
                 }
@@ -177,6 +204,8 @@ class RespondToSurvey extends Page implements HasForms
                 ->disk(config('filesystems.default'))
                 ->directory('survey-attachments')
                 ->visibility('private')
+                ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
+                    && SurveyAttachmentSync::isAttached($this->record, $question, $file))
                 ->maxSize(10240), // 10MB
 
             default => TextInput::make($fieldName)
@@ -217,6 +246,13 @@ class RespondToSurvey extends Page implements HasForms
 
     public function save(): void
     {
+        if (! $this->ensureCanRespond()) {
+            return;
+        }
+
+        // Refuse a bad new upload before anything is saved or deleted.
+        SurveyAttachmentSync::validatePendingUploads($this->form);
+
         $data = $this->form->getRawState();
 
         // Update status to in progress if it was sent
@@ -245,7 +281,7 @@ class RespondToSurvey extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                SurveyAttachmentSync::syncDraft($answer, $this->form, $fieldName, 'survey-attachments', null);
             } else {
                 SurveyAnswer::updateOrCreate(
                     [
@@ -269,41 +305,28 @@ class RespondToSurvey extends Page implements HasForms
 
     /**
      * Sync file attachments for a survey answer.
+     *
+     * @param  list<string>  $freshPaths  paths this request stored from new uploads
      */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths): void
+    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths): void
     {
-        $filePaths = is_array($filePaths) ? $filePaths : ($filePaths ? [$filePaths] : []);
-        $disk = config('filesystems.default');
-
-        // Get current attachment paths
-        $existingPaths = $answer->attachments->pluck('file_path')->toArray();
-
-        // Delete attachments that are no longer in the form
-        foreach ($answer->attachments as $attachment) {
-            if (! in_array($attachment->file_path, $filePaths)) {
-                // Delete the file from storage
-                Storage::disk($disk)->delete($attachment->file_path);
-                $attachment->delete();
-            }
-        }
-
-        // Add new attachments
-        foreach ($filePaths as $filePath) {
-            if (! in_array($filePath, $existingPaths) && Storage::disk($disk)->exists($filePath)) {
-                SurveyAttachment::create([
-                    'survey_answer_id' => $answer->id,
-                    'file_name' => basename($filePath),
-                    'file_path' => $filePath,
-                    'file_size' => Storage::disk($disk)->size($filePath),
-                    'uploaded_by' => null, // Vendor user, not a User model
-                ]);
-            }
-        }
+        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'survey-attachments', null);
     }
 
     public function submit(): void
     {
+        if (! $this->ensureCanRespond()) {
+            return;
+        }
+
+        // Raw form state (statePath 'data') before getState() stores new uploads,
+        // to tell the stored uploads apart from paths the client submitted.
+        $rawState = $this->data ?? [];
         $data = $this->form->getState();
+
+        if (! SurveyAttachmentSync::uploadsAreStored($this->record, $this->form, $rawState)) {
+            return;
+        }
 
         // Validate required questions
         $missingRequired = [];
@@ -349,7 +372,7 @@ class RespondToSurvey extends Page implements HasForms
                     ]
                 );
 
-                $this->syncFileAttachments($answer, $answerValue);
+                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
             } else {
                 SurveyAnswer::updateOrCreate(
                     [

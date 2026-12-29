@@ -160,7 +160,7 @@ class SurveyResource extends Resource
                                 : ($record->isInternal()
                                     ? static::getUrl('respond-internal', ['record' => $record])
                                     : $record->getPublicUrl()))
-                            ->visible(fn (?Survey $record): bool => $record !== null),
+                            ->visible(fn (?Survey $record): bool => $record !== null && auth()->user()->can('update', $record)),
                     ])
                     ->visible(fn (?Survey $record): bool => $record !== null),
                 Hidden::make('created_by_id')
@@ -272,6 +272,7 @@ class SurveyResource extends Resource
                     ViewAction::make(),
                     EditAction::make(),
                     Action::make('copy_link')
+                        ->authorize('update')
                         ->label(fn (Survey $record): string => $record->isInternal()
                             ? __('Open Assessment')
                             : __('survey.survey.actions.copy_link'))
@@ -287,6 +288,7 @@ class SurveyResource extends Resource
                         ->action(fn () => null)
                         ->visible(fn (Survey $record): bool => $record->isInternal() || $record->access_token !== null),
                     Action::make('mark_complete')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.mark_complete'))
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
@@ -299,6 +301,7 @@ class SurveyResource extends Resource
                         })
                         ->visible(fn (Survey $record): bool => ! in_array($record->status, [SurveyStatus::COMPLETED, SurveyStatus::EXPIRED])),
                     Action::make('send_invitation')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.send_invitation'))
                         ->icon('heroicon-o-envelope')
                         ->color('primary')
@@ -328,6 +331,7 @@ class SurveyResource extends Resource
                         })
                         ->visible(fn (Survey $record): bool => ! empty($record->respondent_email) && $record->status === SurveyStatus::DRAFT),
                     Action::make('resend_invitation')
+                        ->authorize('update')
                         ->label(__('survey.survey.actions.resend_invitation'))
                         ->icon('heroicon-o-arrow-path')
                         ->color('gray')
@@ -360,6 +364,7 @@ class SurveyResource extends Resource
                         ->url(fn (Survey $record): string => static::getUrl('score', ['record' => $record]))
                         ->visible(fn (Survey $record): bool => in_array($record->status, [SurveyStatus::PENDING_SCORING, SurveyStatus::COMPLETED])),
                     Action::make('recalculate_score')
+                        ->authorize('update')
                         ->label(__('Recalculate Risk Score'))
                         ->icon('heroicon-o-calculator')
                         ->color('warning')
@@ -465,6 +470,8 @@ class SurveyResource extends Resource
                             ->label(__('survey.survey.table.columns.created_by'))
                             ->formatStateUsing(fn ($record): string => $record->createdBy?->displayName() ?? ''),
                         TextEntry::make('public_url')
+                            // Whoever has this link can answer in the vendor's name.
+                            ->visible(fn (Survey $record): bool => auth()->user()->can('update', $record))
                             ->label(fn (Survey $record): string => $record->isInternal()
                                 ? __('Internal Assessment Link')
                                 : __('survey.survey.form.link.label'))

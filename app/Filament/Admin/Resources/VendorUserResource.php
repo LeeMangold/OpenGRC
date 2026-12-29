@@ -149,6 +149,7 @@ class VendorUserResource extends Resource
                 EditAction::make(),
                 ActionGroup::make([
                     Action::make('resend_invitation')
+                        ->authorize('update')
                         ->label('Resend Invitation')
                         ->icon('heroicon-o-envelope')
                         ->color('primary')
@@ -156,6 +157,7 @@ class VendorUserResource extends Resource
                         ->requiresConfirmation()
                         ->action(fn (VendorUser $record) => static::resendInvitation($record)),
                     Action::make('send_magic_link')
+                        ->authorize('update')
                         ->label('Send Magic Link')
                         ->icon('heroicon-o-link')
                         ->color('info')
@@ -163,6 +165,7 @@ class VendorUserResource extends Resource
                         ->requiresConfirmation()
                         ->action(fn (VendorUser $record) => static::sendMagicLink($record)),
                     Action::make('reset_password')
+                        ->authorize('update')
                         ->label('Send Password Reset')
                         ->icon('heroicon-o-key')
                         ->color('warning')
@@ -180,6 +183,7 @@ class VendorUserResource extends Resource
                     RestoreBulkAction::make(),
                     ForceDeleteBulkAction::make(),
                     BulkAction::make('resend_invitations')
+                        ->authorizeIndividualRecords('update')
                         ->label('Resend Invitations')
                         ->icon('heroicon-o-envelope')
                         ->requiresConfirmation()

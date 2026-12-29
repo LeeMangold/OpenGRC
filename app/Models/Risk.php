@@ -17,6 +17,17 @@ class Risk extends Model
 {
     use HasFactory, HasMcpSupport, HasTaxonomy, LogsActivity;
 
+    /**
+     * MCP configuration overrides. Mitigations have no policy of their own: whoever may
+     * read the risk may read them.
+     *
+     * @return array<string, mixed>
+     */
+    public static function mcpConfig(): array
+    {
+        return ['owned_relations' => ['mitigations']];
+    }
+
     protected $casts = [
         'id' => 'integer',
         'action' => MitigationType::class,

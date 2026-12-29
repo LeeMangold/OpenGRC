@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\StoredFileAuthorizer;
+use App\Services\StoredPath;
 use Exception;
 use finfo;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -58,6 +63,9 @@ class PdfHelper extends Controller
     /**
      * Convert HTML content with image tags to use base64 data URIs for DomPDF compatibility
      * This is necessary because DomPDF cannot access remote URLs or storage paths directly
+     *
+     * The HTML is client-written, so an image is only read from private storage
+     * when the signed-in user may read that file (see readStoredImage()).
      */
     public static function convertImagesToBase64($html, $disk = null)
     {
@@ -93,6 +101,11 @@ class PdfHelper extends Controller
                 // Check if it's a remote URL (signed DigitalOcean Spaces URL or other remote image)
                 $isRemoteUrl = preg_match('/^https?:\/\//i', $src);
 
+                // This application's own file routes are not remote
+                if ($isRemoteUrl && self::isOwnFileUrl($src)) {
+                    $isRemoteUrl = false;
+                }
+
                 if ($isRemoteUrl) {
                     // Try to extract storage path from signed URLs (S3, DigitalOcean Spaces, etc.)
                     // These URLs have the format: https://bucket.region.provider.com/path/to/file.png?X-Amz-...
@@ -114,18 +127,10 @@ class PdfHelper extends Controller
                         ]);
 
                         // Try to get from storage disk directly
-                        if (self::isSafeStoragePath($storagePath) && $storageDisk->exists($storagePath)) {
-                            $imageContent = $storageDisk->get($storagePath);
-                            $mimeType = self::detectImageMime($imageContent);
-                            $base64Image = $mimeType ? 'data:'.$mimeType.';base64,'.base64_encode($imageContent) : null;
+                        $base64Image = self::readStoredImage($storageDisk, $storagePath);
 
-                            Log::info('[PdfHelper] Successfully converted image from storage', [
-                                'storage_path' => $storagePath,
-                                'mime_type' => $mimeType,
-                                'size' => strlen($imageContent),
-                            ]);
-                        } else {
-                            Log::warning('[PdfHelper] Storage path extracted but file not found', [
+                        if (! $base64Image) {
+                            Log::warning('[PdfHelper] Storage path extracted but file not found or not readable by this user', [
                                 'storage_path' => $storagePath,
                             ]);
                         }
@@ -148,13 +153,15 @@ class PdfHelper extends Controller
                     $cleanSrc = preg_replace('/^https?:\/\/[^\/]+/', '', $src);
 
                     // Extract the file path after the storage prefix
-                    // Handle /app/priv-storage/ prefix (private storage)
-                    if (preg_match('#/app/priv-storage/(.+?)(\?.*)?$#', $cleanSrc, $pathMatches)) {
+                    // Handle the /app/priv-storage/ and /media/ prefixes (private storage)
+                    if (preg_match('#/(?:app/priv-storage|media)/(.+?)(\?.*)?$#', $cleanSrc, $pathMatches)) {
                         $storagePath = $pathMatches[1];
                     }
-                    // Handle /storage/ prefix (public storage)
+                    // Handle /storage/ prefix (public storage). Older texts use it for
+                    // private files too, so fall through to the private disk below.
                     elseif (preg_match('#/storage/(.+?)(\?.*)?$#', $cleanSrc, $pathMatches)) {
                         $storagePath = $pathMatches[1];
+                        $base64Image = self::readPublicImage($storagePath);
                     }
                     // Handle direct ssp-uploads/ path
                     elseif (strpos($cleanSrc, 'ssp-uploads/') !== false) {
@@ -164,10 +171,8 @@ class PdfHelper extends Controller
                     }
 
                     // Try to get from storage
-                    if ($storagePath && self::isSafeStoragePath($storagePath) && $storageDisk->exists($storagePath)) {
-                        $imageContent = $storageDisk->get($storagePath);
-                        $mimeType = self::detectImageMime($imageContent);
-                        $base64Image = $mimeType ? 'data:'.$mimeType.';base64,'.base64_encode($imageContent) : null;
+                    if (! $base64Image && $storagePath) {
+                        $base64Image = self::readStoredImage($storageDisk, $storagePath);
                     }
 
                     // Try as public path, confined to the public directory
@@ -175,9 +180,7 @@ class PdfHelper extends Controller
                         $publicRoot = realpath(public_path());
                         $publicPath = realpath(public_path(parse_url($cleanSrc, PHP_URL_PATH) ?? ''));
                         if ($publicRoot && $publicPath && str_starts_with($publicPath, $publicRoot.DIRECTORY_SEPARATOR) && is_file($publicPath)) {
-                            $imageContent = file_get_contents($publicPath);
-                            $mimeType = self::detectImageMime($imageContent);
-                            $base64Image = $mimeType ? 'data:'.$mimeType.';base64,'.base64_encode($imageContent) : null;
+                            $base64Image = self::toDataUri((string) file_get_contents($publicPath));
                         }
                     }
                 }
@@ -292,9 +295,66 @@ class PdfHelper extends Controller
         return in_array($mimeType, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'], true) ? $mimeType : null;
     }
 
-    private static function isSafeStoragePath(string $path): bool
+    private static function toDataUri(string $content): ?string
     {
-        return ! str_contains($path, '..') && ! str_contains($path, "\0");
+        $mimeType = self::detectImageMime($content);
+
+        return $mimeType ? 'data:'.$mimeType.';base64,'.base64_encode($content) : null;
+    }
+
+    /**
+     * Read an image from private storage as a data URI, if the current user may
+     * read that file.
+     */
+    private static function readStoredImage(Filesystem $storageDisk, string $path): ?string
+    {
+        if (! self::mayReadStoredImage($path) || ! $storageDisk->exists($path)) {
+            return null;
+        }
+
+        return self::toDataUri((string) $storageDisk->get($path));
+    }
+
+    /**
+     * With nobody signed in (a queued job or command) there is no one to ask
+     * about, so only program images are allowed. Accounts of other guards, such
+     * as vendor portal users, have no access to private files by path.
+     */
+    private static function mayReadStoredImage(string $path): bool
+    {
+        $user = Auth::user() ?? Auth::guard('vendor')->user();
+
+        return match (true) {
+            $user instanceof User => app(StoredFileAuthorizer::class)->allows($user, (string) config('filesystems.default'), $path),
+            $user === null => StoredPath::isInside($path, StoredPath::PROGRAM_IMAGES),
+            default => false,
+        };
+    }
+
+    /**
+     * Read an image from the public disk, whose files anyone can open by URL.
+     */
+    private static function readPublicImage(string $path): ?string
+    {
+        $disk = Storage::disk('public');
+
+        if (StoredFileAuthorizer::normalizePath($path) === null || ! $disk->exists($path)) {
+            return null;
+        }
+
+        return self::toDataUri((string) $disk->get($path));
+    }
+
+    /**
+     * Whether an absolute URL points at one of this application's file routes.
+     */
+    private static function isOwnFileUrl(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host)
+            && strcasecmp($host, (string) parse_url((string) config('app.url'), PHP_URL_HOST)) === 0
+            && preg_match('#^/(app/priv-storage|media|storage)/#', (string) parse_url($url, PHP_URL_PATH)) === 1;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\ProtectPasswordResetPage;
 use App\Livewire\CustomSessionGuard;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
@@ -30,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Override the package's SessionGuard component with our custom one
         Livewire::component('filament-inactivity-guard::session-guard', CustomSessionGuard::class);
+
+        // Livewire only repeats route middleware on its own requests when it is registered here.
+        Livewire::addPersistentMiddleware(ProtectPasswordResetPage::class);
 
         // Render user-supplied rich text as sanitized HTML. Use these instead of {!! !!}.
         $this->app->singleton(HtmlSanitizerService::class);

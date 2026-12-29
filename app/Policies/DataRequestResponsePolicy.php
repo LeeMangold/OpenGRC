@@ -74,4 +74,32 @@ class DataRequestResponsePolicy
     {
         return $user->can('Delete '.Str::plural(class_basename($this->model)));
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    /**
+     * Nothing to restore: these records are deleted for good.
+     */
+    public function restore(User $user): bool
+    {
+        return false;
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function forceDelete(User $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $this->delete($user);
+    }
 }

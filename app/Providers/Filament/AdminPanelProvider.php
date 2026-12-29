@@ -12,6 +12,7 @@ use App\Filament\Admin\Pages\Settings\Settings;
 use App\Filament\Admin\Pages\Settings\StorageSettings;
 use App\Filament\Admin\Pages\Settings\TrustCenterSettings;
 use App\Filament\Admin\Pages\Settings\VendorPortalSettings;
+use App\Http\Middleware\CheckPasswordReset;
 use DB;
 use Exception;
 use Filament\Http\Middleware\Authenticate;
@@ -93,7 +94,9 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ])
+                // Persistent, so Livewire updates from panel pages are checked too.
+                CheckPasswordReset::class,
+            ], isPersistent: true)
             ->plugins([
                 BreezyCore::make()
                     ->myProfile(

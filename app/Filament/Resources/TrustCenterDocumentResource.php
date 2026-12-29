@@ -126,6 +126,7 @@ class TrustCenterDocumentResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         FileUpload::make('file_path')
+                            ->preventFilePathTampering()
                             ->label(__('Upload Document'))
                             ->disk(setting('storage.driver', 'private'))
                             ->directory('trust-center-documents')

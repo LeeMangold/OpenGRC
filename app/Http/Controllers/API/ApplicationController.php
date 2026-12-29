@@ -13,7 +13,9 @@ class ApplicationController extends BaseApiController
 
     protected array $indexRelations = ['vendor'];
 
-    protected array $showRelations = ['vendor', 'applicationOwner'];
+    protected array $showRelations = ['vendor', 'owner'];
+
+    protected array $allowedWith = ['vendor', 'owner', 'implementations'];
 
     protected array $searchableFields = ['name', 'description', 'vendor.name'];
 

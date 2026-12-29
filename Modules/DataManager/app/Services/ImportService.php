@@ -2,6 +2,9 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Services\StoredPath;
+use App\Services\StoredPathImportGuard;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use League\Csv\Reader;
@@ -127,7 +130,8 @@ class ImportService
             throw new \InvalidArgumentException("Unknown entity: {$entityKey}");
         }
 
-        $fields = $this->schemaInspector->getFields($modelClass);
+        // The mapping comes from the browser and models are unguarded, so only the offered fields count.
+        $fields = $this->schemaInspector->getImportableFields($modelClass);
         $relationships = $this->schemaInspector->getManyToManyRelationships($modelClass);
 
         $reader = Reader::createFromPath($filePath);
@@ -261,7 +265,10 @@ class ImportService
             'decimal' => (float) $rawValue,
             'date' => $this->convertDate($rawValue),
             'datetime' => $this->convertDateTime($rawValue),
-            'json' => $this->convertJson($rawValue),
+            // An export writes a logo that is one path as plain text.
+            'json' => StoredPath::columns([$field['name']]) !== [] && ! json_validate($rawValue)
+                ? $rawValue
+                : $this->convertJson($rawValue),
             default => $rawValue,
         };
     }
@@ -310,10 +317,10 @@ class ImportService
     /**
      * Convert string to date.
      */
-    protected function convertDate(string $value): ?\Carbon\Carbon
+    protected function convertDate(string $value): ?Carbon
     {
         try {
-            return \Carbon\Carbon::parse($value)->startOfDay();
+            return Carbon::parse($value)->startOfDay();
         } catch (\Exception $e) {
             throw new \InvalidArgumentException("'{$value}' is not a valid date.");
         }
@@ -322,10 +329,10 @@ class ImportService
     /**
      * Convert string to datetime.
      */
-    protected function convertDateTime(string $value): ?\Carbon\Carbon
+    protected function convertDateTime(string $value): ?Carbon
     {
         try {
-            return \Carbon\Carbon::parse($value);
+            return Carbon::parse($value);
         } catch (\Exception $e) {
             throw new \InvalidArgumentException("'{$value}' is not a valid datetime.");
         }
@@ -374,6 +381,16 @@ class ImportService
     {
         // Find unique identifier fields for upsert
         $uniqueFields = $this->getUniqueFields($modelClass, $data);
+        $record = empty($uniqueFields) ? null : $modelClass::where($uniqueFields)->first();
+
+        app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
+
+        // Update the record that was checked, not the result of a second lookup.
+        if ($record !== null) {
+            $record->fill($data)->save();
+
+            return $record;
+        }
 
         if (! empty($uniqueFields)) {
             return $modelClass::updateOrCreate($uniqueFields, $data);

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ApplicationResource\RelationManagers;
 
 use App\Enums\Effectiveness;
 use App\Enums\ImplementationStatus;
+use App\Filament\Concerns\AuthorizesPivotActions;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DetachAction;
@@ -17,6 +18,8 @@ use Filament\Tables\Table;
 
 class ImplementationsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'implementations';
 
     protected static ?string $title = 'Implementations';

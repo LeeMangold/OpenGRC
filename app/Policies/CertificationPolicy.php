@@ -43,4 +43,19 @@ class CertificationPolicy
     {
         return $user->can('Manage Trust Center');
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $user->can('Manage Trust Center');
+    }
 }

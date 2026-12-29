@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\RoleResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use Filament\Actions\AttachAction;
 use Filament\Actions\DetachAction;
 use Filament\Forms\Components\TextInput;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Cache;
 
 class PermissionsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'permissions';
 
     public function form(Schema $schema): Schema

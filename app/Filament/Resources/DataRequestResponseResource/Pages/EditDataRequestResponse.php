@@ -40,6 +40,7 @@ class EditDataRequestResponse extends EditRecord
     protected function getSubmitAction(): Action
     {
         return Action::make('submit')
+            ->authorize('update')
             ->label('Submit Response')
             ->color('success')
             // Validate before the confirmation modal opens. A validation error thrown

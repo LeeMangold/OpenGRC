@@ -15,6 +15,8 @@ class AssetController extends BaseApiController
 
     protected array $showRelations = ['assignedToUser', 'implementations'];
 
+    protected array $allowedWith = ['assignedToUser', 'implementations', 'risks'];
+
     protected array $searchableFields = ['name', 'description', 'asset_tag'];
 
     protected array $sortableFields = ['id', 'name', 'asset_type', 'created_at', 'updated_at'];

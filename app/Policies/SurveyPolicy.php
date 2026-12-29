@@ -23,10 +23,9 @@ class SurveyPolicy
 
     public function view(Authenticatable $user, Survey $survey): bool
     {
-        // VendorUsers can view surveys assigned to their vendor OR where they are the respondent
+        // VendorUsers can view surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
-            return $survey->vendor_id === $user->vendor_id
-                || $survey->respondent_email === $user->email;
+            return $user->canAccessSurvey($survey);
         }
 
         return $user->can('Read '.Str::plural(class_basename($this->model)));
@@ -44,10 +43,9 @@ class SurveyPolicy
 
     public function update(Authenticatable $user, Survey $survey): bool
     {
-        // VendorUsers can update (respond to) surveys assigned to their vendor OR where they are the respondent
+        // VendorUsers can update (respond to) surveys assigned to their vendor OR where they are the confirmed respondent
         if ($user instanceof VendorUser) {
-            return $survey->vendor_id === $user->vendor_id
-                || $survey->respondent_email === $user->email;
+            return $user->canAccessSurvey($survey);
         }
 
         return $user->can('Update '.Str::plural(class_basename($this->model)));
@@ -81,5 +79,20 @@ class SurveyPolicy
         }
 
         return $user->can('Delete '.Str::plural(class_basename($this->model)));
+    }
+
+    public function deleteAny(Authenticatable $user): bool
+    {
+        return $this->delete($user);
+    }
+
+    public function restoreAny(Authenticatable $user): bool
+    {
+        return $this->restore($user);
+    }
+
+    public function forceDeleteAny(Authenticatable $user): bool
+    {
+        return $this->forceDelete($user);
     }
 }

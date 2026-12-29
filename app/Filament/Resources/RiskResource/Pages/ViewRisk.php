@@ -20,6 +20,7 @@ class ViewRisk extends ViewRecord
     {
         return [
             Action::make('applyMitigation')
+                ->authorize('update')
                 ->label('Apply Mitigation')
                 ->icon('heroicon-o-shield-check')
                 ->color('success')

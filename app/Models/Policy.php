@@ -38,6 +38,8 @@ class Policy extends Model
             'list_relations' => ['status', 'scope', 'department', 'owner'],
             // Override list_counts
             'list_counts' => ['controls'],
+            // Exceptions have no policy of their own: whoever may read the policy may read them
+            'owned_relations' => ['exceptions'],
             // Policies use auto-generated codes
             'auto_code_prefix' => 'POL',
         ];

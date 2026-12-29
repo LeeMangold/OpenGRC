@@ -70,6 +70,9 @@ class ImportIrl extends Page implements HasForms
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
+
+        abort_unless(auth()->user()->can('importRequests', $this->record), 403);
+
         $this->form->fill();
     }
 
@@ -159,6 +162,8 @@ class ImportIrl extends Page implements HasForms
 
     public function validateIrlFile(): bool
     {
+        abort_unless(auth()->user()->can('importRequests', $this->record), 403);
+
         try {
             // Create CSV reader from string content instead of file path
             $reader = Reader::createFromString($this->irl_file_contents);
@@ -199,6 +204,8 @@ class ImportIrl extends Page implements HasForms
 
     public function validateIrlFileData(): bool
     {
+        abort_unless(auth()->user()->can('importRequests', $this->record), 403);
+
         $has_errors = false;
         $error_array = [];
 
@@ -351,6 +358,7 @@ class ImportIrl extends Page implements HasForms
 
     public function save()
     {
+        abort_unless(auth()->user()->can('importRequests', $this->record), 403);
 
         foreach ($this->finalData as $row) {
             if ($row['_ACTION'] == 'CREATE') {
@@ -372,7 +380,7 @@ class ImportIrl extends Page implements HasForms
 
                 // Create a single data request
                 $dataRequest = new DataRequest;
-                $dataRequest->audit_id = $row['Audit ID'];
+                $dataRequest->audit_id = $this->getRecord()->getKey();
                 $dataRequest->details = $row['Details'];
                 $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
                 $dataRequest->created_by_id = auth()->id();
@@ -391,7 +399,8 @@ class ImportIrl extends Page implements HasForms
                 $dataRequestResponse->save();
 
             } elseif ($row['_ACTION'] == 'UPDATE') {
-                $dataRequest = DataRequest::find($row['Request ID']);
+                // The rows come from the browser, so a request of another audit must not be found.
+                $dataRequest = DataRequest::where('audit_id', $this->getRecord()->getKey())->findOrFail($row['Request ID']);
                 $dataRequest->details = $row['Details'];
                 $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
                 $dataRequest->code = $row['Request Code'] ?? $dataRequest->code;

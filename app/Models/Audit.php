@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * Class Audit
@@ -103,6 +103,19 @@ class Audit extends Model
     public function members(): BelongsToMany
     {
         return $this->belongsToMany(User::class);
+    }
+
+    public function isManagedBy(User $user): bool
+    {
+        return $this->manager_id !== null && $this->manager_id === $user->id;
+    }
+
+    /**
+     * The audit team is the manager and the members.
+     */
+    public function hasTeamMember(User $user): bool
+    {
+        return $this->isManagedBy($user) || $this->members->contains($user->id);
     }
 
     /**

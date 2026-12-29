@@ -11,14 +11,32 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class AuditItem extends Model
 {
     use HasFactory, HasMcpSupport, LogsActivity;
 
+    /**
+     * The models an audit item can be about ($auditable).
+     *
+     * @var list<class-string<Model>>
+     */
+    public const AUDITABLE_TYPES = [Control::class, Implementation::class];
+
     protected $fillable = ['audit_id', 'user_id', 'auditable_id', 'auditable_type', 'auditor_notes', 'status', 'effectiveness', 'applicability'];
+
+    /**
+     * MCP configuration overrides. A polymorphic relation is only loaded when the models
+     * it can point at are declared, because each one is authorized for the caller.
+     *
+     * @return array<string, mixed>
+     */
+    public static function mcpConfig(): array
+    {
+        return ['morph_targets' => ['auditable' => self::AUDITABLE_TYPES]];
+    }
 
     /**
      * The attributes that should be cast.
@@ -32,6 +50,9 @@ class AuditItem extends Model
         'effectiveness' => Effectiveness::class,
     ];
 
+    /**
+     * @return BelongsTo<Audit, $this>
+     */
     public function audit(): BelongsTo
     {
         return $this->belongsTo(Audit::class);

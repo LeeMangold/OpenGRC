@@ -102,6 +102,7 @@ class VendorUsersRelationManager extends RelationManager
                 EditAction::make(),
                 ActionGroup::make([
                     Action::make('resend_invitation')
+                        ->authorize('update')
                         ->label('Resend Invitation')
                         ->icon('heroicon-o-envelope')
                         ->color('primary')
@@ -123,6 +124,7 @@ class VendorUsersRelationManager extends RelationManager
                             }
                         }),
                     Action::make('send_magic_link')
+                        ->authorize('update')
                         ->label('Send Magic Link')
                         ->icon('heroicon-o-link')
                         ->color('info')
@@ -144,6 +146,7 @@ class VendorUsersRelationManager extends RelationManager
                             }
                         }),
                     Action::make('make_primary')
+                        ->authorize('update')
                         ->label('Make Primary')
                         ->icon('heroicon-o-star')
                         ->color('warning')

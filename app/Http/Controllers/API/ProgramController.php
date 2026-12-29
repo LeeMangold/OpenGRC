@@ -15,6 +15,8 @@ class ProgramController extends BaseApiController
 
     protected array $showRelations = ['programManager', 'standards', 'controls'];
 
+    protected array $allowedWith = ['programManager', 'standards', 'controls', 'risks', 'audits'];
+
     protected array $searchableFields = ['name', 'description'];
 
     protected array $sortableFields = ['id', 'name', 'created_at', 'updated_at'];

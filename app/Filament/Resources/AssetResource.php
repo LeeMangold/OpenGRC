@@ -436,6 +436,7 @@ class AssetResource extends Resource
                             ->columnSpanFull(),
 
                         FileUpload::make('image_url')
+                            ->preventFilePathTampering()
                             ->image()
                             ->label('Asset Image')
                             ->columnSpanFull(),
@@ -995,6 +996,7 @@ class AssetResource extends Resource
             ])
             ->headerActions([
                 ExportAction::make()
+                    ->authorize('view')
                     ->exporter(AssetExporter::class)
                     ->icon('heroicon-o-arrow-down-tray'),
             ])
@@ -1006,6 +1008,7 @@ class AssetResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ExportBulkAction::make()
+                        ->authorize('view')
                         ->exporter(AssetExporter::class)
                         ->label('Export Selected')
                         ->icon('heroicon-o-arrow-down-tray'),

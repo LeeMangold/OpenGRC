@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProgramResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DetachAction;
@@ -14,6 +15,8 @@ use Filament\Tables\Table;
 
 class StandardsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'standards';
 
     protected static ?string $recordTitleAttribute = 'name';

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ImplementationResource\RelationManagers;
 
+use App\Filament\Concerns\AuthorizesPivotActions;
 use App\Filament\Resources\AssetResource;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class AssetsRelationManager extends RelationManager
 {
+    use AuthorizesPivotActions;
+
     protected static string $relationship = 'assets';
 
     public function form(Schema $schema): Schema

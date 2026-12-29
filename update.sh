@@ -55,6 +55,12 @@ composer install --no-interaction
 echo "Migrating the database..."
 php artisan migrate
 
+## Replace any account password that is still a published default. Asks nothing, and prints
+## the new password once per account it changes.
+echo "Checking for default passwords..."
+ROTATE_FAILED=0
+php artisan opengrc:rotate-default-admin-password || ROTATE_FAILED=1
+
 ## Clear Caches
 echo "Clear Caches"
 php artisan cache:clear
@@ -74,3 +80,12 @@ npm install
 
 echo "Building the frontend..."
 npm run build
+
+echo ""
+echo "If an account password was replaced above, note the new one now. It is not shown again."
+
+if [ "$ROTATE_FAILED" = "1" ]; then
+    echo "Error: the check for default passwords failed, so an account may still use one." >&2
+    echo "Fix the error shown above, then run: php artisan opengrc:rotate-default-admin-password" >&2
+    exit 1
+fi
