@@ -61,6 +61,10 @@ echo "Checking for default passwords..."
 ROTATE_FAILED=0
 php artisan opengrc:rotate-default-admin-password || ROTATE_FAILED=1
 
+## Move uploads of internal records that older versions stored in public storage
+SECURE_FILES_FAILED=0
+php artisan opengrc:secure-files || SECURE_FILES_FAILED=1
+
 ## Clear Caches
 echo "Clear Caches"
 php artisan cache:clear
@@ -83,6 +87,11 @@ npm run build
 
 echo ""
 echo "If an account password was replaced above, note the new one now. It is not shown again."
+
+if [ "$SECURE_FILES_FAILED" = "1" ]; then
+    echo "Warning: some uploaded files are still in public storage, where anyone with the address can open them." >&2
+    echo "To see why and try again, run: php artisan opengrc:secure-files" >&2
+fi
 
 if [ "$ROTATE_FAILED" = "1" ]; then
     echo "Error: the check for default passwords failed, so an account may still use one." >&2

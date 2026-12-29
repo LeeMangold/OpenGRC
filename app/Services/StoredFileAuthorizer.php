@@ -11,7 +11,6 @@ use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
 use App\Models\Policy;
-use App\Models\Program;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
@@ -108,13 +107,19 @@ class StoredFileAuthorizer
                 ->contains(fn (SurveyAttachment $attachment): bool => $this->canViewSurveyAttachment($user, $attachment));
         }
 
-        $imageOwner = $this->richTextImageOwner($path);
+        $imageOwner = RichTextImages::ownerOf($path);
 
         if ($imageOwner !== null) {
             // Rich text images. They are reachable before the record is saved,
             // and the text is client-written, so it cannot prove ownership; the
             // owners' policies are permission-only, so use the class rule.
-            return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], $imageOwner);
+            // Viewing or updating a response depends on the response itself.
+            $abilities = $imageOwner === DataRequestResponse::class
+                ? ['viewAny', 'create']
+                : ['viewAny', 'view', 'create', 'update'];
+
+            return Gate::forUser($user)->any($abilities, $imageOwner)
+                || $this->isShownToRequestee($user, $path);
         }
 
         if (StoredPath::isInside($path, StoredPath::APPLICATION_LOGOS)) {
@@ -126,7 +131,7 @@ class StoredFileAuthorizer
         }
 
         if (StoredPath::isInside($path, StoredPath::POLICY_DOCUMENTS)) {
-            return $this->anyViewable($user, $this->exactMatches(Policy::query(), 'document_path', $path));
+            return $this->anyViewable($user, $this->exactMatches(Policy::withTrashed(), 'document_path', $path));
         }
 
         if (StoredPath::isInside($path, StoredPath::REPORT_ASSETS)) {
@@ -147,8 +152,8 @@ class StoredFileAuthorizer
             return $attachments->contains(fn (FileAttachment $attachment): bool => $this->canViewFileAttachment($user, $attachment));
         }
 
-        // Asset images use Filament's default directory (the disk root).
-        return $this->anyViewable($user, $this->exactMatches(Asset::query(), 'image_url', $path));
+        // Asset images. Older ones are at the disk root too.
+        return $this->anyViewable($user, $this->exactMatches(Asset::withTrashed(), 'image_url', $path));
     }
 
     /**
@@ -178,18 +183,27 @@ class StoredFileAuthorizer
     }
 
     /**
-     * The record type whose rich text editors store images in the path's folder.
-     *
-     * @return class-string<Model>|null
+     * The response page shows a requestee the texts below without any read
+     * permission. The response is theirs to write, so it can't give access to
+     * the images of another record type.
      */
-    private function richTextImageOwner(string $path): ?string
+    private function isShownToRequestee(User $user, string $path): bool
     {
-        return match (true) {
-            StoredPath::isInside($path, StoredPath::PROGRAM_IMAGES) => Program::class,
-            StoredPath::isInside($path, StoredPath::POLICY_IMAGES) => Policy::class,
-            StoredPath::isInside($path, StoredPath::CONTROL_IMAGES) => Control::class,
-            default => null,
-        };
+        return DataRequestResponse::where('requestee_id', $user->id)->lazyById()->contains(function (DataRequestResponse $response) use ($path): bool {
+            $request = DataRequest::find($response->data_request_id);
+            $items = $request === null ? collect() : $request->auditItems->concat([$request->auditItem]);
+            $texts = [$request?->details, StoredPath::isInside($path, StoredPath::RESPONSE_IMAGES) ? $response->response : null];
+
+            foreach ($items->pluck('auditable')->filter() as $auditable) {
+                $texts[] = $auditable->getAttribute('details') ?? $auditable->getAttribute('description');
+
+                if ($auditable instanceof Control) {
+                    $texts = [...$texts, ...$auditable->implementations->pluck('details')];
+                }
+            }
+
+            return collect($texts)->contains(fn (?string $text): bool => str_contains((string) $text, RichTextImages::url($path)));
+        });
     }
 
     public function canViewSurveyAttachment(User $user, SurveyAttachment $attachment): bool

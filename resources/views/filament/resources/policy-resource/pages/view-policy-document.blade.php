@@ -90,6 +90,9 @@
                     <p class="text-sm text-blue-800 dark:text-blue-300 flex items-center gap-2">
                         <x-filament::icon icon="heroicon-o-document-check" class="w-5 h-5" />
                         <span>A policy document has been uploaded for this policy.</span>
+                        @if($documentUrl = \App\Filament\Resources\PolicyResource::documentLink($record->document_path))
+                            <a href="{{ $documentUrl }}" target="_blank" rel="noopener" class="font-medium underline">Open document</a>
+                        @endif
                     </p>
                 </div>
             @endif

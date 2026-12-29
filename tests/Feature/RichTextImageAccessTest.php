@@ -243,7 +243,8 @@ class RichTextImageAccessTest extends TestCase
     #[DataProvider('privateRichTextDisks')]
     public function policy_images_are_served_to_policy_readers(string $disk, string $route): void
     {
-        config(['filesystems.default' => $disk, 'filament.default_filesystem_disk' => $disk]);
+        setting(['storage.driver' => $disk]);
+        config(['filesystems.default' => $disk]);
         Storage::fake($disk);
         $this->actingAs($this->userWith(['List Policies', 'Read Policies', 'Create Policies']));
 
@@ -258,7 +259,8 @@ class RichTextImageAccessTest extends TestCase
     #[DataProvider('privateRichTextDisks')]
     public function control_images_are_served_to_control_readers(string $disk, string $route): void
     {
-        config(['filesystems.default' => $disk, 'filament.default_filesystem_disk' => $disk]);
+        setting(['storage.driver' => $disk]);
+        config(['filesystems.default' => $disk]);
         Storage::fake($disk);
         $this->actingAs($this->userWith(['List Controls', 'Read Controls', 'Create Controls']));
 
