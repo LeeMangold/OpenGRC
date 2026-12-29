@@ -21,6 +21,10 @@ use Symfony\Component\Console\Attribute\AsCommand;
  * has completed it checks every user, trashed ones included, with one bcrypt
  * verify per published default (about two hash checks per user); after that
  * it records the pass in a setting and returns immediately.
+ *
+ * Without --password-only it was started by the update.sh of 1.1.0, which keeps
+ * running after it has fetched a newer version and knows no later steps, or by
+ * hand. It then takes those steps too.
  */
 #[AsCommand(name: 'opengrc:rotate-default-admin-password')]
 class RotateDefaultAdminPassword extends Command
@@ -40,7 +44,8 @@ class RotateDefaultAdminPassword extends Command
     /**
      * @var string
      */
-    protected $signature = 'opengrc:rotate-default-admin-password';
+    protected $signature = 'opengrc:rotate-default-admin-password
+                            {--password-only : Skip the other steps an update from an older version needs}';
 
     /**
      * @var string
@@ -48,6 +53,36 @@ class RotateDefaultAdminPassword extends Command
     protected $description = 'Replace any account password that is still a published Docker default';
 
     public function handle(): int
+    {
+        try {
+            return $this->rotateAll();
+        } finally {
+            if (! $this->option('password-only')) {
+                $this->finishUpdate();
+            }
+        }
+    }
+
+    /**
+     * What update.sh does itself since 1.1.1. A problem here is reported, but
+     * says nothing about the passwords, so it does not change the exit code.
+     */
+    private function finishUpdate(): void
+    {
+        $secured = rescue(fn (): int => $this->call('opengrc:secure-files'), self::FAILURE);
+
+        if ($secured !== self::SUCCESS) {
+            $this->warn('Some uploaded files are still in public storage, where anyone with the address can open them. To see why and try again, run: php artisan opengrc:secure-files');
+        }
+
+        $env = $this->laravel->environmentFilePath();
+
+        if (PHP_OS_FAMILY === 'Linux' && is_file($env) && (fileperms($env) & 0007) !== 0) {
+            $this->warn('Other accounts on this server can open .env, which holds the database password. When the update has finished, run: bash set_permissions');
+        }
+    }
+
+    private function rotateAll(): int
     {
         // One completed pass is enough: the defaults came from the old quick start,
         // and a bcrypt check per user is too slow to repeat on every container start.

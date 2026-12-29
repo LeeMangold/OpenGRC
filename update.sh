@@ -63,7 +63,7 @@ php artisan migrate
 ## the new password once per account it changes.
 echo "Checking for default passwords..."
 ROTATE_FAILED=0
-php artisan opengrc:rotate-default-admin-password || ROTATE_FAILED=1
+php artisan opengrc:rotate-default-admin-password --password-only || ROTATE_FAILED=1
 
 ## Move uploads of internal records that older versions stored in public storage
 SECURE_FILES_FAILED=0

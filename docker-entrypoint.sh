@@ -71,7 +71,7 @@ php artisan migrate --force
 # Replace any account password that is still a published default (admin123,
 # or secure-admin-password from an old .env.docker.example). Prints the new
 # password once per account it changes, and nothing otherwise.
-php artisan opengrc:rotate-default-admin-password
+php artisan opengrc:rotate-default-admin-password --password-only
 
 # Seed and create admin user only on first run (check if users table is empty)
 USER_COUNT=$(php -r "
