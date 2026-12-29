@@ -396,6 +396,10 @@ apply_permissions() {
 
     if [ "$MY_UID" = "0" ] || [ ${#SUDO[@]} -gt 0 ]; then
         as_root chown -hR "$OWNER_UID" .
+
+        # Laravel sets the time of compiled views, which only their owner may do, and otherwise
+        # answers with an error. The web server compiles them again and owns the new ones.
+        [ ${#LIVE[@]} -eq 0 ] || as_root find "${LIVE[@]}" -ignore_readdir_race -type f -path 'storage/framework/views/*.php' -delete
     fi
 }
 

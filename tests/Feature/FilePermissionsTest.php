@@ -307,6 +307,26 @@ class FilePermissionsTest extends TestCase
     }
 
     #[Test]
+    public function compiled_views_do_not_change_owner(): void
+    {
+        // Laravel sets the time of a compiled view, which only the owner of the file may do.
+        $this->sandbox->withFiles();
+        $this->sandbox->put('storage/framework/views/.gitignore', '*');
+        $this->sandbox->put('storage/framework/views/a.php', 'compiled');
+        $this->sandbox->put('storage/framework/views/b.blade.php', 'inline component');
+        $this->sandbox->put('storage/app/views/c.php', 'a file of a user');
+        $this->sandbox->stub('sudo', 'while [ "${1#-}" != "$1" ]; do shift; done; exec "$@"');
+
+        $this->sandbox->run('bash set_permissions --group '.$this->ownGroup);
+
+        $this->assertStringContainsString('Done.', $this->sandbox->output);
+        $this->assertFileDoesNotExist($this->sandbox->path.'/storage/framework/views/a.php');
+        $this->assertFileDoesNotExist($this->sandbox->path.'/storage/framework/views/b.blade.php');
+        $this->assertFileExists($this->sandbox->path.'/storage/framework/views/.gitignore');
+        $this->assertFileExists($this->sandbox->path.'/storage/app/views/c.php');
+    }
+
+    #[Test]
     public function root_keeps_the_owner_of_the_git_directory(): void
     {
         $this->sandbox->withFiles();
