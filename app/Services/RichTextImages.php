@@ -140,7 +140,7 @@ class RichTextImages
 
         if ($id !== '' && isset($links['src'])) {
             $links['data-id'] = Str::after($links['src'], '/media/');
-        } elseif ($id !== '' && blank($attributes['src'] ?? null) && ! Storage::disk(StoredPath::privateDisk())->exists($id)) {
+        } elseif (StoredFileAuthorizer::normalizePath($id) !== null && blank($attributes['src'] ?? null) && ! Storage::disk(StoredPath::privateDisk())->exists($id)) {
             $copy = self::movedCopy([$id, rawurldecode($id)], $folder);
 
             if ($copy !== null) {

@@ -240,7 +240,7 @@ class PdfHelper extends Controller
         }
 
         foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE)) {
                 Log::warning('[PdfHelper] Refusing to fetch image from non-public address', ['url' => $url, 'ip' => $ip]);
 
                 return null;

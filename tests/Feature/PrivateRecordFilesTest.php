@@ -623,5 +623,29 @@ class PrivateRecordFilesTest extends TestCase
         $this->get('/media/data-request-response-images/shown.png')->assertOk();
         $this->get('/media/control-images/other.png')->assertNotFound();
         $this->actingAs(User::factory()->create())->get('/media/control-images/shown.png')->assertNotFound();
+
+        // The same page is open to users who follow the response or were mentioned on it.
+        $response = DataRequestResponse::sole();
+        [$subscribed, $mentioned, $neither] = [$this->userWith(['Read DataRequestResponses']), $this->userWith(['Read DataRequestResponses']), $this->userWith(['Read DataRequestResponses'])];
+        $response->subscribe($subscribed);
+        $response->comment('<span data-type="mention" data-id="'.$mentioned->id.'">@x</span>', User::factory()->create());
+
+        foreach ([$subscribed, $mentioned] as $reader) {
+            $this->actingAs($reader)->get('/media/control-images/shown.png')->assertOk();
+            $this->get('/media/control-images/other.png')->assertNotFound();
+        }
+
+        $this->actingAs($neither)->get('/media/control-images/shown.png')->assertNotFound();
+        $subscribed->syncRoles([]);
+        $this->actingAs($subscribed)->get('/media/control-images/shown.png')->assertNotFound();
+    }
+
+    #[Test]
+    public function an_image_name_outside_the_disk_does_not_break_saving(): void
+    {
+        $html = '<img data-id="../../.env">';
+        $links = new \ReflectionMethod(RichTextImages::class, 'withStableLinks');
+
+        $this->assertSame($html, $links->invoke(null, $html, 'control-images/'));
     }
 }

@@ -439,7 +439,14 @@ class SecureFiles extends Command
                 return null;
             }
 
-            $copy = Arr::first(StoredPath::privateNames($path, $folder, $hash), fn (string $candidate): bool => $this->store($path, $candidate, $hash))
+            $names = StoredPath::privateNames($path, $folder, $hash);
+
+            // Two runs could give files from two folders the same name at once, and cloud disks overwrite.
+            if (! $this->private instanceof LocalFilesystemAdapter && ! str_starts_with($path, $folder)) {
+                $names = array_slice($names, -1);
+            }
+
+            $copy = Arr::first($names, fn (string $candidate): bool => $this->store($path, $candidate, $hash))
                 ?? throw new RuntimeException('other files already have its name');
             $this->failuresInARow = 0;
             $this->hashes[$path] = $hash;
@@ -730,6 +737,10 @@ class SecureFiles extends Command
 
         // Time has passed since the copy was made, and it will be the only one.
         foreach ($this->copies[$path] as $copy) {
+            if ($this->private instanceof LocalFilesystemAdapter && ($file = realpath($this->private->path($copy))) !== false && $file === realpath($this->public->path($path))) {
+                throw new RuntimeException('its private folder is a link to public storage; replace the link with a folder');
+            }
+
             if (! $this->private->exists($copy) || $this->hash($this->private, $copy) !== ($exists ? $hash : $this->hashes[$path])) {
                 throw new RuntimeException("its private copy {$copy} is missing or different");
             }
