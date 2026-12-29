@@ -27,6 +27,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Kirschbaum\Commentions\CommentSubscription;
 
 /**
  * Decides whether a user may read a stored file, by mapping its path to the
@@ -119,7 +120,7 @@ class StoredFileAuthorizer
             // and the text is client-written, so it cannot prove ownership; the
             // owners' policies are permission-only, so use the class rule.
             return Gate::forUser($user)->any(['viewAny', 'view', 'create', 'update'], $imageOwner)
-                || $this->isShownToRequestee($user, $path);
+                || $this->isShownWithResponse($user, $path);
         }
 
         if (StoredPath::isInside($path, StoredPath::APPLICATION_LOGOS)) {
@@ -208,13 +209,27 @@ class StoredFileAuthorizer
     }
 
     /**
-     * The response page shows a requestee the texts below without any read
-     * permission. The response is theirs to write, so it can't give access to
-     * the images of another record type.
+     * The response page shows a requestee, and users who follow the response or
+     * were mentioned on it, the texts below without any other read permission.
+     * The response is the requestee's to write, so it can't give access to the
+     * images of another record type.
      */
-    private function isShownToRequestee(User $user, string $path): bool
+    private function isShownWithResponse(User $user, string $path): bool
     {
-        return DataRequestResponse::where('requestee_id', $user->id)->lazyById()->contains(function (DataRequestResponse $response) use ($path): bool {
+        // Who could pass the policy, which decides below.
+        $responses = DataRequestResponse::where(fn (Builder $query) => $query
+            ->where('requestee_id', $user->id)
+            ->orWhereIn('id', CommentSubscription::where('subscribable_type', DataRequestResponse::class)
+                ->where('subscriber_type', User::class)
+                ->where('subscriber_id', $user->id)
+                ->select('subscribable_id'))
+            ->orWhereHas('comments', fn (Builder $comments) => $comments->where('body', 'like', '%data-id="'.$user->id.'"%')));
+
+        return $responses->lazyById()->contains(function (DataRequestResponse $response) use ($user, $path): bool {
+            if (! Gate::forUser($user)->any(['view', 'update'], $response)) {
+                return false;
+            }
+
             $request = DataRequest::find($response->data_request_id);
             $items = $request === null ? collect() : $request->auditItems->concat([$request->auditItem]);
             $texts = [$request?->details];

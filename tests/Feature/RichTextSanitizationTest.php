@@ -7,8 +7,10 @@ use App\Models\DataRequestResponse;
 use App\Models\Policy;
 use App\Services\HtmlSanitizerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Finder\Finder;
@@ -124,5 +126,18 @@ class RichTextSanitizationTest extends TestCase
         $html = '<img src="'.$src.'">';
 
         $this->assertSame($html, PdfHelper::convertImagesToBase64($html));
+    }
+
+    #[Test]
+    public function pdf_image_inlining_sends_no_request_to_shared_address_space(): void
+    {
+        $refused = [];
+        Log::listen(function (MessageLogged $log) use (&$refused): void {
+            $refused[] = $log->context['ip'] ?? null;
+        });
+
+        PdfHelper::convertImagesToBase64('<img src="http://100.64.0.1/image.png">');
+
+        $this->assertContains('100.64.0.1', $refused);
     }
 }

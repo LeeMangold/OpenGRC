@@ -466,6 +466,16 @@ class SecureFilesCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_private_folder_that_links_to_the_public_one_loses_no_file(): void
+    {
+        $this->publicFile('policies/a.pdf');
+        symlink(Storage::disk('public')->path('policies'), Storage::disk('private')->path('policies'));
+
+        $this->assertStringContainsString('its private folder is a link to public storage', $this->secure(1));
+        Storage::disk('public')->assertExists('policies/a.pdf');
+    }
+
+    #[Test]
     public function a_file_two_record_types_show_is_copied_for_both(): void
     {
         $this->publicFile('shared.png');
@@ -814,6 +824,20 @@ class SecureFilesCommandTest extends TestCase
 
         $this->assertMoved('control-images/a.png', 'control-images/a.png');
         $this->assertSame(['control-images/a.png'], Storage::disk('private')->allFiles());
+    }
+
+    #[Test]
+    public function files_from_two_folders_never_get_the_same_name_on_a_cloud_disk(): void
+    {
+        Storage::set('private', $this->cloudDisk(false));
+        $this->publicFile('a.png', 'root');
+        $control = $this->control('<img src="/storage/a.png">');
+
+        $this->secure();
+
+        $name = 'control-images/a-'.substr(hash('sha256', 'root'), 0, 16).'.png';
+        $this->assertSame('<img src="/media/'.$name.'">', $this->stored($control, 'description'));
+        $this->assertMoved('a.png', $name, 'root');
     }
 
     /**
