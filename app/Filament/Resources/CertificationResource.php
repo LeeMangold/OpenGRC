@@ -7,6 +7,7 @@ use App\Filament\Resources\CertificationResource\Pages\EditCertification;
 use App\Filament\Resources\CertificationResource\Pages\ListCertifications;
 use App\Filament\Resources\CertificationResource\Pages\ViewCertification;
 use App\Models\Certification;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -97,7 +98,11 @@ class CertificationResource extends Resource
                         TextInput::make('sort_order')
                             ->label(__('Sort Order'))
                             ->numeric()
+                            ->integer()
+                            ->minValue(ColumnRange::INTEGER_MIN)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->default(0)
+                            ->dehydrateStateUsing(fn (mixed $state): int => (int) $state)
                             ->helperText(__('Certifications are displayed in ascending order.')),
                         Toggle::make('is_active')
                             ->label(__('Active'))

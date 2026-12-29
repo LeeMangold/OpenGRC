@@ -7,6 +7,7 @@ use App\Filament\Resources\TrustCenterContentBlockResource\Pages\EditTrustCenter
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\ListTrustCenterContentBlocks;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\ViewTrustCenterContentBlock;
 use App\Models\TrustCenterContentBlock;
+use App\Support\ColumnRange;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -77,7 +78,11 @@ class TrustCenterContentBlockResource extends Resource
                         TextInput::make('sort_order')
                             ->label(__('Sort Order'))
                             ->numeric()
-                            ->default(0),
+                            ->integer()
+                            ->minValue(ColumnRange::INTEGER_MIN)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
+                            ->default(0)
+                            ->dehydrateStateUsing(fn (mixed $state): int => (int) $state),
                         Toggle::make('is_enabled')
                             ->label(__('Enabled'))
                             ->helperText(__('When enabled, this block will be displayed on the public Trust Center page.'))

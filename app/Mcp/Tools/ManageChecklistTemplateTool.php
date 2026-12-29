@@ -173,7 +173,7 @@ class ManageChecklistTemplateTool extends Tool
                 'data.status' => 'nullable|string',
                 'data.default_assignee_id' => 'nullable|exists:users,id',
                 'data.recurrence_frequency' => 'nullable|string|in:daily,weekly,monthly,quarterly,yearly',
-                'data.recurrence_interval' => 'nullable|integer|min:1',
+                'data.recurrence_interval' => 'nullable|integer|min:1|max:3650',
                 'data.recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
                 'data.recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
             ])->validate();
@@ -258,6 +258,13 @@ class ManageChecklistTemplateTool extends Tool
         }
 
         try {
+            validator(['data' => $filteredData], [
+                'data.title' => 'sometimes|required|string|max:255',
+                'data.recurrence_interval' => 'nullable|integer|min:1|max:3650',
+                'data.recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
+                'data.recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
+            ])->validate();
+
             $template->update($filteredData);
             $relations->loadOnto($template, ['defaultAssignee']);
 

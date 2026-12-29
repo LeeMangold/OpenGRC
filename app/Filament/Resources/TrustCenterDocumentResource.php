@@ -8,6 +8,7 @@ use App\Filament\Resources\TrustCenterDocumentResource\Pages\EditTrustCenterDocu
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\ListTrustCenterDocuments;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\ViewTrustCenterDocument;
 use App\Models\TrustCenterDocument;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -168,7 +169,11 @@ class TrustCenterDocumentResource extends Resource
                         TextInput::make('sort_order')
                             ->label(__('Sort Order'))
                             ->numeric()
+                            ->integer()
+                            ->minValue(ColumnRange::INTEGER_MIN)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->default(0)
+                            ->dehydrateStateUsing(fn (mixed $state): int => (int) $state)
                             ->helperText(__('Documents are displayed in ascending order. Lower numbers appear first.')),
                     ])
                     ->columns(1)

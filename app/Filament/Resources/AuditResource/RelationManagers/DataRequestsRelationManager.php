@@ -9,6 +9,7 @@ use App\Http\Controllers\QueueController;
 use App\Jobs\ExportAuditEvidenceJob;
 use App\Models\DataRequest;
 use App\Models\User;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -198,6 +199,8 @@ class DataRequestsRelationManager extends RelationManager
                             ->required()
                             ->helperText('User responsible for responding to this request'),
                         DatePicker::make('due_at')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('Due Date')
                             ->required()
                             ->helperText('When should this request be completed?'),
@@ -417,6 +420,8 @@ class DataRequestsRelationManager extends RelationManager
                         ->color('warning')
                         ->form([
                             DatePicker::make('new_due_date')
+                                ->minDate(ColumnRange::TIMESTAMP_MIN)
+                                ->maxDate(ColumnRange::TIMESTAMP_MAX)
                                 ->label('New Due Date')
                                 ->required()
                                 ->native(false)

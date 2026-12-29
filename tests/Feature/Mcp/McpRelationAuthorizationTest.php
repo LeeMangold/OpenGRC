@@ -34,6 +34,7 @@ use Laravel\Passport\ClientRepository;
 use Laravel\Passport\PersonalAccessTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -134,6 +135,23 @@ class McpRelationAuthorizationTest extends TestCase
         $implementation->risks()->attach(Risk::factory()->create(['name' => 'Hidden risk']));
 
         return $implementation;
+    }
+
+    #[Test]
+    #[TestWith([0, false])]
+    #[TestWith([99999999999, false])]
+    #[TestWith([2, true])]
+    public function a_checklist_template_update_checks_the_recurrence_interval(int $interval, bool $accepted): void
+    {
+        $template = SurveyTemplate::create(['title' => 'Weekly', 'type' => SurveyType::INTERNAL_CHECKLIST, 'recurrence_interval' => 1, 'created_by_id' => User::factory()->create()->id]);
+
+        $this->callTool($this->userWithPermissions(['Update ChecklistTemplates', 'Update SurveyTemplates']), 'ManageChecklistTemplate', [
+            'action' => 'update',
+            'id' => $template->id,
+            'data' => ['recurrence_interval' => $interval],
+        ], $accepted);
+
+        $this->assertSame($accepted ? $interval : 1, $template->fresh()->recurrence_interval);
     }
 
     #[Test]

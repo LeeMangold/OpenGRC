@@ -60,7 +60,7 @@ class VendorRiskScoringService
         }
 
         // Calculate weighted average (0-100)
-        $score = (int) round($weightedScoreSum / $totalWeight);
+        $score = (int) max(0, min(100, round($weightedScoreSum / $totalWeight)));
 
         // Update the survey with the calculated score
         $survey->update([
@@ -151,8 +151,16 @@ class VendorRiskScoringService
             $stringValue = (string) $value;
         }
 
-        return isset($optionScores[$stringValue])
-            ? (int) $optionScores[$stringValue]
+        return $this->optionScore($optionScores, $stringValue);
+    }
+
+    /**
+     * The score of one option, kept within the 0-100 that the template asks for.
+     */
+    private function optionScore(array $optionScores, string $option): int
+    {
+        return isset($optionScores[$option])
+            ? (int) max(0, min(100, (float) $optionScores[$option]))
             : 50; // Default to middle score if option not mapped
     }
 
@@ -176,9 +184,7 @@ class VendorRiskScoringService
         $scores = [];
         foreach ($selectedOptions as $option) {
             $stringOption = is_string($option) ? $option : (string) $option;
-            $scores[] = isset($optionScores[$stringOption])
-                ? (int) $optionScores[$stringOption]
-                : 50;
+            $scores[] = $this->optionScore($optionScores, $stringOption);
         }
 
         return (int) round(array_sum($scores) / count($scores));

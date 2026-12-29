@@ -14,6 +14,7 @@ use App\Models\AuditItem;
 use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -110,6 +111,8 @@ class EditAuditItem extends EditRecord
                                 ->required()
                                 ->searchable(),
                             DatePicker::make('due_at')
+                                ->minDate(ColumnRange::TIMESTAMP_MIN)
+                                ->maxDate(ColumnRange::TIMESTAMP_MAX)
                                 ->label('Due Date')
                                 ->default(HelperController::getEndDate($this->record->audit->end_date, 5))
                                 ->required(),

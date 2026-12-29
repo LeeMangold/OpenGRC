@@ -6,6 +6,7 @@ use App\Filament\Resources\AuditResource;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\User;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Concerns\HasWizard;
 use Filament\Forms\Components\FileUpload;
@@ -20,7 +21,11 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use League\Csv\Reader;
 
@@ -226,6 +231,7 @@ class ImportIrl extends Page implements HasForms
                     continue;
                 }
 
+                $rowHasErrors = false;
                 $finalRecord = [];
 
                 // If the request exists, update it
@@ -246,7 +252,7 @@ class ImportIrl extends Page implements HasForms
                     //                    $this->addError('irl_file',
                     //                        new HtmlString("Row $index: 'audit id' must match the ID of the current audit."));
                     $error_array[] = "Row $index: Audit ID must match the ID of the current audit.";
-                    $has_errors = true;
+                    $rowHasErrors = true;
                     $finalRecord['Audit ID'] = 'Invalid Audit ID';
                 } else {
                     $finalRecord['Audit ID'] = $row['Audit ID'];
@@ -255,7 +261,7 @@ class ImportIrl extends Page implements HasForms
                 // Validate the user is a real user
                 if (! array_key_exists($row['Assigned To'], $this->users)) {
                     $error_array[] = "Row $index: no user with the id of ".$row['Assigned To'];
-                    $has_errors = true;
+                    $rowHasErrors = true;
                     $finalRecord['Assigned To'] = 'Unknown User';
                 } else {
                     $finalRecord['Assigned To'] = $this->users[$row['Assigned To']];
@@ -271,7 +277,7 @@ class ImportIrl extends Page implements HasForms
                 }
 
                 if (! empty($invalidCodes)) {
-                    $has_errors = true;
+                    $rowHasErrors = true;
                     $finalRecord['Control Code'] = 'Control Code Not In Audit: '.implode(', ', $invalidCodes);
                     $error_array[] = "Row $index: no control with the code(s): ".implode(', ', $invalidCodes);
                 } else {
@@ -282,7 +288,7 @@ class ImportIrl extends Page implements HasForms
                 if (empty($row['Details'])) {
                     //                    $this->addError('irl_file', "Row $index: 'details' cannot be empty.");
                     $error_array[] = "Row $index: 'details' cannot be empty.";
-                    $has_errors = true;
+                    $rowHasErrors = true;
                     $finalRecord['Details'] = 'Details Cannot Be Empty';
                 } else {
                     $finalRecord['Details'] = $row['Details'];
@@ -299,20 +305,25 @@ class ImportIrl extends Page implements HasForms
                     $formattedDate = "$month/$day/$year";
 
                     // Validate the formatted date
-                    if (preg_match('/^(0[1-9]|1[0-2])\/(0[1-9]|[12][0-9]|3[01])\/\d{4}$/', $formattedDate)) {
-                        $finalRecord['Due On'] = $formattedDate;
-                    } else {
-                        $has_errors = true;
+                    if (! checkdate((int) $month, (int) $day, (int) $year)) {
+                        $rowHasErrors = true;
                         $finalRecord['Due On'] = 'Invalid Date Format';
                         $error_array[] = "Row $index: 'due on' must be a valid date in mm/dd/yyyy format.";
+                    } elseif (! Carbon::createFromFormat('!m/d/Y', $formattedDate)->between(ColumnRange::TIMESTAMP_MIN, ColumnRange::TIMESTAMP_MAX)) {
+                        $rowHasErrors = true;
+                        $finalRecord['Due On'] = 'Invalid Date';
+                        $error_array[] = "Row $index: 'due on' must be a date from 01/02/1970 to 01/17/2038.";
+                    } else {
+                        $finalRecord['Due On'] = $formattedDate;
                     }
                 } else {
-                    $has_errors = true;
+                    $rowHasErrors = true;
                     $finalRecord['Due On'] = 'Invalid Date Format';
                     $error_array[] = "Row $index: 'due on' must be a valid date in mm/dd/yyyy format.";
                 }
 
-                if ($has_errors) {
+                if ($rowHasErrors) {
+                    $has_errors = true;
                     $finalRecord['_ACTION'] = 'ERROR';
                 }
 
@@ -361,62 +372,81 @@ class ImportIrl extends Page implements HasForms
     {
         abort_unless(auth()->user()->can('importRequests', $this->record), 403);
 
-        foreach ($this->finalData as $row) {
-            if ($row['_ACTION'] == 'CREATE') {
-                // Handle multiple control codes (comma-separated)
-                $controlCodes = array_map('trim', explode(',', $row['Control Code']));
+        // The rows come from the browser, so the check of the preview is not enough.
+        $rows = Validator::make(['rows' => $this->finalData ?? []], [
+            'rows.*._ACTION' => ['required', Rule::in(['CREATE', 'UPDATE'])],
+            'rows.*.Due On' => ['required', 'string', 'regex:#^(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})$#D', 'date', 'after_or_equal:'.ColumnRange::TIMESTAMP_MIN, 'before_or_equal:'.ColumnRange::TIMESTAMP_MAX],
+        ]);
 
-                // Collect audit item IDs for all control codes
-                $auditItemIds = [];
-                foreach ($controlCodes as $controlCode) {
-                    $auditItem = $this->auditItems->where('auditable.code', $controlCode)->first();
-                    if ($auditItem) {
-                        $auditItemIds[] = $auditItem->id;
+        if ($rows->fails()) {
+            Notification::make()
+                ->title('Nothing was imported, because the file has invalid rows.')
+                ->body("Every 'due on' must be a date from 01/02/1970 to 01/17/2038.")
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        // All rows or none: a refused row must not leave a request without its response.
+        DB::transaction(function (): void {
+            foreach ($this->finalData as $row) {
+                if ($row['_ACTION'] == 'CREATE') {
+                    // Handle multiple control codes (comma-separated)
+                    $controlCodes = array_map('trim', explode(',', $row['Control Code']));
+
+                    // Collect audit item IDs for all control codes
+                    $auditItemIds = [];
+                    foreach ($controlCodes as $controlCode) {
+                        $auditItem = $this->auditItems->where('auditable.code', $controlCode)->first();
+                        if ($auditItem) {
+                            $auditItemIds[] = $auditItem->id;
+                        }
                     }
-                }
 
-                if (empty($auditItemIds)) {
-                    continue; // Skip if no valid controls found
-                }
+                    if (empty($auditItemIds)) {
+                        continue; // Skip if no valid controls found
+                    }
 
-                // Create a single data request
-                $dataRequest = new DataRequest;
-                $dataRequest->audit_id = $this->getRecord()->getKey();
-                $dataRequest->details = $row['Details'];
-                $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
-                $dataRequest->created_by_id = auth()->id();
-                $dataRequest->code = $row['Request Code'] ?? null;
-                $dataRequest->save();
+                    // Create a single data request
+                    $dataRequest = new DataRequest;
+                    $dataRequest->audit_id = $this->getRecord()->getKey();
+                    $dataRequest->details = $row['Details'];
+                    $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
+                    $dataRequest->created_by_id = auth()->id();
+                    $dataRequest->code = $row['Request Code'] ?? null;
+                    $dataRequest->save();
 
-                // Attach all audit items to this data request
-                $dataRequest->auditItems()->attach($auditItemIds);
+                    // Attach all audit items to this data request
+                    $dataRequest->auditItems()->attach($auditItemIds);
 
-                // Create a Matching DataRequestResponse
-                $dataRequestResponse = new DataRequestResponse;
-                $dataRequestResponse->data_request_id = $dataRequest->id;
-                $dataRequestResponse->requester_id = auth()->id();
-                $dataRequestResponse->requestee_id = $dataRequest->assigned_to_id;
-                $dataRequestResponse->due_at = $row['Due On'];
-                $dataRequestResponse->save();
-
-            } elseif ($row['_ACTION'] == 'UPDATE') {
-                // The rows come from the browser, so a request of another audit must not be found.
-                $dataRequest = DataRequest::where('audit_id', $this->getRecord()->getKey())->findOrFail($row['Request ID']);
-                $dataRequest->details = $row['Details'];
-                $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
-                $dataRequest->code = $row['Request Code'] ?? $dataRequest->code;
-                $dataRequest->save();
-
-                $dataRequestResponse = $dataRequest->responses()->first();
-                if ($dataRequestResponse) {
+                    // Create a Matching DataRequestResponse
+                    $dataRequestResponse = new DataRequestResponse;
                     $dataRequestResponse->data_request_id = $dataRequest->id;
+                    $dataRequestResponse->requester_id = auth()->id();
                     $dataRequestResponse->requestee_id = $dataRequest->assigned_to_id;
                     $dataRequestResponse->due_at = $row['Due On'];
                     $dataRequestResponse->save();
-                }
 
+                } elseif ($row['_ACTION'] == 'UPDATE') {
+                    // The rows come from the browser, so a request of another audit must not be found.
+                    $dataRequest = DataRequest::where('audit_id', $this->getRecord()->getKey())->findOrFail($row['Request ID']);
+                    $dataRequest->details = $row['Details'];
+                    $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
+                    $dataRequest->code = $row['Request Code'] ?? $dataRequest->code;
+                    $dataRequest->save();
+
+                    $dataRequestResponse = $dataRequest->responses()->first();
+                    if ($dataRequestResponse) {
+                        $dataRequestResponse->data_request_id = $dataRequest->id;
+                        $dataRequestResponse->requestee_id = $dataRequest->assigned_to_id;
+                        $dataRequestResponse->due_at = $row['Due On'];
+                        $dataRequestResponse->save();
+                    }
+
+                }
             }
-        }
+        });
 
         Notification::make()
             ->title('IRL Requests Imported Successfully')

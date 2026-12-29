@@ -45,7 +45,7 @@ class ChecklistTemplateController extends BaseApiController
             'status' => 'nullable|string',
             'default_assignee_id' => 'nullable|exists:users,id',
             'recurrence_frequency' => 'nullable|string',
-            'recurrence_interval' => 'nullable|integer|min:1',
+            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
             'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
             'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
         ]);
@@ -66,7 +66,7 @@ class ChecklistTemplateController extends BaseApiController
             'status' => 'sometimes|string',
             'default_assignee_id' => 'nullable|exists:users,id',
             'recurrence_frequency' => 'nullable|string',
-            'recurrence_interval' => 'nullable|integer|min:1',
+            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
             'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
             'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
         ]);
