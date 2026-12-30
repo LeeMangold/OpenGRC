@@ -92,9 +92,11 @@ class ChecklistResource extends Resource
                             ->relationship(
                                 'template',
                                 'title',
-                                fn (Builder $query) => $query
-                                    ->where('status', SurveyTemplateStatus::ACTIVE)
+                                fn (Builder $query, ?Survey $record) => $query
                                     ->where('type', SurveyType::INTERNAL_CHECKLIST)
+                                    ->where(fn (Builder $query) => $query
+                                        ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE))
+                                        ->orWhere('id', $record?->survey_template_id))
                             )
                             ->searchable()
                             ->preload()

@@ -186,6 +186,8 @@ class Survey extends Model
 
         return hash('sha256', serialize([
             static::withTrashed()->toBase()->where('id', $this->getKey())->first(self::APPROVED_ATTRIBUTES),
+            // A checklist without a title is shown with the one of its template.
+            $this->template()->value('title'),
             $answers->map(fn (SurveyAnswer $answer): array => [
                 $answer->survey_question_id,
                 $answer->getRawOriginal('answer_value'),

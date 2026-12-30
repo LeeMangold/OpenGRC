@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Filament\Resources\ChecklistResource\Pages\CreateChecklist;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ViewChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\RelationManagers\ChecklistsRelationManager;
 use App\Filament\Resources\SurveyResource;
+use App\Filament\Resources\SurveyResource\Pages\CreateSurvey;
+use App\Filament\Resources\SurveyResource\Pages\EditSurvey;
 use App\Filament\Resources\SurveyTemplateResource\Pages\EditSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
 use App\Models\Survey;
@@ -17,6 +20,7 @@ use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
@@ -72,6 +76,44 @@ class ChecklistTemplateLockTest extends TestCase
     }
 
     #[Test]
+    public function a_signed_checklist_in_the_trash_keeps_its_answers(): void
+    {
+        $this->checklist->delete();
+        $this->actingAs($this->userWith('List SurveyTemplates', 'Read SurveyTemplates', 'Update SurveyTemplates'));
+
+        Livewire::test(EditSurveyTemplate::class, ['record' => $this->template->id])
+            ->fillForm(['questions' => []])
+            ->call('save');
+
+        $this->checklist->restore();
+        $this->assertSame(1, $this->checklist->answers()->count());
+        $this->assertTrue($this->checklist->fresh()->isApproved());
+    }
+
+    #[Test]
+    public function a_deleted_template_is_not_offered_for_a_new_checklist_or_survey(): void
+    {
+        $this->actingAs($this->userWith('List Surveys', 'Read Surveys', 'Create Surveys', 'Update Surveys'));
+        $deleted = SurveyTemplate::create(['title' => 'Deleted', 'status' => SurveyTemplateStatus::ACTIVE, 'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => $this->approver->id]);
+        $deleted->delete();
+        $this->template->update(['status' => SurveyTemplateStatus::ACTIVE]);
+
+        foreach ([CreateChecklist::class, CreateSurvey::class] as $page) {
+            Livewire::test($page)
+                ->assertOk()
+                ->assertFormFieldExists('survey_template_id', fn (Select $field): bool => array_keys($field->getOptions()) === [$this->template->id])
+                ->fillForm(['survey_template_id' => $deleted->id, 'title' => 'New'])
+                ->call('create')
+                ->assertHasFormErrors(['survey_template_id']);
+        }
+
+        // The page of a checklist still names the template that it was made from.
+        $this->checklist->update(['survey_template_id' => $deleted->id]);
+        Livewire::test(EditSurvey::class, ['record' => $this->checklist->id])
+            ->assertFormFieldExists('survey_template_id', fn (Select $field): bool => $field->getOptionLabel() === 'Deleted');
+    }
+
+    #[Test]
     public function the_survey_template_page_still_changes_other_questions(): void
     {
         $this->checklist->forceDelete();
@@ -103,7 +145,11 @@ class ChecklistTemplateLockTest extends TestCase
             $this->assertNotSoftDeleted($this->template);
         }
 
+        // A signed checklist can come back from the trash, so it goes on holding the template.
         $this->checklist->delete();
+        $this->deleteJson("/api/checklist-templates/{$this->template->id}")->assertConflict();
+
+        $this->checklist->approvals()->update(['cleared_at' => now()]);
         $this->deleteJson("/api/checklist-templates/{$this->template->id}")->assertNoContent();
         $this->assertSoftDeleted($this->template);
     }

@@ -136,12 +136,15 @@ class SurveyTemplate extends Model
     }
 
     /**
-     * Check if this template has any checklists (surveys of type INTERNAL_CHECKLIST).
+     * Check if this template has any checklists (surveys of type INTERNAL_CHECKLIST). An approved one
+     * in the trash counts too: it can be restored, and is then what the approver signed.
      */
     public function hasChecklists(): bool
     {
         return $this->surveys()
+            ->withTrashed()
             ->where('type', SurveyType::INTERNAL_CHECKLIST)
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhereHas('latestApproval'))
             ->exists();
     }
 

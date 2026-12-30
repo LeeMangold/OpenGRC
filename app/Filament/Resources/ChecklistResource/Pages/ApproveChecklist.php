@@ -90,7 +90,9 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             return;
         }
 
+        // Read what the page shows after this, so that a change in between is noticed as well.
         $this->reviewed = $this->record->contentFingerprint();
+        $this->record->refresh();
 
         /** @phpstan-ignore-next-line */
         $this->form->fill();

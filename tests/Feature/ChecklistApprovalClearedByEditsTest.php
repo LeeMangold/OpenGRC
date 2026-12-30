@@ -303,10 +303,12 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     #[TestWith(['title'])]
     #[TestWith(['answer'])]
     #[TestWith(['attachment'])]
+    #[TestWith(['template title'])]
     #[TestWith([null])]
     public function the_approver_signs_what_the_page_showed(?string $change): void
     {
         Approval::query()->delete();
+        Survey::whereKey($this->checklist->id)->update(['title' => null]);
         $this->approver->givePermissionTo('List Surveys');
         $this->actingAs($this->approver->fresh());
         $page = Livewire::test(ApproveChecklist::class, ['record' => $this->checklist->id])->assertOk();
@@ -315,6 +317,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
             'title' => $this->checklist->fresh()->update(['title' => 'Other']),
             'answer' => SurveyAnswer::where('survey_question_id', $this->questions['text']->id)->sole()->update(['answer_value' => 'Other']),
             'attachment' => SurveyAttachment::sole()->delete(),
+            'template title' => $this->checklist->template->update(['title' => 'Other']),
             null => null,
         };
         $page->fillForm(['approval_signature' => 'Ann Approver'])->call('approve')->assertHasNoFormErrors();

@@ -86,7 +86,9 @@ class SurveyResource extends Resource
                     ->schema([
                         Select::make('survey_template_id')
                             ->label(__('survey.survey.form.template.label'))
-                            ->relationship('template', 'title', fn (Builder $query) => $query->where('status', SurveyTemplateStatus::ACTIVE))
+                            ->relationship('template', 'title', fn (Builder $query, ?Survey $record) => $query
+                                ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE))
+                                ->orWhere('id', $record?->survey_template_id))
                             ->searchable()
                             ->preload()
                             ->required()
