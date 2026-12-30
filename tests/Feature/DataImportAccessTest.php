@@ -23,15 +23,19 @@ use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
+use App\Services\LockedTemplateImportGuard;
 use Closure;
 use Database\Seeders\ChecklistPermissionSeeder;
 use Database\Seeders\PolicyExceptionPermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\ConnectionResolver;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\MySqlConnection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use InvalidArgumentException;
 use League\Csv\Reader;
 use League\Csv\Writer;
 use Livewire\Features\SupportTesting\Testable;
@@ -58,6 +62,8 @@ class DataImportAccessTest extends TestCase
 {
     use RefreshDatabase;
     use WorksWithChecklists;
+
+    private const KIND_REFUSED = 'The survey template was not found, or it is not for this type of survey.';
 
     protected function setUp(): void
     {
@@ -441,6 +447,145 @@ class DataImportAccessTest extends TestCase
             $this->assertImported($this->import('survey_questions', [$row, [...$freeRow, 'question_text' => 'Changed']]), 2);
             $this->assertSame('Changed', $free->fresh()->question_text);
         }
+    }
+
+    /**
+     * Under MySQL a plain read inside the import does not see what others have committed since it
+     * began. A locking read does, and it makes a new checklist wait for the import. SQLite has no
+     * such locks, so this looks at the statements that MySQL would get.
+     */
+    #[Test]
+    public function the_template_of_a_changed_question_is_read_with_a_lock_on_mysql(): void
+    {
+        $template = $this->checklist(null, SurveyStatus::DRAFT)->template;
+        $question = $this->question($template);
+
+        $connection = new class(fn () => null) extends MySqlConnection
+        {
+            /** @var list<string> */
+            public array $selects = [];
+
+            /** @var array<string, mixed> */
+            public array $template = [];
+
+            public function getServerVersion(): string
+            {
+                return '8.4.0';
+            }
+
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
+            {
+                $this->selects[] = $query;
+
+                return str_contains($query, 'exists(') ? [(object) ['exists' => 1]] : [(object) $this->template];
+            }
+        };
+        $connection->template = $template->getAttributes();
+
+        $connections = Model::getConnectionResolver();
+        Model::setConnectionResolver(new ConnectionResolver(['mysql' => $connection]));
+        Model::getConnectionResolver()->setDefaultConnection('mysql');
+
+        try {
+            app(LockedTemplateImportGuard::class)->check(SurveyQuestion::class, ['question_text' => 'Is it open?'], $question->setConnection(null));
+            $this->fail('The question can be changed.');
+        } catch (InvalidArgumentException) {
+            $this->assertCount(2, $connection->selects);
+            [$templates, $checklists] = $connection->selects;
+            $this->assertStringEndsWith('for update', $templates);
+            // The approvals are read by a query of their own, which needs its own lock.
+            $this->assertStringContainsString('from `approvals`', $checklists);
+            $this->assertSame(2, substr_count($checklists, 'for update'), $checklists);
+        } finally {
+            Model::setConnectionResolver($connections);
+        }
+    }
+
+    /**
+     * @return array<string, array{SurveyType, SurveyType, list<string>}>
+     */
+    public static function kinds(): array
+    {
+        return [
+            'survey' => [SurveyType::VENDOR_ASSESSMENT, SurveyType::INTERNAL_CHECKLIST, ['Create Surveys', 'Update Surveys']],
+            'questionnaire' => [SurveyType::QUESTIONNAIRE, SurveyType::INTERNAL_CHECKLIST, ['Create Surveys', 'Update Surveys']],
+            'checklist' => [SurveyType::INTERNAL_CHECKLIST, SurveyType::QUESTIONNAIRE, ['Create Checklists', 'Update Checklists']],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    #[Test]
+    #[DataProvider('kinds')]
+    public function a_new_survey_takes_a_template_of_its_own_kind(SurveyType $type, SurveyType $other, array $permissions): void
+    {
+        $row = [...$this->exported('surveys', self::survey($type)), 'id' => ''];
+        $own = self::template($type);
+        $wrong = self::template($other);
+
+        foreach ([$this->superAdmin(), $this->userWith('Import Data', ...$permissions)] as $user) {
+            $this->actingAs($user);
+            $before = Survey::withTrashed()->count();
+
+            $refused = $this->import('surveys', [[...$row, 'survey_template_id' => $wrong->id]]);
+            $this->assertRefused($refused, self::KIND_REFUSED);
+            // The answer does not say whether there is such a template.
+            $unknown = $this->import('surveys', [[...$row, 'survey_template_id' => 999999]]);
+            $this->assertSame($refused['errors'], $unknown['errors']);
+            $this->assertSame($before, Survey::withTrashed()->count());
+
+            $this->assertImported($this->import('surveys', [[...$row, 'survey_template_id' => $own->id]]));
+            $this->assertSame($before + 1, Survey::withTrashed()->count());
+        }
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    #[Test]
+    #[DataProvider('kinds')]
+    public function a_survey_moves_only_to_a_template_of_its_own_kind(SurveyType $type, SurveyType $other, array $permissions): void
+    {
+        $survey = self::survey($type);
+        $wrong = self::template($other);
+
+        foreach ([$this->superAdmin(), $this->userWith('Import Data', ...$permissions)] as $user) {
+            $this->actingAs($user);
+            $row = $this->exported('surveys', $survey->fresh());
+            $before = $survey->fresh()->getAttributes();
+
+            $this->assertRefused($this->import('surveys', [[...$row, 'survey_template_id' => $wrong->id]]), self::KIND_REFUSED);
+            $this->assertSame($before, $survey->fresh()->getAttributes());
+
+            $own = self::template($type);
+            $this->assertImported($this->import('surveys', [[...$row, 'survey_template_id' => $own->id]]));
+            $this->assertSame($own->id, $survey->fresh()->survey_template_id);
+        }
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    #[Test]
+    #[DataProvider('kinds')]
+    public function a_survey_that_has_a_template_of_the_other_kind_can_be_imported_again(SurveyType $type, SurveyType $other, array $permissions): void
+    {
+        $survey = self::survey($type);
+        $survey->update(['survey_template_id' => self::template($other)->id]);
+        $this->actingAs($this->userWith('Import Data', ...$permissions));
+        $row = $this->exported('surveys', $survey->fresh());
+
+        $this->assertImported($this->import('surveys', [$row]));
+        $this->assertImported($this->import('surveys', [[...$row, 'title' => 'Changed']]));
+        $this->assertSame('Changed', $survey->fresh()->title);
+
+        // Another template of the other kind is a change.
+        $this->assertRefused($this->import('surveys', [[...$row, 'survey_template_id' => self::template($other)->id]]), self::KIND_REFUSED);
+        // It can be put right.
+        $own = self::template($type);
+        $this->assertImported($this->import('surveys', [[...$row, 'survey_template_id' => $own->id]]));
+        $this->assertSame($own->id, $survey->fresh()->survey_template_id);
     }
 
     /**

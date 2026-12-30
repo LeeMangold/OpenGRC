@@ -7,6 +7,7 @@ use App\Services\LockedTemplateImportGuard;
 use App\Services\RecordOwnerImportGuard;
 use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
+use App\Services\SurveyTemplateImportGuard;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\DeadlockException;
@@ -433,6 +434,7 @@ class ImportService
         }
 
         app(LockedTemplateImportGuard::class)->check($modelClass, $data, $record);
+        app(SurveyTemplateImportGuard::class)->check($modelClass, $data, $record);
         app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
         $this->checkUniqueColumns($modelClass, $data, $record);
 

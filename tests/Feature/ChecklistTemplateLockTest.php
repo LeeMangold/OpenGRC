@@ -92,6 +92,19 @@ class ChecklistTemplateLockTest extends TestCase
     }
 
     #[Test]
+    public function a_checklist_in_the_trash_counts_while_its_approval_does(): void
+    {
+        $this->checklist->delete();
+        $this->assertTrue($this->template->isLocked());
+
+        $this->checklist->approvals()->update(['cleared_at' => now()]);
+        $this->assertFalse($this->template->isLocked());
+
+        $this->checklist->restore();
+        $this->assertTrue($this->template->isLocked());
+    }
+
+    #[Test]
     public function a_deleted_template_is_not_offered_for_a_new_checklist_or_survey(): void
     {
         $this->actingAs($this->userWith('List Checklists', 'Create Checklists', 'Update Checklists', 'List Surveys', 'Create Surveys'));

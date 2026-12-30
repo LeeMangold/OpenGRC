@@ -34,13 +34,15 @@ class LockedTemplateImportGuard
             return;
         }
 
-        // The template the question leaves counts as well.
-        $templates = SurveyTemplate::withTrashed()->findMany(array_filter([
+        // The template the question leaves counts as well. The whole file is one transaction, so a
+        // plain read could miss a checklist made since it began. The locks show such a checklist,
+        // and a new one, which refers to the template, waits until the import is done.
+        $templates = SurveyTemplate::withTrashed()->lockForUpdate()->orderBy('id')->findMany(array_filter([
             $question->getRawOriginal('survey_template_id'),
             $question->getAttribute('survey_template_id'),
         ]));
 
-        if ($templates->contains(fn (SurveyTemplate $template): bool => $template->isLocked())) {
+        if ($templates->contains(fn (SurveyTemplate $template): bool => $template->isLocked(lock: true))) {
             throw new InvalidArgumentException(__('checklist.template.form.items_locked.message'));
         }
     }
