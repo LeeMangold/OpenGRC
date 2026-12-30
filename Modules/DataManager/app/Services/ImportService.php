@@ -199,7 +199,7 @@ class ImportService
                     // MySQL has undone the whole transaction, so the rows before this one are gone.
                     throw $e;
                 } catch (\Exception $e) {
-                    $result->addError($rowIndex, UserMessage::for($e, 'This row could not be saved because of an unexpected error.'));
+                    $result->addError($rowIndex, UserMessage::for($e, 'This row could not be saved. Check that every id in it belongs to an existing record and that no text is too long.'));
                 }
 
                 $processed++;

@@ -47,14 +47,7 @@ class ExceptionTextRatchetTest extends TestCase
         'app/Exceptions/Handler.php: json' => 'Only the text of HTTP exceptions, or of any while debugging (ExceptionTextTest).',
         'app/Filament/Admin/Pages/Settings/Schemas/MailSchema.php: body' => 'A connection test: the administrator needs the reason.',
         'app/Filament/Admin/Pages/Settings/StorageSettings.php: body' => 'A connection test: the administrator needs the reason.',
-        'app/Filament/Pages/Import.php: addError' => 'Fixed on another branch.',
-        'app/Filament/Pages/Import.php: title' => 'Fixed on another branch.',
         'app/Http/Controllers/BundleController.php: return' => 'Only the console command that generates bundles reads it.',
-        'Modules/DataManager/app/Filament/Admin/Pages/Export.php: body' => 'Fixed on another branch.',
-        'Modules/DataManager/app/Filament/Admin/Pages/Import.php: addError' => 'Fixed on another branch.',
-        'Modules/DataManager/app/Filament/Admin/Pages/Import.php: body' => 'Fixed on another branch.',
-        'Modules/DataManager/app/Filament/Admin/Pages/Import.php: property' => 'Fixed on another branch.',
-        'Modules/DataManager/app/Services/ImportService.php: addError' => 'Fixed on another branch.',
     ];
 
     /**

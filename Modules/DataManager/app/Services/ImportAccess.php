@@ -6,8 +6,6 @@ use App\Enums\SurveyType;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
-use App\Policies\ChecklistPolicy;
-use App\Policies\ChecklistTemplatePolicy;
 use App\Services\AuditImportGuard;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -21,14 +19,13 @@ use InvalidArgumentException;
 class ImportAccess
 {
     /**
-     * Checklists and their templates are stored with the surveys, but have their own
-     * permissions. The Gate knows one policy per model, which for these is the one for surveys.
+     * Checklists and their templates are stored with the surveys, but have their own permissions.
      *
-     * @var array<class-string<Model>, array{policy: class-string, name: string}>
+     * @var array<class-string<Model>, string>
      */
     private const CHECKLISTS = [
-        Survey::class => ['policy' => ChecklistPolicy::class, 'name' => 'checklists'],
-        SurveyTemplate::class => ['policy' => ChecklistTemplatePolicy::class, 'name' => 'checklist templates'],
+        Survey::class => 'checklists',
+        SurveyTemplate::class => 'checklist templates',
     ];
 
     public function __construct(
@@ -64,7 +61,7 @@ class ImportAccess
 
         foreach ($kinds as $record) {
             foreach ($abilities as $ability) {
-                if ($this->judge($user, $ability, $record)) {
+                if (Gate::forUser($user)->allows($ability, $record)) {
                     return true;
                 }
             }
@@ -154,7 +151,7 @@ class ImportAccess
         $column = $this->entityRegistry->ruleColumn($record::class);
 
         if ($column === null) {
-            if (! $this->judge($user, $ability, $record)) {
+            if (! Gate::forUser($user)->allows($ability, $record)) {
                 throw new InvalidArgumentException("You cannot {$action} {$this->name($record)}. That takes the permission to {$ability} them.");
             }
 
@@ -166,23 +163,11 @@ class ImportAccess
         $parent = $ruleModel::withTrashed()->find($record->getAttribute($column));
 
         // One answer for both, or it would say which ids exist.
-        if ($parent === null || ! $this->judge($user, 'update', $parent)) {
+        if ($parent === null || ! Gate::forUser($user)->allows('update', $parent)) {
             $parentName = str(class_basename($ruleModel))->snake(' ');
 
             throw new InvalidArgumentException("You cannot {$action} {$this->name($record)} of this {$parentName}. That takes an existing {$parentName} that you may change.");
         }
-    }
-
-    /**
-     * Ask the policy that decides about this record.
-     */
-    private function judge(User $user, string $ability, Model $record): bool
-    {
-        if ($this->isChecklist($record)) {
-            return app(self::CHECKLISTS[$record::class]['policy'])->{$ability}($user, $record);
-        }
-
-        return Gate::forUser($user)->allows($ability, $ability === 'create' ? $record::class : $record);
     }
 
     private function isChecklist(Model $record): bool
@@ -193,7 +178,7 @@ class ImportAccess
     private function name(Model $record): string
     {
         return $this->isChecklist($record)
-            ? self::CHECKLISTS[$record::class]['name']
+            ? self::CHECKLISTS[$record::class]
             : (string) str(class_basename($record))->plural()->snake(' ');
     }
 }

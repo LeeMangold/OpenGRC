@@ -44,7 +44,7 @@ class DataImportErrorsTest extends TestCase
     use RefreshDatabase;
     use WorksWithChecklists;
 
-    private const string UNEXPECTED = 'This row could not be saved because of an unexpected error.';
+    private const string UNEXPECTED = 'This row could not be saved. Check that every id in it belongs to an existing record and that no text is too long.';
 
     protected function setUp(): void
     {

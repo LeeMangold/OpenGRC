@@ -7,8 +7,6 @@ use App\Models\Survey;
 use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\User;
-use App\Policies\ChecklistPolicy;
-use App\Policies\ChecklistTemplatePolicy;
 use App\Services\RelationAuthorizer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,17 +72,17 @@ class ExportAccess
         $query = $modelClass::query();
 
         // Checklists and their templates are stored with the surveys, but have their own permissions.
-        if (is_a($modelClass, Survey::class, true) && ! $this->mayReadChecklists($user)) {
+        if (is_a($modelClass, Survey::class, true) && ! $this->mayRead($user, Survey::emptyChecklist())) {
             // Not the opposite of the checklists() scope: that one ignores a checklist made from
             // another kind of template.
             $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST);
         }
 
-        if (is_a($modelClass, SurveyTemplate::class, true) && ! $this->mayReadChecklistTemplates($user)) {
+        if (is_a($modelClass, SurveyTemplate::class, true) && ! $this->mayRead($user, SurveyTemplate::emptyChecklist())) {
             $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST);
         }
 
-        if (is_a($modelClass, SurveyQuestion::class, true) && ! $this->mayReadChecklistTemplates($user)) {
+        if (is_a($modelClass, SurveyQuestion::class, true) && ! $this->mayRead($user, SurveyTemplate::emptyChecklist())) {
             $query->whereNotIn('survey_template_id', SurveyTemplate::withTrashed()->checklists()->select('id'));
         }
 
@@ -123,18 +121,8 @@ class ExportAccess
         );
     }
 
-    // The Gate knows one policy per model, which for these two is the one for surveys.
-    private function mayReadChecklists(User $user): bool
+    private function mayRead(User $user, Model $record): bool
     {
-        $policy = app(ChecklistPolicy::class);
-
-        return $policy->viewAny($user) && $policy->view($user, new Survey);
-    }
-
-    private function mayReadChecklistTemplates(User $user): bool
-    {
-        $policy = app(ChecklistTemplatePolicy::class);
-
-        return $policy->viewAny($user) && $policy->view($user, new SurveyTemplate);
+        return Gate::forUser($user)->check(['viewAny', 'view'], $record);
     }
 }
