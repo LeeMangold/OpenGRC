@@ -337,6 +337,25 @@ class AuditActionAuthorizationTest extends TestCase
     }
 
     #[Test]
+    public function a_downloaded_report_is_the_pdf_and_nothing_else(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        $audit = Audit::factory()->completed()->create();
+        Storage::disk(config('filesystems.default'))->put("audit_reports/AuditReport-{$audit->id}.pdf", '%PDF the final report');
+        $user = $this->internalAuditor();
+        $audit->members()->attach($user);
+        $this->actingAs($user);
+        $page = Livewire::test(AttachmentsRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class]);
+
+        $page->callAction(TestAction::make('DownloadFinalReport')->table())
+            ->assertFileDownloaded("AuditReport-{$audit->id}.pdf", '%PDF the final report');
+
+        $page->callAction(TestAction::make('DownloadDraftReport')->table())
+            ->assertFileDownloaded("DRAFT-AuditReport-{$audit->id}.pdf");
+        $this->assertStringStartsWith('%PDF-', (string) base64_decode((string) data_get($page->effects, 'download.content')));
+    }
+
+    #[Test]
     #[TestWith(['DownloadDraftReport'])]
     #[TestWith(['DownloadFinalReport'])]
     public function an_internal_auditor_cannot_download_the_reports_of_another_audit(string $action): void
