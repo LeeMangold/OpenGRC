@@ -10,7 +10,6 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Schema;
 use League\Csv\Reader;
 use League\Csv\Writer;
 use Livewire\Livewire;
@@ -22,6 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -184,7 +184,8 @@ class DataManagerNumbersTest extends TestCase
      */
     private function exported(string $entity, Risk|SurveyTemplate $record): array
     {
-        $csv = app(ExportService::class)->export($entity, Schema::getColumnListing($record->getTable()), []);
+        $columns = array_keys(app(SchemaInspector::class)->getExportableFields($record::class, true));
+        $csv = app(ExportService::class)->export(User::factory()->create()->assignRole(Role::findOrCreate('Super Admin', 'web')), $entity, $columns);
         $rows = iterator_to_array(Reader::createFromString($csv)->setHeaderOffset(0)->getRecords());
 
         return collect($rows)->firstOrFail('id', (string) $record->id);

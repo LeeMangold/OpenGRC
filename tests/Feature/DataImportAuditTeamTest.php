@@ -15,13 +15,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
 use League\Csv\Reader;
 use League\Csv\Writer;
 use Livewire\Livewire;
 use Modules\DataManager\Filament\Admin\Pages\Import;
 use Modules\DataManager\Services\ExportService;
 use Modules\DataManager\Services\ImportService;
+use Modules\DataManager\Services\SchemaInspector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Permission;
@@ -390,7 +390,8 @@ class DataImportAuditTeamTest extends TestCase
      */
     private function exported(string $entity, string $model): array
     {
-        $csv = app(ExportService::class)->export($entity, Schema::getColumnListing((new $model)->getTable()));
+        $columns = array_keys(app(SchemaInspector::class)->getExportableFields($model, true));
+        $csv = app(ExportService::class)->export(User::factory()->create()->assignRole(Role::findOrCreate('Super Admin', 'web')), $entity, $columns);
 
         return array_values(iterator_to_array(Reader::createFromString($csv)->setHeaderOffset(0)->getRecords()));
     }
