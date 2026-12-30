@@ -21,7 +21,6 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use League\Csv\Reader;
 use Livewire\Attributes\Locked;
-use Notification;
 
 class Import extends Page
 {
@@ -185,15 +184,12 @@ class Import extends Page
             } else {
                 $this->resetErrorBag('data_file');
                 $this->data_file_data = iterator_to_array($reader->getRecords());
-                $this->preProcessData();
 
-                return true;
+                return $this->preProcessData();
             }
 
         } catch (Exception $e) {
-            $this->addError('data_file', 'Invalid file: '.$e->getMessage());
-
-            return false;
+            return $this->refuseFile($e);
         }
     }
 
@@ -220,15 +216,12 @@ class Import extends Page
             } else {
                 $this->resetErrorBag('data_file');
                 $this->data_file_data = iterator_to_array($reader->getRecords());
-                $this->preProcessData();
 
-                return true;
+                return $this->preProcessData();
             }
 
         } catch (Exception $e) {
-            $this->addError('data_file', 'Invalid file: '.$e->getMessage());
-
-            return false;
+            return $this->refuseFile($e);
         }
     }
 
@@ -297,15 +290,20 @@ class Import extends Page
 
             return true;
         } catch (Exception $e) {
-            $this->addError('data_file', 'Error pre-processing data: '.$e->getMessage());
-
-            Notification::make()
-                ->title('Error validating data: '.$e->getMessage())
-                ->danger()
-                ->send();
-
-            return false;
+            return $this->refuseFile($e);
         }
+    }
+
+    /**
+     * The error itself is for the log: it speaks of array keys and paths.
+     */
+    protected function refuseFile(Exception $e): bool
+    {
+        report($e);
+        $this->finalData = [];
+        $this->addError('data_file', 'The file could not be read. Check that it is a CSV file and that its first row has the column names listed above, in lower case.');
+
+        return false;
     }
 
     public function save()

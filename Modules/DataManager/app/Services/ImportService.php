@@ -9,6 +9,7 @@ use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ use League\Csv\Reader;
 
 class ImportService
 {
+    public const STOPPED = 'The import stopped because of an unexpected error. No changes were saved.';
+
     /**
      * The records that rows of the current file have written, by record id, with the id
      * that the row itself gives. It is null when that row has none.
@@ -182,15 +185,21 @@ class ImportService
         try {
             foreach ($reader->getRecords() as $rowIndex => $row) {
                 try {
-                    $data = $this->mapRowToData($row, $columnMapping, $fields);
+                    // A row that fails takes only its own changes back.
+                    $record = DB::transaction(function () use ($row, $columnMapping, $fields, $user, $modelClass): Model {
+                        $data = $this->mapRowToData($row, $columnMapping, $fields);
 
-                    $this->validateRow($data, $fields);
+                        $this->validateRow($data, $fields);
 
-                    $record = $this->upsertRecord($user, $modelClass, $data);
+                        return $this->upsertRecord($user, $modelClass, $data);
+                    });
 
                     $result->addSuccess($rowIndex, (int) $record->getKey());
+                } catch (DeadlockException $e) {
+                    // MySQL has undone the whole transaction, so the rows before this one are gone.
+                    throw $e;
                 } catch (\Exception $e) {
-                    $result->addError($rowIndex, $e->getMessage());
+                    $result->addError($rowIndex, UserMessage::for($e, 'This row could not be saved because of an unexpected error.'));
                 }
 
                 $processed++;
@@ -211,7 +220,7 @@ class ImportService
             DB::rollBack();
             report($e);
             $result->setRolledBack(true);
-            $result->setCriticalError('The import stopped because of an unexpected error. No changes were saved.');
+            $result->setCriticalError(self::STOPPED);
         }
 
         return $result;
