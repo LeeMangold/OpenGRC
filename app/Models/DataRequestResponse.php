@@ -46,8 +46,9 @@ class DataRequestResponse extends Model implements Commentable
                 return;
             }
 
-            // Someone can have accepted the response after this copy of it was read.
-            if ($response->textChanged() && static::query()->whereKey($response->getKey())->value('status') === ResponseStatus::ACCEPTED) {
+            // Someone can have accepted the response after this copy of it was read. Locked, because
+            // a plain read in a transaction can miss that too.
+            if ($response->textChanged() && static::query()->whereKey($response->getKey())->lockForUpdate()->value('status') === ResponseStatus::ACCEPTED) {
                 $response->original['status'] = ResponseStatus::ACCEPTED->value;
                 $response->status = ResponseStatus::RESPONDED;
             }

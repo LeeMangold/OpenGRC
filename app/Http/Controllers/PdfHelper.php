@@ -11,6 +11,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PdfHelper extends Controller
 {
@@ -423,9 +424,9 @@ class PdfHelper extends Controller
                 $returnVar = 0;
                 exec($command, $output, $returnVar);
 
-                // Check if the command was successful. It also succeeds when it leaves out pages of
-                // a PDF that is damaged or needs a password, and only says so.
-                if ($returnVar !== 0 || str_contains(implode("\n", $output), '**** Error')) {
+                // Check if the command was successful. It also succeeds when it leaves out a PDF that
+                // has no pages, is damaged or needs a password, and only says so.
+                if ($returnVar !== 0 || Str::contains(implode("\n", $output), ['**** Error', 'has no pages'])) {
                     Log::error('[PdfHelper] Ghostscript command failed', [
                         'command' => $command,
                         'output' => implode("\n", $output),

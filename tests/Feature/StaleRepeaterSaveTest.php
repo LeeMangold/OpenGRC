@@ -343,6 +343,28 @@ class StaleRepeaterSaveTest extends TestCase
     }
 
     #[Test]
+    public function an_item_does_not_change_to_a_policy_that_is_attached_already(): void
+    {
+        $own = $this->add('policyAttachments', 'Own');
+        $page = $this->editPage();
+        $theirs = $this->add('policyAttachments', 'Theirs');
+
+        $page->set("data.policyAttachments.record-{$own->getKey()}.policy_id", $theirs->policy_id)
+            ->set('data.response', '<p>New text</p>')
+            ->call('save', false)
+            ->assertHasNoErrors();
+
+        $this->assertSame($own->policy_id, $own->fresh()->policy_id);
+        $this->assertEvidence(['Own', 'Theirs'], 'policyAttachments');
+        $this->assertSame('<p>New text</p>', $this->response->fresh()->response);
+        $this->assertPageShowsWhatIsStored($page, 'policyAttachments');
+
+        $free = Policy::factory()->create();
+        $page->set("data.policyAttachments.record-{$own->getKey()}.policy_id", $free->id)->call('save', false)->assertHasNoErrors();
+        $this->assertSame($free->id, $own->fresh()->policy_id);
+    }
+
+    #[Test]
     public function the_browser_cannot_change_the_list_of_shown_records(): void
     {
         $page = $this->editPage();

@@ -11,6 +11,7 @@ use App\Filament\Resources\DataRequestResponseResource\Pages\ViewDataRequestResp
 use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\DataRequestResponsePolicy;
 use App\Models\Policy;
 use App\Services\HtmlSanitizerService;
 use Exception;
@@ -285,6 +286,11 @@ class DataRequestResponseResource extends Resource
                             ->relationship('policyAttachments')
                             // Someone else may have attached the policy after the page was opened.
                             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): ?array => $record->policyAttachments()->where('policy_id', $data['policy_id'])->exists() ? null : $data)
+                            ->mutateRelationshipDataBeforeSaveUsing(fn (array $data, DataRequestResponsePolicy $record): ?array => DataRequestResponsePolicy::query()
+                                ->whereKeyNot($record->getKey())
+                                ->where('data_request_response_id', $record->data_request_response_id)
+                                ->where('policy_id', $data['policy_id'])
+                                ->exists() ? null : $data)
                             ->label('Policy Evidence')
                             ->columnSpanFull()
                             ->columns()

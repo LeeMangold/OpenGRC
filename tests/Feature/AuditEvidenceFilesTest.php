@@ -260,6 +260,7 @@ class AuditEvidenceFilesTest extends TestCase
     #[TestWith([['text.pdf' => 'not a PDF']])]
     #[TestWith([['broken.pdf' => "%PDF-1.4\nbroken"]])]
     #[TestWith([['empty.pdf' => '']])]
+    #[TestWith([['no-pages.pdf' => "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\nxref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n107\n%%EOF\n"]])]
     #[TestWith([['empty.pdf' => '', 'text.pdf' => 'not a PDF']])]
     public function a_pdf_that_cannot_be_merged_is_exported_as_its_own_file(array $broken): void
     {

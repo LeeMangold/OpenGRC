@@ -99,11 +99,11 @@ GET /api/controls/1?with=standard,implementations
 
 ### Deleting and Restoring
 
-A deleted user, standard, control, implementation, vendor, application or asset is only marked as deleted and can be restored.
+A deleted user, standard, control, implementation, policy, vendor, application or asset is only marked as deleted and can be restored.
 
 Deleting an audit, audit item, program, risk, data request, data request response or file attachment is permanent. It cannot be restored.
 
-Deleting an audit also deletes its items and data requests, and deleting an audit item deletes the data requests made for it. Deleting an audit, a data request or a response also deletes the responses under it and all their attachments, with the stored files. Two kinds of files are kept: a file that another record still names, and a file that was uploaded on the page of an audit in the web interface.
+Deleting an audit also deletes its items and data requests, and deleting an audit item deletes the data requests that name it in `audit_item_id`. A request that is only linked to the item, such as one that was created on the page of an audit, stays with its evidence. Deleting an audit, a data request or a response also deletes the responses under it and all their attachments, with the stored files. Two kinds of files are kept: a file that another record still names, and a file that was uploaded on the page of an audit in the web interface.
 
 ## Available Endpoints
 
@@ -236,7 +236,7 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 - `POST /api/audit-items` - Create a new audit item
 - `GET /api/audit-items/{id}` - Get a specific audit item
 - `PUT /api/audit-items/{id}` - Update an audit item
-- `DELETE /api/audit-items/{id}` - Delete an audit item permanently, with the data requests made for it, their responses and attachments
+- `DELETE /api/audit-items/{id}` - Delete an audit item permanently, with the data requests that name it in `audit_item_id`, their responses and attachments
 
 **Searchable Fields:** `auditor_notes`
 
