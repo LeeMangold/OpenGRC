@@ -201,6 +201,34 @@ class DataImportOwnershipTest extends TestCase
         Audit::all()->each(fn (Audit $audit) => $audit->members()->attach($this->importer));
     }
 
+    /**
+     * The page of the audit has rules for it: who may do it, and that a completed audit stays so.
+     */
+    #[Test]
+    #[TestWith(['Not Started', 'In Progress'])]
+    #[TestWith(['In Progress', 'Completed'])]
+    #[TestWith(['Completed', 'In Progress'])]
+    public function an_existing_audit_keeps_its_status(string $status, string $other): void
+    {
+        $audit = Audit::factory()->create(['status' => $status, 'manager_id' => $this->importer->id]);
+        $item = AuditItem::factory()->create(['audit_id' => $audit->id]);
+        [$row] = $this->exported('audits', $audit);
+        $before = [$audit->fresh()->getAttributes(), $item->fresh()->getAttributes()];
+
+        $result = $this->import('audits', [[...$row, 'title' => 'Renamed', 'status' => $other]]);
+
+        $this->assertSame(['The status of an existing audit cannot be changed by an import. Start or complete the audit on its page.'], array_values($result['errors']));
+        $this->assertSame($before, [$audit->fresh()->getAttributes(), $item->fresh()->getAttributes()]);
+
+        $this->assertImported($this->import('audits', [[...$row, 'title' => 'Renamed']]));
+        $this->assertSame('Renamed', $audit->fresh()->title);
+        $this->assertSame($status, $audit->fresh()->status->value);
+
+        // An audit that was finished elsewhere comes in as it is.
+        $this->assertImported($this->import('audits', [[...$row, 'id' => '', 'title' => 'New', 'status' => $other]]));
+        $this->assertSame($other, Audit::where('title', 'New')->sole()->status->value);
+    }
+
     #[Test]
     public function an_unmapped_owner_is_not_a_change(): void
     {

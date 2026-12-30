@@ -18,8 +18,8 @@ use InvalidArgumentException;
  * Keeps an import from handing an existing record to somebody else.
  *
  * ImportAccess has asked whether the user may change the record. The columns that
- * decide who may read it or act on it keep their value all the same, because no
- * page or API changes them on an existing record without rules of its own.
+ * decide who may read it or act on it keep their value all the same, and so does
+ * the status of an audit, which has rules of its own.
  * This class does not judge the owner of a new record.
  */
 class RecordOwnerImportGuard
@@ -89,6 +89,13 @@ class RecordOwnerImportGuard
                     $this->refuse($column);
                 }
             }
+        }
+
+        // The page of the audit starts and completes it, which takes the audit's manager and closes its items.
+        if ($record instanceof Audit
+            && array_key_exists('status', $data)
+            && $this->comparable('status', $data['status']) !== $this->comparable('status', $record->getRawOriginal('status'))) {
+            throw new InvalidArgumentException('The status of an existing audit cannot be changed by an import. Start or complete the audit on its page.');
         }
 
         // Without an assignee, an assessment that staff fill in opens to the vendor it is about.
