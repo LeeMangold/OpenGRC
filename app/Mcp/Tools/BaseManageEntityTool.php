@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\EntityConfig;
 use App\Mcp\Traits\AuthorizesRelations;
 use App\Services\RelationAuthorizer;
+use App\Support\ColumnRange;
 use DateTimeInterface;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -459,6 +460,24 @@ abstract class BaseManageEntityTool extends Tool
         }
 
         $data = $validated['data'];
+
+        // Updates are not checked against the other rules, but a date that does not fit is not saved.
+        $dateRules = [];
+        foreach ($config['create_fields'] ?? [] as $field => $fieldConfig) {
+            if (($fieldConfig['type'] ?? null) === 'date') {
+                $dateRules["data.{$field}"] = 'nullable|'.(($fieldConfig['timestamp'] ?? false) ? ColumnRange::TIMESTAMP_RULES : ColumnRange::DATE_RULES);
+            }
+        }
+
+        try {
+            validator($validated, $dateRules)->validate();
+        } catch (ValidationException $e) {
+            return Response::text(json_encode([
+                'success' => false,
+                'error' => 'Validation failed',
+                'validation_errors' => $e->errors(),
+            ], JSON_PRETTY_PRINT));
+        }
 
         try {
             return DB::transaction(function () use ($entity, $config, $data, $relations) {

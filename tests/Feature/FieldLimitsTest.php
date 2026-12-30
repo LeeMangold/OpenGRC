@@ -1,0 +1,447 @@
+<?php
+
+namespace Tests\Feature;
+
+use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Console\Commands\GenerateRecurringChecklists;
+use App\Enums\QuestionType;
+use App\Enums\RecurrenceFrequency;
+use App\Enums\RiskImpact;
+use App\Enums\SurveyTemplateStatus;
+use App\Enums\SurveyType;
+use App\Enums\TrustLevel;
+use App\Enums\WorkflowStatus;
+use App\Filament\Resources\AssetResource\Pages\CreateAsset;
+use App\Filament\Resources\AuditResource\Pages\ImportIrl;
+use App\Filament\Resources\CertificationResource\Pages\CreateCertification;
+use App\Filament\Resources\CertificationResource\Pages\EditCertification;
+use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
+use App\Filament\Resources\TrustCenterContentBlockResource\Pages\CreateTrustCenterContentBlock;
+use App\Filament\Resources\TrustCenterContentBlockResource\Pages\EditTrustCenterContentBlock;
+use App\Filament\Resources\TrustCenterDocumentResource\Pages\CreateTrustCenterDocument;
+use App\Filament\Resources\TrustCenterDocumentResource\Pages\EditTrustCenterDocument;
+use App\Models\Asset;
+use App\Models\Audit;
+use App\Models\AuditItem;
+use App\Models\Certification;
+use App\Models\Control;
+use App\Models\DataRequest;
+use App\Models\DataRequestResponse;
+use App\Models\Survey;
+use App\Models\SurveyTemplate;
+use App\Models\TrustCenterContentBlock;
+use App\Models\TrustCenterDocument;
+use App\Models\User;
+use App\Services\VendorRiskScoringService;
+use Database\Seeders\AssetTaxonomySeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
+
+/**
+ * A value that the column cannot hold is a message on the field, not an error page.
+ */
+class FieldLimitsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TOO_LONG = 'IRL-0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-12-29 12:00:00');
+
+        Filament::setCurrentPanel('app');
+    }
+
+    private function actAsUserWith(string ...$permissions): void
+    {
+        foreach ($permissions as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+
+        $this->actingAs(User::factory()->create()->givePermissionTo($permissions));
+    }
+
+    /** @return array<string, mixed> */
+    private function asset(array $values): array
+    {
+        $this->seed(AssetTaxonomySeeder::class);
+        $term = fn (string $slug) => Taxonomy::where('slug', $slug)->first()->children()->first()->id;
+
+        return ['asset_tag' => 'LAP-1', 'name' => 'Laptop', 'asset_type_id' => $term('asset-type'), 'status_id' => $term('asset-status'), ...$values];
+    }
+
+    /** @return array<string, array{string, mixed}> */
+    public static function valuesNoColumnHolds(): array
+    {
+        $cases = [];
+
+        foreach ([
+            'ram_gb' => ['-9223372036854775809', '2147483648'],
+            'storage_capacity_gb' => ['99999999999'],
+            'expected_life_years' => ['-2147483649', '2147483648'],
+            'screen_size' => ['4294967296', '100'],
+            'purchase_price' => ['-2147483649', '100000000'],
+            'current_value' => ['2147483648', '-100000000'],
+            'residual_value' => ['99999999999', '-100000000'],
+            'cost_per_hour' => ['99999999999'],
+            'depreciation_rate' => ['-9223372036854775809', '1000'],
+            'assigned_at' => ['0999-12-31', '1969-12-31', '2038-06-01'],
+            'last_maintenance_date' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
+            'next_maintenance_date' => ['0999-12-31 23:59:00', '2038-06-01 00:00:00'],
+            'last_security_scan' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
+        ] as $field => $values) {
+            foreach ($values as $value) {
+                $cases["{$field} {$value}"] = [$field, $value];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[Test]
+    #[DataProvider('valuesNoColumnHolds')]
+    public function the_asset_form_refuses_a_value_that_does_not_fit(string $field, mixed $value): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+
+        Livewire::test(CreateAsset::class)
+            ->fillForm($this->asset([$field => $value]))
+            ->call('create')
+            ->assertHasFormErrors([$field]);
+
+        $this->assertSame(0, Asset::count());
+    }
+
+    #[Test]
+    public function the_asset_form_accepts_the_largest_values_that_fit(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+
+        Livewire::test(CreateAsset::class)
+            ->fillForm($this->asset([
+                'ram_gb' => '2147483647',
+                'storage_capacity_gb' => '0',
+                'expected_life_years' => '5',
+                'screen_size' => '99.99',
+                'purchase_price' => '-99999999.99',
+                'current_value' => '-12.50',
+                'residual_value' => '0',
+                'cost_per_hour' => '0.05',
+                'depreciation_rate' => '33.33',
+                'assigned_at' => '1970-01-02',
+                'last_maintenance_date' => '2026-01-02 03:04:05',
+                'next_maintenance_date' => '2038-01-10 08:00:00',
+                'purchase_date' => '1955-05-05',
+            ]))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $asset = Asset::sole();
+        $this->assertSame(2147483647, (int) $asset->ram_gb);
+        $this->assertSame('-99999999.99', (string) $asset->purchase_price);
+        $this->assertSame('-12.50', (string) $asset->current_value);
+        $this->assertSame('1955-05-05', $asset->purchase_date->toDateString());
+        $this->assertSame('2038-01-10 08:00', $asset->next_maintenance_date->format('Y-m-d H:i'));
+    }
+
+    /** @return array<string, array{class-string}> */
+    public static function formsWithASortOrder(): array
+    {
+        return [
+            'certification' => [CreateCertification::class],
+            'document' => [CreateTrustCenterDocument::class],
+            'content block' => [CreateTrustCenterContentBlock::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('formsWithASortOrder')]
+    public function a_sort_order_has_to_fit(string $page): void
+    {
+        $this->actAsUserWith('Manage Trust Center');
+
+        foreach (['2147483648', '-2147483649'] as $value) {
+            Livewire::test($page)->fillForm(['sort_order' => $value])->call('create')->assertHasFormErrors(['sort_order']);
+        }
+
+        Livewire::test($page)->fillForm(['sort_order' => '-2147483648'])->call('create')->assertHasNoFormErrors(['sort_order']);
+    }
+
+    #[Test]
+    #[TestWith([EditCertification::class, Certification::class])]
+    #[TestWith([EditTrustCenterDocument::class, TrustCenterDocument::class])]
+    #[TestWith([EditTrustCenterContentBlock::class, TrustCenterContentBlock::class])]
+    public function an_emptied_sort_order_becomes_zero(string $page, string $model): void
+    {
+        $this->actAsUserWith('Manage Trust Center');
+        $record = match ($model) {
+            Certification::class => Certification::create(['name' => 'One', 'code' => 'one', 'sort_order' => 5]),
+            TrustCenterDocument::class => TrustCenterDocument::create(['name' => 'One', 'trust_level' => TrustLevel::PUBLIC, 'file_path' => 'one.pdf', 'file_name' => 'one.pdf', 'sort_order' => 5]),
+            default => TrustCenterContentBlock::create(['title' => 'One', 'slug' => 'one', 'content' => 'Text', 'sort_order' => 5]),
+        };
+        $component = Livewire::test($page, ['record' => $record->id])->fillForm(['sort_order' => null]);
+
+        if ($model === TrustCenterDocument::class) {
+            Storage::fake(setting('storage.driver', 'private'));
+            $component->fillForm(['file_path' => UploadedFile::fake()->create('one.pdf', 10, 'application/pdf')]);
+        }
+
+        $component->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(0, (int) $record->fresh()->sort_order);
+    }
+
+    #[Test]
+    public function the_due_date_of_a_request_has_to_fit(): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'List DataRequests', 'Read DataRequests', 'Update DataRequests');
+        $audit = Audit::factory()->create(['manager_id' => auth()->id(), 'status' => WorkflowStatus::INPROGRESS]);
+        $response = DataRequestResponse::factory()
+            ->for(DataRequest::factory()->create(['audit_id' => $audit->id]), 'dataRequest')
+            ->create(['due_at' => '2030-01-01']);
+        $page = Livewire::test(ViewDataRequest::class, ['record' => $response->data_request_id])->assertOk();
+
+        $page->callAction('change_due_date', ['new_due_date' => '2038-06-01'])->assertHasActionErrors(['new_due_date']);
+        $this->assertSame('2030-01-01', $response->fresh()->due_at->toDateString());
+
+        $page->setActionData(['new_due_date' => '2031-01-15'])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame('2031-01-15', $response->fresh()->due_at->toDateString());
+    }
+
+    #[Test]
+    public function a_template_that_repeats_past_2038_creates_one_checklist(): void
+    {
+        $template = SurveyTemplate::create([
+            'title' => 'Every fifteen years',
+            'type' => SurveyType::INTERNAL_CHECKLIST,
+            'status' => SurveyTemplateStatus::ACTIVE,
+            'recurrence_frequency' => RecurrenceFrequency::YEARLY,
+            'recurrence_interval' => 15,
+            'created_by_id' => User::factory()->create()->id,
+        ]);
+
+        $this->artisan(GenerateRecurringChecklists::class)->assertSuccessful();
+        $this->artisan(GenerateRecurringChecklists::class)->assertSuccessful();
+
+        $this->assertSame(1, Survey::count());
+        $this->assertSame(now()->addYears(15)->toDateString(), Survey::sole()->due_date->toDateString());
+        $this->assertSame('2038-01-17', $template->fresh()->next_checklist_due_at->toDateString());
+    }
+
+    /**
+     * Forms name these fields differently from the column, so this list is kept by hand.
+     */
+    #[Test]
+    public function every_picker_of_a_timestamp_column_has_limits(): void
+    {
+        $names = 'due_at|new_due_date|updated_at|assigned_at|last_maintenance_date|next_maintenance_date|last_security_scan';
+        $found = 0;
+
+        foreach (File::allFiles(app_path('Filament')) as $file) {
+            preg_match_all("/Date(?:Time)?Picker::make\\('(?:{$names})'\\)([^;]{0,160})/", $file->getContents(), $pickers);
+
+            foreach ($pickers[1] as $settings) {
+                $found++;
+                $this->assertStringContainsString('minDate(ColumnRange::TIMESTAMP_MIN)', $settings, $file->getRelativePathname());
+                $this->assertStringContainsString('maxDate(ColumnRange::TIMESTAMP_MAX)', $settings, $file->getRelativePathname());
+            }
+        }
+
+        $this->assertSame(10, $found);
+    }
+
+    #[Test]
+    public function the_api_limits_how_far_apart_checklists_are(): void
+    {
+        $this->actAsUserWith('Create SurveyTemplates', 'List SurveyTemplates', 'Read SurveyTemplates');
+        Sanctum::actingAs(auth()->user());
+
+        $this->postJson('/api/checklist-templates', ['title' => 'Yearly', 'recurrence_interval' => 99999999999])
+            ->assertJsonValidationErrors(['recurrence_interval']);
+        $this->postJson('/api/checklist-templates', ['title' => 'Yearly', 'recurrence_interval' => 730])->assertCreated();
+    }
+
+    #[Test]
+    public function an_evidence_request_import_refuses_a_due_date_that_does_not_fit(): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create())
+            ->create();
+        $row = [
+            'Audit ID' => $item->audit_id,
+            'Request ID' => null,
+            'Request Code' => 'IRL-1',
+            'Control Code' => $item->auditable->code,
+            'Details' => 'Row',
+            'Assigned To' => auth()->id(),
+        ];
+
+        foreach (['06/01/2038' => 'ERROR', '02/31/2031' => 'ERROR', '6/1/2031' => 'CREATE'] as $due => $action) {
+            Livewire::test(ImportIrl::class, ['record' => $item->audit_id])
+                ->set('irlData', [[...$row, 'Due On' => $due]])
+                ->call('validateIrlFileData')
+                ->assertOk()
+                ->assertSet('finalData.0._ACTION', $action)
+                ->assertSee($action);
+        }
+    }
+
+    #[Test]
+    public function an_invalid_import_row_does_not_mark_the_rows_after_it(): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create())
+            ->create();
+        $row = ['Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'Row', 'Assigned To' => auth()->id()];
+
+        $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id])
+            ->set('irlData', [[...$row, 'Due On' => '02/31/2031'], [...$row, 'Due On' => '03/01/2031']])
+            ->call('validateIrlFileData')
+            ->assertReturned(false);
+
+        $this->assertSame(['ERROR', 'CREATE'], array_column($page->get('finalData'), '_ACTION'));
+
+        $page->call('save')->assertOk()->assertNoRedirect()->assertNotified();
+        $this->assertSame(0, DataRequest::count());
+    }
+
+    #[Test]
+    public function an_evidence_request_import_saves_all_rows_or_none(): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create())
+            ->create();
+        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'Row', 'Assigned To' => auth()->user()->name];
+        DataRequestResponse::creating(function (DataRequestResponse $response): void {
+            throw_if($response->due_at->year === 2032, new RuntimeException('Refused'));
+        });
+
+        $this->assertThrows(fn () => Livewire::test(ImportIrl::class, ['record' => $item->audit_id])
+            ->set('finalData', [[...$row, 'Due On' => '01/15/2031'], [...$row, 'Due On' => '01/15/2032']])
+            ->call('save'), RuntimeException::class);
+
+        $this->assertSame(0, DataRequest::count());
+    }
+
+    #[Test]
+    #[TestWith(['CREATE'])]
+    #[TestWith(['UPDATE'])]
+    public function an_evidence_request_import_checks_due_dates_again_when_saving(string $action): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create())
+            ->create();
+        $request = DataRequest::factory()->create(['audit_id' => $item->audit_id, 'details' => 'Before']);
+        DataRequestResponse::factory()->create(['data_request_id' => $request->id, 'due_at' => '2030-01-15']);
+        $row = ['_ACTION' => $action, 'Audit ID' => $item->audit_id, 'Request ID' => $action === 'UPDATE' ? $request->id : null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'After', 'Assigned To' => auth()->user()->name];
+        $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id]);
+
+        foreach (['06/01/2038', '+10000-01-01', '20310115000000', 'soon', null] as $due) {
+            $page->set('finalData', [[...$row, 'Due On' => $due]])->call('save')->assertOk()->assertNoRedirect();
+            $this->assertSame(['Before'], DataRequest::pluck('details')->all());
+            $this->assertSame('2030-01-15', DataRequestResponse::sole()->due_at->toDateString());
+        }
+
+        $page->set('finalData', [[...$row, 'Due On' => '01/17/2038']])->call('save')->assertRedirect();
+        $this->assertSame(1, DataRequestResponse::whereDate('due_at', '2038-01-17')->count());
+    }
+
+    #[Test]
+    #[TestWith(['control'])]
+    #[TestWith(['person'])]
+    public function an_evidence_request_import_notices_a_change_after_the_preview(string $change): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $audit = Audit::factory()->inProgress()->create(['audit_type' => 'standards', 'manager_id' => auth()->id()]);
+        [$first, $second] = collect(['CTRL-1', 'CTRL-2'])->map(fn (string $code): AuditItem => AuditItem::factory()->for($audit)->forControl(Control::factory()->create(['code' => $code]))->create())->all();
+        $assignee = User::factory()->create(['name' => 'Before']);
+        $row = ['Audit ID' => $audit->id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1, CTRL-2', 'Details' => 'Row', 'Assigned To' => $assignee->id, 'Due On' => '01/15/2031'];
+        $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(true);
+
+        $change === 'control' ? $second->delete() : $assignee->update(['name' => 'After']);
+
+        $page->call('save')->assertOk()->assertNoRedirect()->assertNotified();
+        $this->assertSame(0, DataRequest::count());
+    }
+
+    #[Test]
+    #[TestWith(['Control Code', ['CTRL-1']])]
+    #[TestWith(['Control Code', 'CTRL-1, GONE'])]
+    #[TestWith(['Control Code', 'GONE'])]
+    #[TestWith(['Assigned To', 'Somebody who left'])]
+    #[TestWith(['Request Code', self::TOO_LONG])]
+    #[TestWith(['Due On', ['01/15/2031']])]
+    #[TestWith(['Due On', null, true])]
+    #[TestWith(['Details', null, true])]
+    public function an_evidence_request_import_refuses_rows_that_no_longer_match(string $field, mixed $value, bool $remove = false): void
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $item = AuditItem::factory()
+            ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
+            ->forControl(Control::factory()->create(['code' => 'CTRL-1']))
+            ->create();
+        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1', 'Details' => 'Row', 'Assigned To' => auth()->user()->name, 'Due On' => '01/15/2031'];
+        $changed = $remove ? array_diff_key($row, [$field => true]) : [...$row, $field => $value];
+        $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id]);
+
+        $page->set('finalData', [$row, $changed])->call('save')->assertOk()->assertNoRedirect()->assertNotified();
+        $this->assertSame(0, DataRequest::count());
+
+        $page->set('finalData', [$row])->call('save')->assertRedirect();
+        $this->assertSame([$item->id], DataRequest::sole()->auditItems->modelKeys());
+    }
+
+    #[Test]
+    #[TestWith([-2, 0])]
+    #[TestWith([40, 40])]
+    #[TestWith([99999999999, 100])]
+    #[TestWith([PHP_INT_MAX, 100])]
+    public function a_survey_score_stays_between_0_and_100(int $optionScore, int $expected): void
+    {
+        foreach ([QuestionType::SINGLE_CHOICE, QuestionType::MULTIPLE_CHOICE] as $type) {
+            $this->assertSame($expected, $this->surveyScore($type, $optionScore), $type->value);
+        }
+    }
+
+    private function surveyScore(QuestionType $type, int $optionScore): ?int
+    {
+        $user = User::factory()->create();
+        $template = SurveyTemplate::create(['title' => 'Survey', 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $user->id]);
+        $question = $template->questions()->create([
+            'question_text' => 'Which?',
+            'question_type' => $type,
+            'options' => ['A'],
+            'risk_weight' => 100,
+            'risk_impact' => RiskImpact::NEGATIVE,
+            'option_scores' => ['A' => $optionScore],
+        ]);
+        $survey = Survey::create(['survey_template_id' => $template->id, 'title' => 'Survey', 'created_by_id' => $user->id]);
+        $survey->answers()->create(['survey_question_id' => $question->id, 'answer_value' => 'A']);
+
+        app(VendorRiskScoringService::class)->calculateSurveyScore($survey);
+
+        return $survey->fresh()->risk_score;
+    }
+}

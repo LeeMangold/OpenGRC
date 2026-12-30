@@ -4,6 +4,7 @@ namespace App\Filament\Resources\AuditResource\RelationManagers;
 
 use App\Models\User;
 use App\Services\StoredFileAuthorizer;
+use App\Support\ColumnRange;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -49,6 +50,8 @@ class AttachmentsRelationManager extends RelationManager
                         : null)
                     ->getUploadedFileNameForStorageUsing(fn ($file) => $file->getClientOriginalName()),
                 DateTimePicker::make('updated_at')
+                    ->minDate(ColumnRange::TIMESTAMP_MIN)
+                    ->maxDate(ColumnRange::TIMESTAMP_MAX)
                     ->label('Uploaded At')
                     ->default(now())
                     ->required(),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\Policy;
+use App\Support\ColumnRange;
 use Illuminate\Http\Request;
 
 class PolicyController extends BaseApiController
@@ -33,8 +34,8 @@ class PolicyController extends BaseApiController
             'department_id' => 'nullable|exists:taxonomies,id',
             'status_id' => 'nullable|exists:taxonomies,id',
             'owner_id' => 'nullable|exists:users,id',
-            'effective_date' => 'nullable|date',
-            'retired_date' => 'nullable|date',
+            'effective_date' => 'nullable|'.ColumnRange::DATE_RULES,
+            'retired_date' => 'nullable|'.ColumnRange::DATE_RULES,
             'revision_history' => 'nullable|array',
             'revision_history.*.version' => 'required|string|max:255',
             'revision_history.*.date' => 'required|date',
@@ -55,8 +56,8 @@ class PolicyController extends BaseApiController
             'department_id' => 'nullable|exists:taxonomies,id',
             'status_id' => 'nullable|exists:taxonomies,id',
             'owner_id' => 'nullable|exists:users,id',
-            'effective_date' => 'nullable|date',
-            'retired_date' => 'nullable|date',
+            'effective_date' => 'nullable|'.ColumnRange::DATE_RULES,
+            'retired_date' => 'nullable|'.ColumnRange::DATE_RULES,
             'revision_history' => 'nullable|array',
             'revision_history.*.version' => 'required|string|max:255',
             'revision_history.*.date' => 'required|date',

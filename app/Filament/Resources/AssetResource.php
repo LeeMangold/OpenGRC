@@ -13,6 +13,7 @@ use App\Filament\Resources\AssetResource\RelationManagers\RisksRelationManager;
 use App\Models\Asset;
 use App\Models\User;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -122,6 +123,9 @@ class AssetResource extends Resource
 
                         TextInput::make('ram_gb')
                             ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->suffix('GB')
                             ->label('RAM'),
 
@@ -132,6 +136,9 @@ class AssetResource extends Resource
 
                         TextInput::make('storage_capacity_gb')
                             ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->suffix('GB')
                             ->label('Storage Capacity'),
 
@@ -141,6 +148,8 @@ class AssetResource extends Resource
 
                         TextInput::make('screen_size')
                             ->numeric()
+                            ->minValue(0)
+                            ->maxValue(99.99)
                             ->suffix('"')
                             ->step(0.1)
                             ->label('Screen Size'),
@@ -179,6 +188,8 @@ class AssetResource extends Resource
                             ->searchable(),
 
                         DatePicker::make('assigned_at')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('Assigned Date'),
 
                         TextInput::make('building')
@@ -216,6 +227,8 @@ class AssetResource extends Resource
 
                         TextInput::make('purchase_price')
                             ->numeric()
+                            ->minValue(-99999999.99)
+                            ->maxValue(99999999.99)
                             ->prefix('$')
                             ->step(0.01)
                             ->label('Purchase Price'),
@@ -234,6 +247,8 @@ class AssetResource extends Resource
 
                         TextInput::make('current_value')
                             ->numeric()
+                            ->minValue(-99999999.99)
+                            ->maxValue(99999999.99)
                             ->prefix('$')
                             ->step(0.01)
                             ->label('Current Value'),
@@ -244,18 +259,24 @@ class AssetResource extends Resource
 
                         TextInput::make('depreciation_rate')
                             ->numeric()
+                            ->minValue(-999.99)
+                            ->maxValue(999.99)
                             ->suffix('%')
                             ->step(0.01)
                             ->label('Depreciation Rate'),
 
                         TextInput::make('residual_value')
                             ->numeric()
+                            ->minValue(-99999999.99)
+                            ->maxValue(99999999.99)
                             ->prefix('$')
                             ->step(0.01)
                             ->label('Residual Value'),
 
                         TextInput::make('cost_per_hour')
                             ->numeric()
+                            ->minValue(-99999999.99)
+                            ->maxValue(99999999.99)
                             ->prefix('$')
                             ->step(0.01)
                             ->label('Cost Per Hour'),
@@ -319,6 +340,9 @@ class AssetResource extends Resource
 
                         TextInput::make('expected_life_years')
                             ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->suffix('years')
                             ->label('Expected Life'),
                     ])
@@ -330,9 +354,13 @@ class AssetResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DateTimePicker::make('last_maintenance_date')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('Last Maintenance'),
 
                         DateTimePicker::make('next_maintenance_date')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('Next Maintenance'),
 
                         Select::make('condition_id')
@@ -363,6 +391,9 @@ class AssetResource extends Resource
 
                         TextInput::make('license_seats')
                             ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(ColumnRange::INTEGER_MAX)
                             ->label('Number of Seats'),
 
                         DatePicker::make('license_expiry_date')
@@ -383,6 +414,8 @@ class AssetResource extends Resource
                             ->label('Antivirus Installed'),
 
                         DateTimePicker::make('last_security_scan')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('Last Security Scan'),
 
                         Select::make('compliance_status_id')

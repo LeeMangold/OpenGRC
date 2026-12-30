@@ -106,11 +106,9 @@ class GenerateRecurringChecklists extends Command
             'created_by_id' => $template->created_by_id,
         ]);
 
-        // Update template with next due date
-        $nextDueDate = $template->calculateNextDueDate($dueDate ?? now());
         $template->update([
             'last_checklist_generated_at' => now(),
-            'next_checklist_due_at' => $nextDueDate,
+            'next_checklist_due_at' => $template->nextGenerationDate(now()),
         ]);
 
         return $checklist;

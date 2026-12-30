@@ -14,6 +14,7 @@ use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -566,6 +567,8 @@ class DataRequestResource extends Resource
                     ->color('gray')
                     ->schema([
                         DatePicker::make('new_due_date')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('New Due Date')
                             ->required()
                             ->native(false)
@@ -750,6 +753,8 @@ class DataRequestResource extends Resource
                     ->color('gray')
                     ->schema([
                         DatePicker::make('new_due_date')
+                            ->minDate(ColumnRange::TIMESTAMP_MIN)
+                            ->maxDate(ColumnRange::TIMESTAMP_MAX)
                             ->label('New Due Date')
                             ->required()
                             ->native(false)

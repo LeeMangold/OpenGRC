@@ -6,6 +6,7 @@ use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\Survey;
+use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,7 @@ class ChecklistController extends BaseApiController
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'assigned_to_id' => 'nullable|exists:users,id',
-            'due_date' => 'nullable|date',
+            'due_date' => 'nullable|'.ColumnRange::DATE_RULES,
         ]);
 
         // Set required fields
@@ -72,7 +73,7 @@ class ChecklistController extends BaseApiController
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'assigned_to_id' => 'nullable|exists:users,id',
-            'due_date' => 'nullable|date',
+            'due_date' => 'nullable|'.ColumnRange::DATE_RULES,
             'status' => 'sometimes|string',
         ]);
     }
