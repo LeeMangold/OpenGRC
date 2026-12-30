@@ -339,8 +339,8 @@ class McpWritableFieldsTest extends TestCase
         $before = $term->fresh()->getAttributes();
 
         $refused = [
-            // Each of these letters takes two in a slug.
-            'name' => [null, ' ', ['x'], str_repeat('x', 256), str_repeat('ß', 200)],
+            // The slug of a name can be shorter than the name, or longer: "ß" takes two letters.
+            'name' => [null, ' ', ['x'], str_repeat('x', 256), 'x'.str_repeat('!', 255), str_repeat('ß', 200)],
             'description' => [['x'], str_repeat('x', 1001)],
             'sort_order' => [null, -1, 2147483648, 'x'],
         ];
