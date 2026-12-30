@@ -20,7 +20,7 @@ class ManagePolicyTool extends BaseManageEntityTool
 
     protected function shouldAutoGenerateCode(array $data): bool
     {
-        return empty($data['code']);
+        return ($data['code'] ?? null) === null;
     }
 
     protected function getCodePrefix(): string

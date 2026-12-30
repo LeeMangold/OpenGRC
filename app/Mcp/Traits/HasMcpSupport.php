@@ -2,7 +2,7 @@
 
 namespace App\Mcp\Traits;
 
-use App\Services\StoredPath;
+use App\Validation\RecordRules;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use ReflectionClass;
@@ -22,6 +22,9 @@ use Throwable;
  */
 trait HasMcpSupport
 {
+    /** Kept by the framework or the application for every record. */
+    private const MCP_RECORD_FIELDS = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at'];
+
     /**
      * Get the complete MCP configuration for this model.
      *
@@ -46,6 +49,7 @@ trait HasMcpSupport
         $className = class_basename(static::class);
         $columns = static::getTableColumns($instance);
         $casts = $instance->getCasts();
+        $writable = RecordRules::of(static::class)?->fields() ?? [];
 
         return [
             'model' => static::class,
@@ -58,10 +62,10 @@ trait HasMcpSupport
             'list_relations' => static::deriveListRelations($instance),
             'list_counts' => static::deriveListCounts($instance),
             'detail_relations' => static::deriveDetailRelations($instance),
-            'create_fields' => static::deriveCreateFields($columns, $casts),
-            'update_fields' => static::deriveUpdateFields($columns),
-            // Files are only uploaded in the browser: clients see their paths but never write them.
-            'read_only_fields' => StoredPath::columns($columns),
+            'create_fields' => static::deriveCreateFields($writable, $casts),
+            'update_fields' => array_keys($writable),
+            // Clients see what the server sets, such as scores and the paths of uploads, but never write it.
+            'read_only_fields' => array_values(array_diff($columns, array_keys($writable), self::MCP_RECORD_FIELDS)),
             'field_descriptions' => static::deriveFieldDescriptions($columns, $casts),
             'url_path' => static::deriveUrlPath($className),
         ];
@@ -271,28 +275,17 @@ trait HasMcpSupport
     }
 
     /**
-     * Derive create fields with type info from database columns and casts.
+     * Derive create fields with type info from the fields a caller may write and the casts.
+     *
+     * @param  array<string, bool>  $writable  whether a new record needs the field, by field
+     * @param  array<string, string>  $casts
      */
-    protected static function deriveCreateFields(array $columns, array $casts): array
+    protected static function deriveCreateFields(array $writable, array $casts): array
     {
         $fields = [];
-        $requiredFields = ['name', 'title', 'code'];
-        // Exclude auto-managed fields
-        $excludeFromCreate = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at', ...StoredPath::columns($columns)];
 
-        foreach ($columns as $field) {
-            if (in_array($field, $excludeFromCreate)) {
-                continue;
-            }
-
-            $fieldConfig = static::deriveFieldType($field, $casts[$field] ?? null);
-
-            // Mark common required fields
-            if (in_array($field, $requiredFields)) {
-                $fieldConfig['required'] = true;
-            }
-
-            $fields[$field] = $fieldConfig;
+        foreach ($writable as $field => $required) {
+            $fields[$field] = static::deriveFieldType($field, $casts[$field] ?? null) + ($required ? ['required' => true] : []);
         }
 
         return $fields;
@@ -330,7 +323,7 @@ trait HasMcpSupport
         }
 
         if (in_array($cast, ['datetime', 'immutable_datetime'], true)) {
-            return ['type' => 'date', 'timestamp' => true];
+            return ['type' => 'date'];
         }
 
         // Some date columns have no cast
@@ -357,16 +350,6 @@ trait HasMcpSupport
 
         // Default to string with max length
         return ['type' => 'string', 'max' => 255];
-    }
-
-    /**
-     * Derive update fields (all columns minus auto-managed fields).
-     */
-    protected static function deriveUpdateFields(array $columns): array
-    {
-        $exclude = ['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at', ...StoredPath::columns($columns)];
-
-        return array_values(array_diff($columns, $exclude));
     }
 
     /**

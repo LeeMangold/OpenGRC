@@ -4,11 +4,12 @@ namespace App\Mcp\Tools;
 
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Mcp\Traits\AuthorizesChecklists;
 use App\Mcp\Traits\AuthorizesRelations;
 use App\Mcp\Traits\ReadsEmptyText;
+use App\Mcp\Traits\ReportsFailures;
 use App\Models\SurveyTemplate;
 use App\Services\RelationAuthorizer;
-use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Throwable;
 
 /**
  * Tool for managing Checklist Template entities.
@@ -25,8 +27,10 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageChecklistTemplateTool extends Tool
 {
+    use AuthorizesChecklists;
     use AuthorizesRelations;
     use ReadsEmptyText;
+    use ReportsFailures;
 
     protected string $name = 'ManageChecklistTemplate';
 
@@ -45,33 +49,14 @@ class ManageChecklistTemplateTool extends Tool
         'delete' => 'Delete',
     ];
 
-    protected function getPermissionName(string $action): string
+    /**
+     * @return list<string>
+     */
+    private function permissionsFor(string $action): array
     {
-        return "{$action} ChecklistTemplates";
-    }
+        $verb = self::ACTION_PERMISSION_MAP[$action];
 
-    protected function authorize(Request $request, string $action): ?Response
-    {
-        $user = $request->user();
-
-        if (! $user) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Authentication required.',
-            ], JSON_PRETTY_PRINT));
-        }
-
-        $permission = $this->getPermissionName($action);
-
-        if (! $user->can($permission)) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => "You do not have permission to {$action} checklist templates.",
-                'required_permission' => $permission,
-            ], JSON_PRETTY_PRINT));
-        }
-
-        return null;
+        return ["{$verb} ChecklistTemplates", "{$verb} SurveyTemplates"];
     }
 
     public function handle(Request $request): Response
@@ -85,9 +70,22 @@ class ManageChecklistTemplateTool extends Tool
         ]);
 
         $action = $validated['action'];
-        $permissionAction = self::ACTION_PERMISSION_MAP[$action];
 
-        if ($error = $this->authorize($request, $permissionAction)) {
+        if (! $request->user()) {
+            return Response::text((string) json_encode([
+                'success' => false,
+                'error' => 'Authentication required.',
+            ], JSON_PRETTY_PRINT));
+        }
+
+        $error = $this->refuseWithout($request, $this->permissionsFor($action), self::ACTION_PERMISSION_MAP[$action].' checklist templates')
+            ?? match ($action) {
+                'list' => $this->refuseByPolicy($request, 'viewAny', SurveyTemplate::class, 'list checklist templates'),
+                'create' => $this->refuseByPolicy($request, 'create', SurveyTemplate::class, 'create checklist templates'),
+                default => null,
+            };
+
+        if ($error) {
             return $error;
         }
 
@@ -95,10 +93,10 @@ class ManageChecklistTemplateTool extends Tool
 
         return match ($action) {
             'list' => $this->handleList($validated, $relations),
-            'get' => $this->handleGet($validated, $relations),
+            'get' => $this->handleGet($validated, $request, $relations),
             'create' => $this->handleCreate($validated, $request, $relations),
-            'update' => $this->handleUpdate($validated, $relations),
-            'delete' => $this->handleDelete($validated),
+            'update' => $this->handleUpdate($validated, $request, $relations),
+            'delete' => $this->handleDelete($validated, $request),
         };
     }
 
@@ -128,7 +126,7 @@ class ManageChecklistTemplateTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleGet(array $validated, RelationAuthorizer $relations): Response
+    protected function handleGet(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -146,6 +144,10 @@ class ManageChecklistTemplateTool extends Tool
                 'success' => false,
                 'error' => "Checklist Template with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
+        }
+
+        if ($error = $this->refuseByPolicy($request, 'view', $template, 'read this checklist template')) {
+            return $error;
         }
 
         $relations->loadOnto($template, ['questions', 'defaultAssignee', 'createdBy']);
@@ -193,7 +195,7 @@ class ManageChecklistTemplateTool extends Tool
                     'created_by_id' => $request->user()->id,
                 ]);
 
-                $relations->loadOnto($template, ['defaultAssignee']);
+                $relations->loadOnto($template, $this->readableRelations($request, $template, ['defaultAssignee']));
 
                 return Response::text(json_encode([
                     'success' => true,
@@ -202,15 +204,12 @@ class ManageChecklistTemplateTool extends Tool
                     'checklist_template' => $this->formatListItem($template, $relations),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             });
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to create checklist template: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to create checklist template', $e);
         }
     }
 
-    protected function handleUpdate(array $validated, RelationAuthorizer $relations): Response
+    protected function handleUpdate(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -233,6 +232,10 @@ class ManageChecklistTemplateTool extends Tool
                 'success' => false,
                 'error' => "Checklist Template with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
+        }
+
+        if ($error = $this->refuseByPolicy($request, 'update', $template, 'update this checklist template')) {
+            return $error;
         }
 
         $data = $this->withoutEmptyText($validated['data']);
@@ -261,7 +264,7 @@ class ManageChecklistTemplateTool extends Tool
 
         try {
             $template->update($filteredData);
-            $relations->loadOnto($template, ['defaultAssignee']);
+            $relations->loadOnto($template, $this->readableRelations($request, $template, ['defaultAssignee']));
 
             return Response::text(json_encode([
                 'success' => true,
@@ -270,11 +273,8 @@ class ManageChecklistTemplateTool extends Tool
                 'updated_fields' => array_keys($filteredData),
                 'checklist_template' => $this->formatListItem($template, $relations),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to update checklist template: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to update checklist template', $e);
         }
     }
 
@@ -298,7 +298,7 @@ class ManageChecklistTemplateTool extends Tool
         ], JSON_PRETTY_PRINT));
     }
 
-    protected function handleDelete(array $validated): Response
+    protected function handleDelete(array $validated, Request $request): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -323,11 +323,29 @@ class ManageChecklistTemplateTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        if ($error = $this->refuseByPolicy($request, 'delete', $template, 'delete this checklist template')) {
+            return $error;
+        }
+
+        // The same rule as on the web page, see ChecklistTemplatePolicy.
+        if ($template->hasChecklists()) {
+            return Response::text((string) json_encode([
+                'success' => false,
+                'error' => 'A checklist template that has checklists cannot be deleted.',
+            ], JSON_PRETTY_PRINT));
+        }
+
         $title = $template->title;
         $templateId = $template->id;
 
         try {
-            $template->delete();
+            // A listener can refuse the deletion.
+            if ($template->delete() === false) {
+                return Response::text((string) json_encode([
+                    'success' => false,
+                    'error' => "Checklist Template '{$title}' (ID: {$templateId}) cannot be deleted.",
+                ], JSON_PRETTY_PRINT));
+            }
 
             return Response::text(json_encode([
                 'success' => true,
@@ -336,11 +354,8 @@ class ManageChecklistTemplateTool extends Tool
                 'soft_deleted' => true,
                 'restorable' => true,
             ], JSON_PRETTY_PRINT));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to delete checklist template: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to delete checklist template', $e);
         }
     }
 

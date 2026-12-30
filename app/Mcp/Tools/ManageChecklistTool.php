@@ -7,13 +7,14 @@ use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Exceptions\ChecklistApprovalRefusedException;
+use App\Mcp\Traits\AuthorizesChecklists;
 use App\Mcp\Traits\AuthorizesRelations;
 use App\Mcp\Traits\ReadsEmptyText;
+use App\Mcp\Traits\ReportsFailures;
 use App\Models\Survey;
 use App\Models\User;
 use App\Services\RelationAuthorizer;
 use App\Support\ColumnRange;
-use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -23,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Throwable;
 
 /**
  * Tool for managing Checklist entities.
@@ -32,8 +34,10 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageChecklistTool extends Tool
 {
+    use AuthorizesChecklists;
     use AuthorizesRelations;
     use ReadsEmptyText;
+    use ReportsFailures;
 
     protected string $name = 'ManageChecklist';
 
@@ -56,33 +60,16 @@ class ManageChecklistTool extends Tool
     /** What formatListItem() shows. */
     private const LIST_RELATIONS = ['template', 'assignedTo', 'approver', 'latestApproval'];
 
-    protected function getPermissionName(string $action): string
+    /**
+     * Only the designated approver approves, see Survey::approvalRefusal().
+     *
+     * @return list<string>
+     */
+    private function permissionsFor(string $action): array
     {
-        return "{$action} Checklists";
-    }
+        $verb = self::ACTION_PERMISSION_MAP[$action];
 
-    protected function authorize(Request $request, string $action): ?Response
-    {
-        $user = $request->user();
-
-        if (! $user) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Authentication required.',
-            ], JSON_PRETTY_PRINT));
-        }
-
-        $permission = $this->getPermissionName($action);
-
-        if (! $user->can($permission)) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => "You do not have permission to {$action} checklists.",
-                'required_permission' => $permission,
-            ], JSON_PRETTY_PRINT));
-        }
-
-        return null;
+        return $action === 'approve' ? ["{$verb} Checklists"] : ["{$verb} Checklists", "{$verb} Surveys"];
     }
 
     public function handle(Request $request): Response
@@ -100,9 +87,22 @@ class ManageChecklistTool extends Tool
         }
 
         $action = $validated['action'];
-        $permissionAction = self::ACTION_PERMISSION_MAP[$action];
 
-        if ($error = $this->authorize($request, $permissionAction)) {
+        if (! $request->user()) {
+            return Response::text((string) json_encode([
+                'success' => false,
+                'error' => 'Authentication required.',
+            ], JSON_PRETTY_PRINT));
+        }
+
+        $error = $this->refuseWithout($request, $this->permissionsFor($action), self::ACTION_PERMISSION_MAP[$action].' checklists')
+            ?? match ($action) {
+                'list' => $this->refuseByPolicy($request, 'viewAny', Survey::class, 'list checklists'),
+                'create' => $this->refuseByPolicy($request, 'create', Survey::class, 'create checklists'),
+                default => null,
+            };
+
+        if ($error) {
             return $error;
         }
 
@@ -110,10 +110,10 @@ class ManageChecklistTool extends Tool
 
         return match ($action) {
             'list' => $this->handleList($validated, $relations),
-            'get' => $this->handleGet($validated, $relations),
+            'get' => $this->handleGet($validated, $request, $relations),
             'create' => $this->handleCreate($validated, $request, $relations),
-            'update' => $this->handleUpdate($validated, $relations),
-            'delete' => $this->handleDelete($validated),
+            'update' => $this->handleUpdate($validated, $request, $relations),
+            'delete' => $this->handleDelete($validated, $request),
             'approve' => $this->handleApprove($validated, $request, $relations),
         };
     }
@@ -146,7 +146,7 @@ class ManageChecklistTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleGet(array $validated, RelationAuthorizer $relations): Response
+    protected function handleGet(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -162,6 +162,10 @@ class ManageChecklistTool extends Tool
                 'success' => false,
                 'error' => "Checklist with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
+        }
+
+        if ($error = $this->refuseByPolicy($request, 'view', $checklist, 'read this checklist')) {
+            return $error;
         }
 
         $relations->loadOnto($checklist, [...self::LIST_RELATIONS, 'template.questions', 'answers', 'createdBy']);
@@ -222,7 +226,7 @@ class ManageChecklistTool extends Tool
                     'created_by_id' => $request->user()->id,
                 ]);
 
-                $relations->loadOnto($checklist, self::LIST_RELATIONS);
+                $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
                 return Response::text(json_encode([
                     'success' => true,
@@ -231,15 +235,12 @@ class ManageChecklistTool extends Tool
                     'checklist' => $this->formatListItem($checklist),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             });
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to create checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to create checklist', $e);
         }
     }
 
-    protected function handleUpdate(array $validated, RelationAuthorizer $relations): Response
+    protected function handleUpdate(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -262,6 +263,10 @@ class ManageChecklistTool extends Tool
                 'success' => false,
                 'error' => "Checklist with ID {$validated['id']} not found.",
             ], JSON_PRETTY_PRINT));
+        }
+
+        if ($error = $this->refuseByPolicy($request, 'update', $checklist, 'update this checklist')) {
+            return $error;
         }
 
         $data = $validated['data'];
@@ -293,7 +298,7 @@ class ManageChecklistTool extends Tool
 
         try {
             $checklist->update($filteredData);
-            $relations->loadOnto($checklist, self::LIST_RELATIONS);
+            $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
             return Response::text(json_encode([
                 'success' => true,
@@ -302,15 +307,12 @@ class ManageChecklistTool extends Tool
                 'updated_fields' => array_keys($filteredData),
                 'checklist' => $this->formatListItem($checklist),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to update checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to update checklist', $e);
         }
     }
 
-    protected function handleDelete(array $validated): Response
+    protected function handleDelete(array $validated, Request $request): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -335,11 +337,21 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        if ($error = $this->refuseByPolicy($request, 'delete', $checklist, 'delete this checklist')) {
+            return $error;
+        }
+
         $title = $checklist->display_title;
         $checklistId = $checklist->id;
 
         try {
-            $checklist->delete();
+            // A listener can refuse the deletion.
+            if ($checklist->delete() === false) {
+                return Response::text((string) json_encode([
+                    'success' => false,
+                    'error' => "Checklist '{$title}' (ID: {$checklistId}) cannot be deleted.",
+                ], JSON_PRETTY_PRINT));
+            }
 
             return Response::text(json_encode([
                 'success' => true,
@@ -348,11 +360,8 @@ class ManageChecklistTool extends Tool
                 'soft_deleted' => true,
                 'restorable' => true,
             ], JSON_PRETTY_PRINT));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to delete checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to delete checklist', $e);
         }
     }
 
@@ -397,7 +406,7 @@ class ManageChecklistTool extends Tool
         try {
             $checklist->approveChecklist($user, $validated['data']['approval_signature'], $validated['data']['approval_notes'] ?? null);
 
-            $relations->loadOnto($checklist, self::LIST_RELATIONS);
+            $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
             return Response::text(json_encode([
                 'success' => true,
@@ -407,11 +416,8 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         } catch (ChecklistApprovalRefusedException $e) {
             return $this->approvalRefused($e->reason);
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to approve checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to approve checklist', $e);
         }
     }
 

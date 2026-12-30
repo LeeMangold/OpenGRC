@@ -2,14 +2,25 @@
 
 namespace App\Mcp\Tools;
 
+use Aliziodev\LaravelTaxonomy\Exceptions\DuplicateSlugException;
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
-use Exception;
+use App\Mcp\Traits\ReadsEmptyText;
+use App\Mcp\Traits\ReportsFailures;
+use App\Models\User;
+use App\Support\ColumnRange;
+use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Throwable;
 
 /**
  * Tool for managing Taxonomy types and terms.
@@ -25,6 +36,9 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageTaxonomyTool extends Tool
 {
+    use ReadsEmptyText;
+    use ReportsFailures;
+
     protected string $name = 'ManageTaxonomy';
 
     protected string $title = 'Taxonomies';
@@ -43,6 +57,21 @@ class ManageTaxonomyTool extends Tool
         'asset-condition',
         'compliance-status',
         'data-classification',
+        'asset-category',
+        'asset-location',
+        'asset-supplier',
+    ];
+
+    /**
+     * What each action asks TaxonomyPolicy, and the permission that the policy wants for it.
+     */
+    private const ACTION_ABILITIES = [
+        'list_types' => ['viewAny', 'List Taxonomy'],
+        'list_terms' => ['viewAny', 'List Taxonomy'],
+        'get' => ['view', 'Read Taxonomy'],
+        'create' => ['create', 'Create Taxonomy'],
+        'update' => ['update', 'Update Taxonomy'],
+        'delete' => ['delete', 'Delete Taxonomy'],
     ];
 
     /**
@@ -60,18 +89,83 @@ class ManageTaxonomyTool extends Tool
         ]);
 
         $user = $request->user();
-        if (! $user) {
+        if (! $user instanceof User) {
             return $this->errorResponse('Authentication required.');
         }
 
-        return match ($validated['action']) {
-            'list_types' => $this->handleListTypes(),
-            'list_terms' => $this->handleListTerms($validated),
-            'get' => $this->handleGet($validated),
-            'create' => $this->handleCreate($validated, $user),
-            'update' => $this->handleUpdate($validated, $user),
-            'delete' => $this->handleDelete($validated, $user),
-        };
+        $action = $validated['action'];
+        [$ability, $permission] = self::ACTION_ABILITIES[$action];
+
+        if (Gate::forUser($user)->denies($ability, Taxonomy::class)) {
+            return $this->errorResponse("You do not have permission for the {$action} action on taxonomies.", [
+                'required_permission' => $permission,
+            ]);
+        }
+
+        if (isset($validated['data'])) {
+            $validated['data'] = $this->withoutEmptyText($validated['data']);
+        }
+
+        try {
+            return match ($action) {
+                'list_types' => $this->handleListTypes(),
+                'list_terms' => $this->handleListTerms($validated),
+                'get' => $this->handleGet($validated, $user),
+                'create' => $this->handleCreate($validated),
+                'update' => $this->handleUpdate($validated),
+                'delete' => $this->handleDelete($validated),
+            };
+        } catch (ValidationException $e) {
+            return $this->errorResponse('Validation failed', [
+                'validation_errors' => Arr::prependKeysWith($e->errors(), 'data.'),
+            ]);
+        } catch (Throwable $e) {
+            return $this->failed("The {$action} action on taxonomies failed", $e);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    private function validateTerm(array $data, ?Taxonomy $term = null): array
+    {
+        return validator($data, [
+            'name' => [
+                ...($term === null ? ['required'] : ['sometimes', 'required']),
+                'string',
+                'max:255',
+                // The slug that is made of the name can be longer than the name.
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (is_string($value) && strlen(Str::slug($value)) > 255) {
+                        $fail('validation.max.string')->translate(['max' => 255]);
+                    }
+                },
+                // The name of a taxonomy type is unique, as on the web page.
+                ...($term !== null && $term->parent_id === null ? [Rule::unique('taxonomies', 'name')->ignore($term->id)->withoutTrashed()] : []),
+            ],
+            ...($term === null ? ['slug' => ['nullable', 'string', 'max:255']] : []),
+            'description' => ['nullable', 'string', 'max:1000'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:'.ColumnRange::INTEGER_MAX],
+        ])->validate();
+    }
+
+    /**
+     * Save a term. The slug of a term in the trash stays taken.
+     *
+     * @param  Closure(): Taxonomy  $save
+     *
+     * @throws ValidationException
+     */
+    private function saveTerm(string $field, Closure $save): Taxonomy
+    {
+        try {
+            return DB::transaction($save);
+        } catch (DuplicateSlugException|UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([$field => __('validation.unique', ['attribute' => 'slug'])]);
+        }
     }
 
     /**
@@ -165,7 +259,7 @@ class ManageTaxonomyTool extends Tool
     /**
      * Get a specific taxonomy term by ID or by type+name.
      */
-    protected function handleGet(array $validated): Response
+    protected function handleGet(array $validated, User $user): Response
     {
         // Get by ID
         if (! empty($validated['id'])) {
@@ -205,15 +299,12 @@ class ManageTaxonomyTool extends Tool
                 ->first();
 
             if (! $term) {
-                // Provide helpful suggestions
-                $availableTerms = Taxonomy::where('parent_id', $parentType->id)
-                    ->pluck('name')
-                    ->toArray();
+                // Provide helpful suggestions to those who may list the terms
+                $suggestions = $user->can('viewAny', Taxonomy::class)
+                    ? ['available_terms' => Taxonomy::where('parent_id', $parentType->id)->pluck('name')->toArray()]
+                    : [];
 
-                return $this->errorResponse(
-                    "Term '{$termName}' not found in taxonomy type '{$parentType->name}'.",
-                    ['available_terms' => $availableTerms]
-                );
+                return $this->errorResponse("Term '{$termName}' not found in taxonomy type '{$parentType->name}'.", $suggestions);
             }
 
             $term->setRelation('parent', $parentType);
@@ -231,24 +322,14 @@ class ManageTaxonomyTool extends Tool
     /**
      * Create a new taxonomy term.
      */
-    protected function handleCreate(array $validated, $user): Response
+    protected function handleCreate(array $validated): Response
     {
-        if (! $user->can('Create Taxonomies')) {
-            return $this->errorResponse('You do not have permission to create taxonomy terms.', [
-                'required_permission' => 'Create Taxonomies',
-            ]);
-        }
-
         if (empty($validated['type'])) {
             return $this->errorResponse('The "type" parameter is required for create action. Use the slug of the parent taxonomy type.');
         }
 
-        if (empty($validated['data']) || empty($validated['data']['name'])) {
-            return $this->errorResponse('The data.name field is required for create action.');
-        }
-
         $typeSlug = $validated['type'];
-        $data = $validated['data'];
+        $data = $this->validateTerm($validated['data'] ?? []);
 
         // Find parent taxonomy type
         $parentType = Taxonomy::whereNull('parent_id')
@@ -274,43 +355,31 @@ class ManageTaxonomyTool extends Tool
             );
         }
 
-        try {
-            $term = DB::transaction(function () use ($parentType, $data) {
-                // Get the max sort order for terms under this parent
-                $maxSortOrder = Taxonomy::where('parent_id', $parentType->id)->max('sort_order') ?? 0;
+        $term = $this->saveTerm('slug', fn (): Taxonomy => Taxonomy::create([
+            'name' => $data['name'],
+            // Without a slug the model makes one of the name.
+            'slug' => $data['slug'] ?? null,
+            // Terms have the type of the taxonomy they are in.
+            'type' => $parentType->type,
+            'description' => $data['description'] ?? null,
+            'parent_id' => $parentType->id,
+            'sort_order' => $data['sort_order'] ?? (Taxonomy::where('parent_id', $parentType->id)->max('sort_order') ?? 0) + 1,
+        ]));
 
-                return Taxonomy::create([
-                    'name' => $data['name'],
-                    'slug' => $data['slug'] ?? Str::slug($data['name']),
-                    'description' => $data['description'] ?? null,
-                    'parent_id' => $parentType->id,
-                    'sort_order' => $data['sort_order'] ?? ($maxSortOrder + 1),
-                ]);
-            });
+        $term->setRelation('parent', $parentType);
 
-            $term->setRelation('parent', $parentType);
-
-            return $this->successResponse([
-                'action' => 'created',
-                'message' => "Taxonomy term '{$term->name}' created successfully in '{$parentType->name}'.",
-                'term' => $this->formatTerm($term),
-            ]);
-        } catch (Exception $e) {
-            return $this->errorResponse('Failed to create taxonomy term: '.$e->getMessage());
-        }
+        return $this->successResponse([
+            'action' => 'created',
+            'message' => "Taxonomy term '{$term->name}' created successfully in '{$parentType->name}'.",
+            'term' => $this->formatTerm($term),
+        ]);
     }
 
     /**
      * Update an existing taxonomy term.
      */
-    protected function handleUpdate(array $validated, $user): Response
+    protected function handleUpdate(array $validated): Response
     {
-        if (! $user->can('Update Taxonomies')) {
-            return $this->errorResponse('You do not have permission to update taxonomy terms.', [
-                'required_permission' => 'Update Taxonomies',
-            ]);
-        }
-
         if (empty($validated['id'])) {
             return $this->errorResponse('The "id" parameter is required for update action.');
         }
@@ -344,6 +413,8 @@ class ManageTaxonomyTool extends Tool
             );
         }
 
+        $updateData = $this->validateTerm($updateData, $term);
+
         // Check for duplicate name if updating name
         if (isset($updateData['name']) && $term->parent_id !== null) {
             $existingTerm = Taxonomy::where('parent_id', $term->parent_id)
@@ -359,33 +430,27 @@ class ManageTaxonomyTool extends Tool
             }
         }
 
-        try {
+        $this->saveTerm('name', function () use ($term, $updateData): Taxonomy {
             $term->update($updateData);
-            $term->refresh();
-            $term->load('parent');
 
-            return $this->successResponse([
-                'action' => 'updated',
-                'message' => "Taxonomy term '{$term->name}' updated successfully.",
-                'updated_fields' => array_keys($updateData),
-                'term' => $this->formatTerm($term),
-            ]);
-        } catch (Exception $e) {
-            return $this->errorResponse('Failed to update taxonomy term: '.$e->getMessage());
-        }
+            return $term;
+        });
+        $term->refresh();
+        $term->load('parent');
+
+        return $this->successResponse([
+            'action' => 'updated',
+            'message' => "Taxonomy term '{$term->name}' updated successfully.",
+            'updated_fields' => array_keys($updateData),
+            'term' => $this->formatTerm($term),
+        ]);
     }
 
     /**
      * Delete a taxonomy term.
      */
-    protected function handleDelete(array $validated, $user): Response
+    protected function handleDelete(array $validated): Response
     {
-        if (! $user->can('Delete Taxonomies')) {
-            return $this->errorResponse('You do not have permission to delete taxonomy terms.', [
-                'required_permission' => 'Delete Taxonomies',
-            ]);
-        }
-
         if (empty($validated['id'])) {
             return $this->errorResponse('The "id" parameter is required for delete action.');
         }
@@ -420,18 +485,16 @@ class ManageTaxonomyTool extends Tool
         $termId = $term->id;
         $parentName = $term->parent?->name ?? 'root';
 
-        try {
-            $term->delete();
-
-            return $this->successResponse([
-                'action' => 'deleted',
-                'message' => "Taxonomy term '{$termName}' (ID: {$termId}) has been deleted from '{$parentName}'.",
-                'soft_deleted' => true,
-                'restorable' => true,
-            ]);
-        } catch (Exception $e) {
-            return $this->errorResponse('Failed to delete taxonomy term: '.$e->getMessage());
+        if ($term->delete() === false) {
+            return $this->errorResponse("Taxonomy term '{$termName}' (ID: {$termId}) cannot be deleted.");
         }
+
+        return $this->successResponse([
+            'action' => 'deleted',
+            'message' => "Taxonomy term '{$termName}' (ID: {$termId}) has been deleted from '{$parentName}'.",
+            'soft_deleted' => true,
+            'restorable' => true,
+        ]);
     }
 
     /**
@@ -515,7 +578,7 @@ class ManageTaxonomyTool extends Tool
                 ->description('The term name to look up. Used with "type" for get action to find a term by name.'),
 
             'data' => $schema->object()
-                ->description('Term data for create/update. Fields: name (required for create), description (optional), sort_order (optional).'),
+                ->description('Term data for create/update. Fields: name (required for create), slug (optional, create only), description (optional), sort_order (optional).'),
 
             'confirm' => $schema->boolean()
                 ->description('Must be set to true to confirm delete action.'),

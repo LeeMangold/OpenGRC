@@ -2,11 +2,6 @@
 
 namespace App\Mcp\Tools;
 
-use App\Models\Audit;
-use App\Models\AuditItem;
-use Laravel\Mcp\Request;
-use Laravel\Mcp\Response;
-
 /**
  * Entity Management Tools
  *
@@ -19,52 +14,22 @@ use Laravel\Mcp\Response;
  */
 class ManageApplicationTool extends BaseManageEntityTool {}
 class ManageAssetTool extends BaseManageEntityTool {}
-class ManageAuditTool extends BaseManageEntityTool {}
+class ManageAuditTool extends BaseManageEntityTool
+{
+    protected function refusal(string $action, array $data, array $config): string
+    {
+        $message = parent::refusal($action, $data, $config);
+
+        return array_key_exists('status', $data) ? "{$message} Only the manager of an audit changes its status." : $message;
+    }
+}
 class ManageAuditItemTool extends BaseManageEntityTool
 {
-    /**
-     * An item belongs to its audit: only the team of that audit adds one.
-     */
-    protected function authorize(Request $request, string $action): ?Response
+    protected function refusal(string $action, array $data, array $config): string
     {
-        if (($error = parent::authorize($request, $action)) !== null || $action !== 'Create') {
-            return $error;
-        }
-
-        $id = filter_var($request->get('data')['audit_id'] ?? null, FILTER_VALIDATE_INT);
-        $audit = $id === false ? null : Audit::find($id);
-
-        if ($audit !== null && $request->user()->can('create', [AuditItem::class, $audit])) {
-            return null;
-        }
-
-        return Response::text(json_encode([
-            'success' => false,
-            'error' => $audit === null
-                ? 'The audit_id must be the ID of an existing audit.'
-                : 'You do not have permission to add an item to this audit.',
-        ], JSON_PRETTY_PRINT));
-    }
-
-    /**
-     * A data request and its items are of the same audit, so an item that is linked to one stays.
-     */
-    protected function authorizeRecord(Request $request, string $ability, array $validated, array $config): ?Response
-    {
-        if (($error = parent::authorizeRecord($request, $ability, $validated, $config)) !== null || ! array_key_exists('audit_id', $validated['data'] ?? [])) {
-            return $error;
-        }
-
-        $item = AuditItem::find($validated['id'] ?? null);
-
-        if ($ability !== 'update' || $item === null || $item->audit_id === (int) $validated['data']['audit_id'] || ! $item->hasDataRequests()) {
-            return null;
-        }
-
-        return Response::text(json_encode([
-            'success' => false,
-            'error' => 'The audit item is linked to a data request of its audit.',
-        ], JSON_PRETTY_PRINT));
+        return $action === 'create'
+            ? 'You do not have permission to add an item to this audit.'
+            : parent::refusal($action, $data, $config);
     }
 }
 class ManageControlTool extends BaseManageEntityTool {}
