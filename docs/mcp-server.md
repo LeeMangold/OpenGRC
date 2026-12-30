@@ -209,7 +209,7 @@ The MCP server exposes these OAuth 2.1 endpoints:
 
 | Scope | Description |
 |-------|-------------|
-| `mcp:use` | Access to the MCP server (required) |
+| `mcp:use` | Access to the MCP server |
 
 ### Token Expiration
 
