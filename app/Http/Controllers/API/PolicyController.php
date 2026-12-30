@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Enums\DocumentType;
 use App\Models\Policy;
+use App\Models\User;
 use App\Support\ColumnRange;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PolicyController extends BaseApiController
 {
@@ -24,38 +28,37 @@ class PolicyController extends BaseApiController
 
     protected function validateStore(Request $request): array
     {
-        return $request->validate([
-            'code' => 'required|string|max:255|unique:policies,code',
-            'name' => 'required|string|max:255',
-            'policy_scope' => 'nullable|string',
-            'purpose' => 'nullable|string',
-            'body' => 'nullable|string',
-            'scope_id' => 'nullable|exists:taxonomies,id',
-            'department_id' => 'nullable|exists:taxonomies,id',
-            'status_id' => 'nullable|exists:taxonomies,id',
-            'owner_id' => 'nullable|exists:users,id',
-            'effective_date' => 'nullable|'.ColumnRange::DATE_RULES,
-            'retired_date' => 'nullable|'.ColumnRange::DATE_RULES,
-            'revision_history' => 'nullable|array',
-            'revision_history.*.version' => 'required|string|max:255',
-            'revision_history.*.date' => 'required|date',
-            'revision_history.*.author' => 'required|string|max:255',
-            'revision_history.*.changes' => 'required|string',
-        ]);
+        return $request->validate($this->rules());
     }
 
-    protected function validateUpdate(Request $request, $resource): array
+    /**
+     * @param  Policy  $resource
+     */
+    protected function validateUpdate(Request $request, Model $resource): array
     {
-        return $request->validate([
-            'code' => 'sometimes|string|max:255|unique:policies,code,'.$resource->id,
-            'name' => 'sometimes|string|max:255',
+        return $request->validate($this->rules($resource));
+    }
+
+    /**
+     * The fields that a new and a changed policy share. A new one needs the required fields.
+     *
+     * @return array<string, mixed>
+     */
+    private function rules(?Policy $policy = null): array
+    {
+        $required = $policy === null ? 'required' : 'sometimes';
+
+        return [
+            'code' => [$required, 'string', 'max:255', Rule::unique('policies', 'code')->ignore($policy?->id)],
+            'name' => [$required, 'string', 'max:255'],
+            'document_type' => ['sometimes', 'string', Rule::enum(DocumentType::class)],
             'policy_scope' => 'nullable|string',
             'purpose' => 'nullable|string',
             'body' => 'nullable|string',
-            'scope_id' => 'nullable|exists:taxonomies,id',
-            'department_id' => 'nullable|exists:taxonomies,id',
-            'status_id' => 'nullable|exists:taxonomies,id',
-            'owner_id' => 'nullable|exists:users,id',
+            'scope_id' => ['nullable', 'integer', $this->existsRule('taxonomies', $policy?->scope_id)],
+            'department_id' => ['nullable', 'integer', $this->existsRule('taxonomies', $policy?->department_id)],
+            'status_id' => ['nullable', 'integer', $this->existsRule('taxonomies', $policy?->status_id)],
+            'owner_id' => ['nullable', 'integer', User::assignableRule($policy?->owner_id)],
             'effective_date' => 'nullable|'.ColumnRange::DATE_RULES,
             'retired_date' => 'nullable|'.ColumnRange::DATE_RULES,
             'revision_history' => 'nullable|array',
@@ -63,6 +66,6 @@ class PolicyController extends BaseApiController
             'revision_history.*.date' => 'required|date',
             'revision_history.*.author' => 'required|string|max:255',
             'revision_history.*.changes' => 'required|string',
-        ]);
+        ];
     }
 }

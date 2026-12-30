@@ -32,7 +32,7 @@ class UserController extends BaseApiController
             'email' => 'required|email|max:255|unique:users,email',
             'password' => ['required', 'confirmed', Password::default()->mixedCase()->uncompromised(3)->min(12)],
             'roles' => 'nullable|array',
-            'roles.*' => 'exists:roles,name',
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
     }
 
@@ -43,7 +43,7 @@ class UserController extends BaseApiController
             'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($resource->id)],
             'password' => ['nullable', 'confirmed', Password::default()->mixedCase()->uncompromised(3)->min(12)],
             'roles' => 'nullable|array',
-            'roles.*' => 'exists:roles,name',
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
     }
 

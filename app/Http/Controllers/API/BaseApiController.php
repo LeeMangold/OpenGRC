@@ -9,10 +9,13 @@ use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 abstract class BaseApiController extends Controller
 {
@@ -457,6 +460,17 @@ abstract class BaseApiController extends Controller
     protected function applyIndexFilters($query, Request $request)
     {
         return $query;
+    }
+
+    /**
+     * The validation rule for the ID of a soft-deletable record: one that is not in the trash, or
+     * the one the record already names.
+     */
+    protected function existsRule(string $table, int|string|null $current = null): Exists
+    {
+        return Rule::exists($table, 'id')->where(
+            fn (QueryBuilder $query) => $query->whereNull('deleted_at')->when($current !== null, fn (QueryBuilder $query) => $query->orWhere('id', $current)),
+        );
     }
 
     /**

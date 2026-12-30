@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Arr;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -27,6 +28,9 @@ class Risk extends Model
     {
         return ['owned_relations' => ['mitigations']];
     }
+
+    /** What the table fills in for a likelihood or an impact. */
+    private const DEFAULT_FACTOR = 3;
 
     protected $casts = [
         'id' => 'integer',
@@ -95,6 +99,30 @@ class Risk extends Model
     public function toSearchableArray(): array
     {
         return $this->toArray();
+    }
+
+    /**
+     * Add the scores that follow from these values: likelihood times impact. A new risk gets the
+     * likelihoods and impacts that the table fills in, a changed one keeps those it has.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public static function withScores(array $values, ?self $risk = null): array
+    {
+        foreach (['inherent', 'residual'] as $kind) {
+            $factors = ["{$kind}_likelihood", "{$kind}_impact"];
+
+            if ($risk === null || Arr::hasAny($values, $factors)) {
+                [$likelihood, $impact] = array_map(
+                    fn (string $factor): int => (int) ($values[$factor] ?? $risk?->getAttribute($factor) ?? self::DEFAULT_FACTOR),
+                    $factors,
+                );
+                $values["{$kind}_risk"] = $likelihood * $impact;
+            }
+        }
+
+        return $values;
     }
 
     public static function next()

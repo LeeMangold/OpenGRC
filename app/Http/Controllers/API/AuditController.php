@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Enums\WorkflowStatus;
 use App\Models\Audit;
 use App\Models\AuditItem;
+use App\Models\User;
 use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuditController extends BaseApiController
@@ -51,6 +54,11 @@ class AuditController extends BaseApiController
         'standard',
     ];
 
+    /**
+     * The types of the web interface, and "controls", the name that the API had for "standards".
+     */
+    private const AUDIT_TYPES = ['standards', 'implementations', 'program', 'controls'];
+
     protected array $searchableFields = ['title', 'description', 'audit_type'];
 
     protected array $sortableFields = ['id', 'title', 'audit_type', 'status', 'start_date', 'end_date', 'created_at', 'updated_at'];
@@ -89,14 +97,8 @@ class AuditController extends BaseApiController
     protected function validateStore(Request $request): array
     {
         return $request->validate([
-            'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'audit_type' => 'required|string|in:controls,implementations',
-            'status' => 'nullable|string',
-            'start_date' => 'required|'.ColumnRange::DATE_RULES,
+            ...$this->rules(),
             'end_date' => 'required|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
-            'manager_id' => 'nullable|exists:users,id',
-            'sid' => 'nullable|exists:standards,id',
         ]);
     }
 
@@ -105,16 +107,7 @@ class AuditController extends BaseApiController
      */
     protected function validateUpdate(Request $request, Model $resource): array
     {
-        $validated = $request->validate([
-            'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
-            'audit_type' => 'sometimes|string|in:controls,implementations',
-            'status' => 'nullable|string',
-            'start_date' => 'sometimes|'.ColumnRange::DATE_RULES,
-            'end_date' => 'sometimes|'.ColumnRange::DATE_RULES,
-            'manager_id' => 'nullable|exists:users,id',
-            'sid' => 'nullable|exists:standards,id',
-        ]);
+        $validated = $request->validate($this->rules($resource));
 
         // Either date can come alone, so compare them the way they would be stored.
         $changed = (new Audit)->forceFill([
@@ -127,5 +120,27 @@ class AuditController extends BaseApiController
         }
 
         return $validated;
+    }
+
+    /**
+     * The fields that a new and a changed audit share. A new one needs the required fields.
+     *
+     * @return array<string, mixed>
+     */
+    private function rules(?Audit $audit = null): array
+    {
+        $required = $audit === null ? 'required' : 'sometimes';
+
+        return [
+            'title' => [$required, 'string', 'max:255'],
+            'description' => 'nullable|string',
+            'audit_type' => [$required, 'string', Rule::in([...self::AUDIT_TYPES, $audit?->audit_type])],
+            'status' => ['sometimes', 'string', Rule::enum(WorkflowStatus::class)],
+            'start_date' => $required.'|'.ColumnRange::DATE_RULES,
+            'end_date' => $required.'|'.ColumnRange::DATE_RULES,
+            'manager_id' => ['nullable', 'integer', User::assignableRule($audit?->manager_id)],
+            'program_id' => 'nullable|integer|exists:programs,id',
+            'sid' => ['nullable', 'integer', $this->existsRule('standards', $audit?->getAttribute('sid'))],
+        ];
     }
 }

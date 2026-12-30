@@ -97,6 +97,15 @@ Load relationships using the `with` parameter:
 GET /api/controls/1?with=standard,implementations
 ```
 
+### Creating and Updating
+
+Send the fields listed under "Writable Fields" of the resource. A new record needs the required fields, and an update can send only the fields that change. A value that the field cannot hold is refused with a `422` response that names the field.
+
+- A field with a default cannot be `null`. Leave it out to get the default, or to keep the value it has.
+- Send a date as `YYYY-MM-DD`.
+- A reference such as `owner_id` is the ID of a record that exists and is not deleted. A record can keep a reference to something that was deleted later.
+- A field that the server sets, such as `id`, `created_at`, `logo` or a calculated score, is ignored, unless the resource says that it is refused.
+
 ### Deleting and Restoring
 
 A deleted user, standard, control, implementation, policy, vendor, application or asset is only marked as deleted and can be restored.
@@ -171,6 +180,14 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 
 **Sortable Fields:** `id`, `code`, `name`, `status`, `created_at`, `updated_at`
 
+**Writable Fields:**
+- `code` - required, unique, also among deleted standards
+- `name`, `description`, `authority` - required
+- `reference_url` - optional, a URL of at most 255 characters
+- `status` - `Draft` (default), `In Scope` or `Not in Scope`
+
+Earlier versions of the API listed a field `title`, which was never stored. A request that contains it is refused. Use `name`.
+
 **Relations:** `controls`, `programs`
 
 ### Controls
@@ -187,6 +204,20 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 **Searchable Fields:** `code`, `title`, `description`, `standard.code`, `standard.name`
 
 **Sortable Fields:** `id`, `code`, `title`, `effectiveness`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `standard_id` - required, the standard that the control belongs to
+- `code` - required, unique among all controls, also the deleted ones
+- `title`, `description` - required
+- `discussion`, `test` - optional
+- `type` - `Administrative`, `Technical`, `Physical`, `Operational` or `Other` (default)
+- `category` - `Preventive`, `Detective`, `Corrective`, `Deterrent`, `Compensating`, `Recovery`, `Other` (default) or `Unknown`
+- `enforcement` - `Mandatory` (default), `Addressable`, `Optional` or `Other`
+- `effectiveness` - `Effective`, `Partially Effective`, `Not Effective` or `Not Assessed` (default)
+- `applicability` - `Applicable`, `Not Applicable`, `Partially Applicable` or `Unknown` (default)
+- `control_owner_id` - optional, an active user
+
+Earlier versions of the API listed the fields `identifier` and `status`, which were never stored. A request that contains one of them is refused. Use `code` for the identifier.
 
 **Relations:** `standard`, `implementations`, `controlOwner`
 
@@ -205,6 +236,14 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 
 **Sortable Fields:** `id`, `title`, `status`, `effectiveness`, `created_at`, `updated_at`
 
+**Writable Fields:**
+- `title` - required
+- `code` - optional, unique, also among deleted implementations
+- `details`, `notes`, `test_procedure` - optional
+- `status` - `Implemented`, `Partially Implemented`, `Not Implemented` or `Unknown` (default)
+- `effectiveness` - `Effective`, `Partially Effective`, `Not Effective` or `Not Assessed` (default)
+- `implementation_owner_id` - optional, an active user
+
 **Relations:** `controls`, `risks`, `assets`, `implementationOwner`
 
 ### Audits
@@ -220,6 +259,16 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 **Searchable Fields:** `title`, `description`, `audit_type`
 
 **Sortable Fields:** `id`, `title`, `audit_type`, `status`, `start_date`, `end_date`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `title` - required
+- `audit_type` - required: `standards`, `implementations` or `program`. `controls` is accepted as well, for earlier clients.
+- `start_date`, `end_date` - required
+- `description` - optional
+- `status` - `Not Started` (default), `In Progress`, `Completed` or `Unknown`
+- `manager_id` - optional, an active user
+- `program_id` - optional, the program of an audit of type `program`
+- `sid` - optional, the ID of the standard
 
 **Relations:** `manager`, `standard`, `auditItems`
 
@@ -267,6 +316,12 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Sortable Fields:** `id`, `name`, `created_at`, `updated_at`
 
+**Writable Fields:**
+- `name` - required
+- `scope_status` - required: `In Scope`, `Out of Scope` or `Pending Review`
+- `description` - optional
+- `program_manager_id` - optional, an active user
+
 **Relations:** `programManager`, `standards`, `controls`
 
 ### Risks
@@ -282,6 +337,18 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 **Searchable Fields:** `code`, `name`, `description`
 
 **Sortable Fields:** `id`, `code`, `name`, `status`, `inherent_likelihood`, `inherent_impact`, `inherent_risk`, `residual_likelihood`, `residual_impact`, `residual_risk`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `code` - required, unique
+- `name` - required
+- `description` - optional
+- `status` - `Not Assessed` (default), `In Progress`, `Assessed` or `Closed`
+- `inherent_likelihood`, `inherent_impact`, `residual_likelihood`, `residual_impact` - a whole number from 1 to 5. The default is 3.
+- `is_active` - `true` (default) or `false`
+
+The server calculates `inherent_risk` and `residual_risk` as likelihood times impact.
+
+Earlier versions of the API listed the fields `title`, `mitigation`, `likelihood`, `impact`, `risk_level` and `risk_owner_id`, which were never stored. A request that contains one of them is refused. Use `name` for the title, and the inherent and residual fields for likelihood and impact.
 
 **Relations:** `implementations`
 
@@ -300,6 +367,19 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Sortable Fields:** `id`, `name`, `risk_rating`, `risk_score`, `created_at`, `updated_at`
 
+**Writable Fields:**
+- `name` - required
+- `vendor_manager_id` - required, an active user
+- `description`, `address`, `notes` - optional
+- `url` - optional, a URL of at most 512 characters
+- `contact_name`, `contact_email`, `contact_phone` - optional
+- `status` - `Pending` (default), `Accepted`, `Rejected`, `Expired` or `Terminated`
+- `risk_rating` - `Very Low`, `Low`, `Medium` (default), `High` or `Critical`
+
+The server calculates `risk_score`.
+
+Earlier versions of the API listed the fields `website` and `risk_level`, which were never stored. A request that contains one of them is refused. Use `url` and `risk_rating`.
+
 ### Applications
 
 **Base URL:** `/api/applications`
@@ -314,6 +394,17 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 **Searchable Fields:** `name`, `description`, `vendor.name`
 
 **Sortable Fields:** `id`, `name`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `name` - required
+- `owner_id` - required, an active user
+- `vendor_id` - required
+- `type` - `SaaS`, `Desktop`, `Server`, `Appliance` or `Other` (default)
+- `status` - `Approved` (default), `Rejected`, `Limited` or `Expired`
+- `description`, `notes` - optional
+- `url` - optional, a URL of at most 512 characters
+
+Earlier versions of the API listed the fields `application_owner_id` and `version`, which were never stored. A request that contains one of them is refused. Use `owner_id` for the owner.
 
 **Relations:** `vendor`, `owner`
 
@@ -332,7 +423,53 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Sortable Fields:** `id`, `name`, `asset_type_id`, `created_at`, `updated_at`
 
+**Writable Fields:**
+- `asset_tag` - required, unique, also among deleted assets
+- `name` - required
+- Text of at most 255 characters: `serial_number`, `manufacturer`, `model`, `processor`, `storage_type`, `graphics_card`, `mac_address`, `ip_address`, `hostname`, `operating_system`, `os_version`, `building`, `floor`, `room`, `cloud_provider`, `purchase_order_number`, `invoice_number`, `depreciation_method`, `warranty_type`, `warranty_provider`, `support_contract_number`, `disposal_method`, `license_type`, `endpoint_agent_id`, `alternative_name`
+- Longer text: `notes`, `maintenance_notes`, and `license_key` of at most 8000 characters
+- Whole numbers from 0: `ram_gb`, `storage_capacity_gb`, `expected_life_years`, `license_seats`
+- Numbers with at most two decimals: `purchase_price`, `current_value`, `residual_value`, `cost_per_hour`, `depreciation_rate` (at most 999.99), `screen_size` (0 to 99.99)
+- Dates: `purchase_date`, `warranty_start_date`, `warranty_end_date` (after the start date), `support_expiry_date`, `received_date`, `deployment_date`, `last_audit_date`, `next_audit_date`, `retirement_date`, `disposal_date`, `license_expiry_date`
+- Dates with a time: `assigned_at`, `last_maintenance_date`, `next_maintenance_date`, `last_security_scan`
+- IDs of taxonomy terms: `asset_type_id`, `category_id`, `status_id`, `location_id`, `department_id`, `supplier_id`, `condition_id`, `compliance_status_id`, `data_classification_id`, `asset_exposure_id`, `asset_criticality_id`
+- `assigned_to_user_id` - an active user
+- `parent_asset_id` - another asset
+- `encryption_enabled`, `antivirus_installed`, `is_active` - `true` or `false`. Only `is_active` is `true` by default.
+- `tags` - a list of texts
+
+Earlier versions of the API listed the fields `description`, `asset_type`, `asset_owner_id`, `location` and `status`, which were never stored. A request that contains one of them is refused. Use `notes`, `asset_type_id`, `assigned_to_user_id`, `location_id` and `status_id`.
+
 **Relations:** `assignedToUser`, `implementations`
+
+### Policies
+
+**Base URL:** `/api/policies`
+
+- `GET /api/policies` - List all policies
+- `POST /api/policies` - Create a new policy
+- `GET /api/policies/{id}` - Get a specific policy
+- `PUT /api/policies/{id}` - Update a policy
+- `DELETE /api/policies/{id}` - Delete a policy
+- `POST /api/policies/{id}/restore` - Restore a soft-deleted policy
+
+**Searchable Fields:** `code`, `name`, `policy_scope`, `purpose`, `body`
+
+**Sortable Fields:** `id`, `code`, `name`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `code` - required, unique, also among deleted policies
+- `name` - required
+- `document_type` - `policy` (default), `procedure`, `standard`, `guide`, `handbook` or `other`
+- `policy_scope`, `purpose`, `body` - optional
+- `scope_id`, `department_id`, `status_id` - optional, the IDs of taxonomy terms
+- `owner_id` - optional, an active user
+- `effective_date`, `retired_date` - optional
+- `revision_history` - optional, a list of entries with `version`, `date`, `author` and `changes`, which are all required
+
+The file of a policy, `document_path`, can only be uploaded in the web interface.
+
+**Relations:** `status`, `scope`, `department`, `owner`, `creator`, `updater`, `controls`, `implementations`, `risks`
 
 ### Data Requests
 

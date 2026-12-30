@@ -6,6 +6,7 @@ use App\Enums\ResponseStatus;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\User;
+use App\Rules\FitsTextColumn;
 use App\Support\ColumnRange;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -42,7 +43,7 @@ class DataRequestResponseController extends BaseApiController
             'data_request_id' => 'required|integer|exists:data_requests,id',
             'requestee_id' => ['required', 'integer', User::assignableRule()],
             ...self::RENAMED_FIELDS,
-            'response' => 'nullable|string|max:65535',
+            'response' => ['nullable', 'string', new FitsTextColumn(html: true)],
             'status' => ['sometimes', 'string', Rule::enum(ResponseStatus::class)],
             'due_at' => 'nullable|'.ColumnRange::TIMESTAMP_RULES,
         ]);
@@ -91,7 +92,7 @@ class DataRequestResponseController extends BaseApiController
             ...self::RENAMED_FIELDS,
             'data_request_id' => ['sometimes', Rule::in([$resource->data_request_id])],
             'requestee_id' => ['sometimes', 'integer', User::assignableRule($resource->requestee_id)],
-            'response' => $answers || ($reads && $sameText) ? 'nullable|string|max:65535' : 'missing',
+            'response' => $answers || ($reads && $sameText) ? ['nullable', 'string', new FitsTextColumn(html: true)] : 'missing',
             'status' => ['sometimes', 'string', Rule::in($statuses)],
             'due_at' => $reviews
                 ? 'nullable|'.ColumnRange::TIMESTAMP_RULES
