@@ -14,6 +14,8 @@ use App\Services\RelationAuthorizer;
 use App\Support\ColumnRange;
 use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -114,6 +116,9 @@ class ManageChecklistTool extends Tool
     {
         $query = Survey::checklists()
             ->with(RelationAuthorizer::eagerLoads($relations->permitted(self::LIST_RELATIONS)))
+            // The progress of a checklist reads these counts. Its template is one of the owned relations.
+            ->with(['template' => fn (Relation $query) => $query->withCount('questions')])
+            ->withCount(['answers as answered_questions_count' => fn (Builder $query) => $query->whereNotNull('answer_value')])
             ->orderBy('created_at', 'desc');
 
         $page = $validated['page'] ?? 1;
@@ -453,8 +458,8 @@ class ManageChecklistTool extends Tool
 
                 return [
                     'id' => $q->id,
-                    'question' => $q->question,
-                    'type' => $q->response_type,
+                    'question' => $q->question_text,
+                    'type' => $q->question_type->value,
                     'is_required' => $q->is_required,
                     'answer' => $answer?->answer_value,
                 ];

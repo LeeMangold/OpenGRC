@@ -2,14 +2,11 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Enums\RecurrenceFrequency;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Models\SurveyTemplate;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class ChecklistTemplateController extends BaseApiController
 {
@@ -44,13 +41,7 @@ class ChecklistTemplateController extends BaseApiController
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'status' => ['sometimes', 'string', Rule::enum(SurveyTemplateStatus::class)],
-            'default_assignee_id' => ['nullable', 'integer', User::assignableRule()],
-            'recurrence_frequency' => ['nullable', 'string', Rule::enum(RecurrenceFrequency::class)],
-            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
-            'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
-            'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
+            ...SurveyTemplate::checklistRules(),
         ]);
 
         // Set required fields
@@ -65,13 +56,7 @@ class ChecklistTemplateController extends BaseApiController
     {
         return $request->validate([
             'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
-            'status' => ['sometimes', 'string', Rule::enum(SurveyTemplateStatus::class)],
-            'default_assignee_id' => ['nullable', 'integer', User::assignableRule($resource->default_assignee_id)],
-            'recurrence_frequency' => ['nullable', 'string', Rule::enum(RecurrenceFrequency::class)],
-            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
-            'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
-            'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
+            ...SurveyTemplate::checklistRules($resource->default_assignee_id),
         ]);
     }
 }

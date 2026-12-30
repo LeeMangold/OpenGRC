@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ChecklistApprovalRefusal;
+use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
@@ -10,18 +11,22 @@ use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Models\Approval;
 use App\Models\Survey;
+use App\Models\SurveyAnswer;
+use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\PersonalAccessTokenFactory;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use Modules\DataManager\Filament\Admin\Pages\Import;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,7 +35,7 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * The web page, the API and MCP approve a checklist by the same rule.
+ * The web page, the API and MCP approve, check and complete a checklist by the same rules.
  */
 class ChecklistApprovalTest extends TestCase
 {
@@ -398,23 +403,66 @@ class ChecklistApprovalTest extends TestCase
     }
 
     #[Test]
+    #[TestWith(['title', ''])]
+    #[TestWith(['title', ['a']])]
+    #[TestWith(['description', ['a']])]
     #[TestWith(['status', 'Active'])]
     #[TestWith(['status', null])]
+    #[TestWith(['status', ''])]
     #[TestWith(['recurrence_frequency', 'hourly'])]
+    #[TestWith(['recurrence_interval', 0])]
     #[TestWith(['default_assignee_id', 'deactivated'])]
     #[TestWith(['default_assignee_id', '1abc'])]
-    public function the_api_checks_every_value_of_a_checklist_template(string $field, mixed $value): void
+    public function a_checklist_template_checks_every_value(string $field, mixed $value): void
     {
-        Sanctum::actingAs($this->userWith('Create SurveyTemplates', 'Update SurveyTemplates'));
+        $user = $this->userWith('Create SurveyTemplates', 'Update SurveyTemplates', 'Create ChecklistTemplates', 'Update ChecklistTemplates');
         $template = $this->checklist(null)->template;
         $before = $template->fresh()->getAttributes();
         $value = $value === 'deactivated' ? $this->deactivatedUser()->id : $value;
 
+        $results = [
+            $this->callTool($user, ['action' => 'create', 'data' => ['title' => 'New', $field => $value]], 'ManageChecklistTemplate'),
+            $this->callTool($user, ['action' => 'update', 'id' => $template->id, 'data' => [$field => $value]], 'ManageChecklistTemplate'),
+        ];
+        foreach ($results as $result) {
+            $this->assertSame('Validation failed', $result['error'] ?? null, (string) json_encode($result));
+            $this->assertSame(["data.{$field}"], array_keys($result['validation_errors']));
+        }
+
+        Sanctum::actingAs($user);
         $this->postJson('/api/checklist-templates', ['title' => 'New', $field => $value])->assertJsonValidationErrors([$field]);
         $this->putJson("/api/checklist-templates/{$template->id}", [$field => $value])->assertJsonValidationErrors([$field]);
 
         $this->assertSame(1, SurveyTemplate::where('type', SurveyType::INTERNAL_CHECKLIST)->count());
         $this->assertSame($before, $template->fresh()->getAttributes());
+    }
+
+    #[Test]
+    public function mcp_saves_the_status_and_recurrence_of_a_checklist_template(): void
+    {
+        $assignee = User::factory()->create();
+        $user = $this->userWith('Create ChecklistTemplates', 'Update ChecklistTemplates');
+        $call = fn (array $arguments): array => $this->callTool($user, $arguments, 'ManageChecklistTemplate');
+
+        $created = $call(['action' => 'create', 'data' => ['title' => 'New', 'recurrence_frequency' => 'weekly']]);
+        $this->assertTrue($created['success'], (string) json_encode($created));
+        $id = $created['checklist_template']['id'];
+        $this->assertSame(SurveyTemplateStatus::DRAFT, SurveyTemplate::findOrFail($id)->status);
+
+        // Empty text means no value, as in the API.
+        $updated = $call(['action' => 'update', 'id' => $id, 'data' => [
+            'status' => 'active', 'recurrence_frequency' => '', 'recurrence_interval' => '', 'default_assignee_id' => $assignee->id,
+        ]]);
+        $this->assertTrue($updated['success'], (string) json_encode($updated));
+        $template = SurveyTemplate::findOrFail($id);
+        $this->assertSame(
+            [SurveyTemplateStatus::ACTIVE, null, null, $assignee->id],
+            [$template->status, $template->recurrence_frequency, $template->recurrence_interval, $template->default_assignee_id],
+        );
+
+        // A deactivated assignee can stay, but nobody else like that can be chosen.
+        $assignee->delete();
+        $this->assertTrue($call(['action' => 'update', 'id' => $id, 'data' => ['default_assignee_id' => $assignee->id]])['success']);
     }
 
     #[Test]
@@ -432,6 +480,142 @@ class ChecklistApprovalTest extends TestCase
 
         $assignee->delete();
         $this->putJson("/api/checklist-templates/{$id}", ['default_assignee_id' => $assignee->id])->assertOk();
+    }
+
+    #[Test]
+    #[TestWith(['api'])]
+    #[TestWith(['mcp'])]
+    public function a_completed_checklist_gets_the_time_it_was_completed(string $surface): void
+    {
+        $this->travelTo('2031-01-15 10:00:00');
+        $user = $this->userWith('Update Surveys', 'Update Checklists');
+        $checklist = $this->checklist(null, SurveyStatus::IN_PROGRESS);
+        $update = function (string $status) use ($surface, $user, $checklist): ?string {
+            if ($surface === 'mcp') {
+                $result = $this->callTool($user, ['action' => 'update', 'id' => $checklist->id, 'data' => ['status' => $status]]);
+                $this->assertTrue($result['success'], (string) json_encode($result));
+            } else {
+                Sanctum::actingAs($user);
+                $this->putJson("/api/checklists/{$checklist->id}", ['status' => $status])->assertOk();
+            }
+
+            return $checklist->fresh()->completed_at?->toDateTimeString();
+        };
+
+        $this->assertNull($update('pending_scoring'));
+        $this->assertSame('2031-01-15 10:00:00', $update('completed'));
+
+        // As on the edit page, another status leaves the time alone.
+        $this->travel(1)->days();
+        $this->assertSame('2031-01-15 10:00:00', $update('completed'));
+        $this->assertSame('2031-01-15 10:00:00', $update('in_progress'));
+    }
+
+    #[Test]
+    public function a_time_of_completion_that_is_given_is_kept(): void
+    {
+        $this->travelTo('2031-01-15 10:00:00');
+        $checklist = $this->checklist(null, SurveyStatus::IN_PROGRESS);
+
+        $checklist->update(['status' => SurveyStatus::COMPLETED, 'completed_at' => '2030-12-01 08:00:00']);
+
+        $this->assertSame('2030-12-01 08:00:00', $checklist->fresh()->completed_at->toDateTimeString());
+    }
+
+    #[Test]
+    public function an_unknown_time_of_completion_is_not_made_up_by_a_later_change(): void
+    {
+        $checklist = $this->checklist(null);
+        Survey::whereKey($checklist->id)->update(['completed_at' => null]);
+        Sanctum::actingAs($this->userWith('Update Surveys'));
+
+        $this->putJson("/api/checklists/{$checklist->id}", ['title' => 'Changed', 'status' => 'completed'])->assertOk();
+
+        $this->assertSame('Changed', $checklist->fresh()->title);
+        $this->assertNull($checklist->fresh()->completed_at);
+    }
+
+    #[Test]
+    #[TestWith(['2020-12-01 08:00:00', '2020-12-01 08:00:00'])]
+    #[TestWith(['', null])]
+    #[TestWith([null, 'now'])]
+    public function an_import_keeps_the_time_of_completion_in_the_file(?string $value, ?string $expected): void
+    {
+        $this->freezeSecond();
+        $template = $this->checklist(null)->template;
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($this->userWith('Import Data'));
+        // Without a value here, the file does not have the column.
+        $row = ['id' => 4711, 'survey_template_id' => $template->id, 'created_by_id' => $template->created_by_id, 'title' => 'Imported', 'status' => 'Completed', 'type' => 'internal_checklist', 'access_token' => str_repeat('a', 64)];
+        $row += $value === null ? [] : ['completed_at' => $value];
+
+        $page = Livewire::test(Import::class);
+        $page->assertOk();
+        $page->set('entity_type', 'surveys');
+        $page->set('upload_file', [UploadedFile::fake()->createWithContent('import.csv', implode(',', array_keys($row))."\n".implode(',', $row)."\n")]);
+        $page->call('save');
+
+        $this->assertSame([], $page->get('import_result')['errors'] ?? null);
+        $this->assertSame($expected === 'now' ? now()->toDateTimeString() : $expected, Survey::findOrFail(4711)->completed_at?->toDateTimeString());
+    }
+
+    #[Test]
+    public function mcp_shows_the_text_and_type_of_a_question(): void
+    {
+        $user = $this->userWith('Read Checklists', 'Read ChecklistTemplates');
+        $checklist = $this->checklist(null);
+        $question = $this->question($checklist->template);
+        SurveyAnswer::create(['survey_id' => $checklist->id, 'survey_question_id' => $question->id, 'answer_value' => 'yes']);
+        $expected = ['id' => $question->id, 'question' => 'Is the door locked?', 'type' => 'boolean', 'is_required' => true];
+
+        $shown = $this->callTool($user, ['action' => 'get', 'id' => $checklist->id])['checklist'];
+        $this->assertSame([[...$expected, 'answer' => 'yes']], $shown['questions']);
+
+        $shown = $this->callTool($user, ['action' => 'get', 'id' => $checklist->survey_template_id], 'ManageChecklistTemplate')['checklist_template'];
+        $this->assertSame([[...$expected, 'sort_order' => 1]], $shown['questions']);
+    }
+
+    #[Test]
+    public function a_list_counts_the_progress_without_a_query_per_checklist(): void
+    {
+        $user = $this->userWith('List Checklists');
+        $expected = [];
+        // Of three questions, this many are answered; one more answer is empty.
+        foreach ([0, 1, 2] as $answered) {
+            $checklist = $this->checklist(null);
+            foreach (range(1, 3) as $i) {
+                $question = $this->question($checklist->template);
+                if ($i <= $answered + 1) {
+                    SurveyAnswer::create(['survey_id' => $checklist->id, 'survey_question_id' => $question->id, 'answer_value' => $i <= $answered ? 'yes' : null]);
+                }
+            }
+            $expected[$checklist->id] = [0, 33, 67][$answered];
+        }
+        $expected[$this->checklist(null)->id] = 0;
+        $deleted = $this->checklist(null);
+        $this->question($deleted->template);
+        $deleted->template->delete();
+        $expected[$deleted->id] = 0;
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains($query->sql, 'survey_questions') || str_contains($query->sql, 'survey_answers')) {
+                $queries[] = $query->sql;
+            }
+        });
+        $listed = $this->callTool($user, ['action' => 'list'])['checklists'];
+
+        $this->assertEquals($expected, array_column($listed, 'progress', 'id'));
+        // The answers are counted with the checklists, the questions with their templates.
+        $this->assertCount(2, $queries, implode("\n", $queries));
+    }
+
+    private function question(SurveyTemplate $template): SurveyQuestion
+    {
+        return SurveyQuestion::create([
+            'survey_template_id' => $template->id, 'question_text' => 'Is the door locked?', 'question_type' => QuestionType::BOOLEAN,
+            'is_required' => true, 'sort_order' => 1,
+        ]);
     }
 
     private function assertApprovedBy(User $approver, Survey $checklist): void
@@ -498,14 +682,14 @@ class ChecklistApprovalTest extends TestCase
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function callTool(User $user, array $arguments): array
+    private function callTool(User $user, array $arguments, string $tool = 'ManageChecklist'): array
     {
         $token = app(PersonalAccessTokenFactory::class)->make($user->id, 'test', ['mcp:use'], 'users')->accessToken;
         auth()->forgetGuards();
 
         $response = $this->withToken($token)->postJson('/mcp/opengrc', [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => 'ManageChecklist', 'arguments' => $arguments],
+            'params' => ['name' => $tool, 'arguments' => $arguments],
         ])->assertOk();
         $result = json_decode((string) $response->json('result.content.0.text'), true);
         $this->assertIsArray($result, (string) $response->getContent());

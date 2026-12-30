@@ -72,6 +72,17 @@ class Survey extends Model
             }
         });
 
+        // Every way to complete a survey says when, also one that only changes the status. A new
+        // record that comes with an empty time, such as an imported one, keeps it empty.
+        static::saving(function (Survey $survey) {
+            $timeIsGivenEmpty = ! $survey->exists && array_key_exists('completed_at', $survey->getAttributes());
+
+            if ($survey->isDirty('status') && $survey->status === SurveyStatus::COMPLETED
+                && $survey->completed_at === null && ! $timeIsGivenEmpty) {
+                $survey->completed_at = now();
+            }
+        });
+
         // The token link always leads to the current respondent, so whoever had it before must lose it
         static::updating(function (Survey $survey) {
             $respondentChanged = VendorSurveyAccess::normalizeEmail($survey->getOriginal('respondent_email'))
