@@ -32,6 +32,12 @@ class User extends Authenticatable implements Commenter, FilamentUser
 {
     use DeletesInTransaction, HasApiTokens, HasFactory, HasRoles, HasSuperAdmin, LogsActivity, Notifiable, softDeletes, TwoFactorAuthenticatable;
 
+    /**
+     * Roles and permissions are stored for the web guard. Without this the guard that signed the
+     * user in would count, and a token of the MCP server signs in through "api".
+     */
+    protected string $guard_name = 'web';
+
     protected static $logOnlyDirty = true;
 
     protected static $logName = 'user';

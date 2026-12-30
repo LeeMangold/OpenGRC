@@ -30,7 +30,6 @@ use Modules\DataManager\Filament\Admin\Pages\Import;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -90,7 +89,7 @@ class ChecklistApprovalTest extends TestCase
     #[Test]
     public function the_approver_approves_through_mcp(): void
     {
-        $approver = $this->userWith('Update Checklists', 'Read Checklists', 'List Checklists');
+        $approver = $this->userWith('Update Checklists', 'Read Checklists', 'List Checklists', 'Read Surveys', 'List Surveys');
         $checklist = $this->checklist($approver);
 
         $result = $this->callTool($approver, ['action' => 'approve', 'id' => $checklist->id, 'data' => self::SIGNATURE]);
@@ -440,7 +439,7 @@ class ChecklistApprovalTest extends TestCase
     #[Test]
     public function mcp_reads_empty_text_of_a_checklist_as_no_value(): void
     {
-        $user = $this->userWith('Create Checklists', 'Update Checklists');
+        $user = $this->userWith('Create Checklists', 'Update Checklists', 'Create Surveys', 'Update Surveys');
         $template = SurveyTemplate::create(['title' => 'Template', 'type' => SurveyType::INTERNAL_CHECKLIST, 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $user->id]);
         $empty = ['assigned_to_id' => '', 'due_date' => '', 'description' => ''];
         $stored = fn (int $id): array => array_values(array_intersect_key(Survey::findOrFail($id)->getAttributes(), [...$empty, 'title' => '']));
@@ -460,7 +459,7 @@ class ChecklistApprovalTest extends TestCase
     public function mcp_saves_the_status_and_recurrence_of_a_checklist_template(): void
     {
         $assignee = User::factory()->create();
-        $user = $this->userWith('Create ChecklistTemplates', 'Update ChecklistTemplates');
+        $user = $this->userWith('Create ChecklistTemplates', 'Update ChecklistTemplates', 'Create SurveyTemplates', 'Update SurveyTemplates');
         $call = fn (array $arguments): array => $this->callTool($user, $arguments, 'ManageChecklistTemplate');
 
         $created = $call(['action' => 'create', 'data' => ['title' => 'New', 'recurrence_frequency' => 'weekly']]);
@@ -581,7 +580,7 @@ class ChecklistApprovalTest extends TestCase
     #[Test]
     public function mcp_shows_the_text_and_type_of_a_question(): void
     {
-        $user = $this->userWith('Read Checklists', 'Read ChecklistTemplates');
+        $user = $this->userWith('Read Checklists', 'Read ChecklistTemplates', 'Read Surveys', 'Read SurveyTemplates');
         $checklist = $this->checklist(null);
         $question = $this->question($checklist->template);
         SurveyAnswer::create(['survey_id' => $checklist->id, 'survey_question_id' => $question->id, 'answer_value' => 'yes']);
@@ -597,7 +596,7 @@ class ChecklistApprovalTest extends TestCase
     #[Test]
     public function a_list_counts_the_progress_without_a_query_per_checklist(): void
     {
-        $user = $this->userWith('List Checklists');
+        $user = $this->userWith('List Checklists', 'List Surveys');
         $expected = [];
         // Of three questions, this many are answered; one more answer is empty.
         foreach ([0, 1, 2] as $answered) {
@@ -662,21 +661,16 @@ class ChecklistApprovalTest extends TestCase
     }
 
     /**
-     * A non-admin with exactly these permissions, on the guards of the web and the API, and of MCP.
+     * A non-admin with exactly these permissions.
      */
     private function userWith(string ...$permissions): User
     {
         $user = User::factory()->create(['password_reset_required' => false]);
 
-        foreach (['web', 'api'] as $guard) {
-            $role = Role::create(['name' => 'Test role '.uniqid(), 'guard_name' => $guard]);
-            foreach ($permissions as $permission) {
-                // Only names the application seeds, so a typo cannot pass as a refusal.
-                $this->assertDatabaseHas('permissions', ['name' => $permission, 'guard_name' => 'web']);
-                $role->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => $guard]));
-            }
-            $user->roles()->attach($role);
-        }
+        $role = Role::create(['name' => 'Test role '.uniqid(), 'guard_name' => 'web']);
+        // Refuses a name that the application does not seed, so a typo cannot pass as a refusal.
+        $role->givePermissionTo($permissions);
+        $user->assignRole($role);
 
         return $user->fresh();
     }

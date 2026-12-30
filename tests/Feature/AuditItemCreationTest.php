@@ -55,8 +55,7 @@ class AuditItemCreationTest extends TestCase
         $user = User::factory()->create(['password_reset_required' => false]);
 
         foreach ($permissions as $permission) {
-            // The MCP route looks permissions up under its own guard.
-            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'), Permission::findOrCreate($permission, 'api'));
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
         }
 
         return $user;
@@ -537,7 +536,12 @@ class AuditItemCreationTest extends TestCase
     {
         setting(['mcp.enabled' => true]);
         $audit = $this->auditOf();
-        $payload = ['audit_id' => $audit->id, 'auditor_notes' => 'Look at the lock'];
+        $payload = [
+            'audit_id' => $audit->id,
+            'auditable_type' => Control::class,
+            'auditable_id' => Control::factory()->create()->id,
+            'auditor_notes' => 'Look at the lock',
+        ];
 
         Passport::actingAs($this->memberOfAnotherAudit(), ['mcp:use']);
         $this->createThroughMcp($payload)->assertSee('You do not have permission to add an item to this audit');

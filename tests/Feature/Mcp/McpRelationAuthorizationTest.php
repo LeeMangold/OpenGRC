@@ -24,107 +24,32 @@ use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorUser;
-use Database\Seeders\ChecklistPermissionSeeder;
-use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Laravel\Passport\ClientRepository;
-use Laravel\Passport\PersonalAccessTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Tests\Support\CallsMcpTools;
 use Tests\TestCase;
 
 /**
  * Relations the MCP tools load and print must be authorized against the caller, not
  * only the parent record: the same rule the REST API applies.
  *
- * Every call is a POST to the MCP route with a Passport bearer token. Permission checks
- * behind that route resolve on the `api` guard, so the callers here hold their
- * permissions on it.
+ * Every call is a POST to the MCP route with a Passport bearer token.
  */
 class McpRelationAuthorizationTest extends TestCase
 {
+    use CallsMcpTools;
     use RefreshDatabase;
-
-    /**
-     * @var array{string, string}|null
-     */
-    private static ?array $passportKeys = null;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        if (self::$passportKeys === null) {
-            $key = openssl_pkey_new(['private_key_bits' => 2048]);
-            $this->assertNotFalse($key);
-            openssl_pkey_export($key, $private);
-            $details = openssl_pkey_get_details($key);
-            $this->assertIsArray($details);
-            self::$passportKeys = [(string) $private, (string) $details['key']];
-        }
-
-        config([
-            'passport.private_key' => self::$passportKeys[0],
-            'passport.public_key' => self::$passportKeys[1],
-        ]);
-
-        $this->seed(RolePermissionSeeder::class);
-        $this->seed(ChecklistPermissionSeeder::class);
-        app(ClientRepository::class)->createPersonalAccessGrantClient('MCP tests', 'users');
-        setting(['mcp.enabled' => true]);
-    }
-
-    /**
-     * A non-admin holding exactly these permissions.
-     *
-     * @param  list<string>  $permissions
-     */
-    private function userWithPermissions(array $permissions): User
-    {
-        $role = Role::create(['name' => 'MCP test role '.uniqid(), 'guard_name' => 'api']);
-
-        foreach ($permissions as $permission) {
-            // Only names the application seeds, so a typo can't pass as a refusal.
-            $this->assertDatabaseHas('permissions', ['name' => $permission, 'guard_name' => 'web']);
-            $role->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'api']));
-        }
-
-        $user = User::factory()->create(['password_reset_required' => false]);
-        $user->assignRole($role);
-
-        return $user;
-    }
-
-    /**
-     * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed>
-     */
-    private function callTool(User $user, string $tool, array $arguments, bool $succeeds = true): array
-    {
-        $token = app(PersonalAccessTokenFactory::class)
-            ->make($user->id, 'test', ['mcp:use'], 'users')
-            ->accessToken;
-        auth()->forgetGuards();
-
-        $response = $this->withToken($token)->postJson('/mcp/opengrc', [
-            'jsonrpc' => '2.0',
-            'id' => 1,
-            'method' => 'tools/call',
-            'params' => ['name' => $tool, 'arguments' => $arguments],
-        ]);
-
-        $response->assertOk();
-        $result = json_decode((string) $response->json('result.content.0.text'), true);
-        $this->assertIsArray($result, (string) $response->getContent());
-        $this->assertSame($succeeds, $result['success'] ?? null, (string) $response->getContent());
-
-        return $result;
+        $this->setUpMcp();
     }
 
     private function implementationWithHiddenRisk(): Implementation
@@ -188,7 +113,7 @@ class McpRelationAuthorizationTest extends TestCase
     public function mcp_uses_the_range_of_the_column(string $tool, string $model, string $field, string $date): void
     {
         $user = $this->userWithPermissions(['Update Assets', 'Update Audits']);
-        $record = $model::factory()->create($model === Audit::class ? ['manager_id' => $user->id] : ['asset_tag' => 'A-1', 'name' => 'Laptop']);
+        $record = $model::factory()->create($model === Audit::class ? ['manager_id' => $user->id, 'end_date' => '2032-01-01'] : ['asset_tag' => 'A-1', 'name' => 'Laptop']);
 
         $update = fn (string $value, bool $accepted): array => $this->callTool($user, $tool, ['action' => 'update', 'id' => $record->id, 'data' => [$field => $value]], $accepted);
 
@@ -524,7 +449,7 @@ class McpRelationAuthorizationTest extends TestCase
     public function a_checklist_shows_its_people_template_and_answers_to_a_checklist_reader(): void
     {
         [$template, $checklist, $approver] = $this->approvedChecklist();
-        $user = $this->userWithPermissions(['List Checklists', 'Read Checklists']);
+        $user = $this->userWithPermissions(['List Checklists', 'Read Checklists', 'List Surveys', 'Read Surveys']);
 
         $listed = $this->callTool($user, 'ManageChecklist', ['action' => 'list'])['checklists'][0];
         $detail = $this->callTool($user, 'ManageChecklist', ['action' => 'get', 'id' => $checklist->id])['checklist'];
@@ -544,7 +469,7 @@ class McpRelationAuthorizationTest extends TestCase
         [$template] = $this->approvedChecklist();
 
         foreach ([[[], null], [['List Surveys'], 1]] as [$extra, $count]) {
-            $user = $this->userWithPermissions(['List ChecklistTemplates', 'Read ChecklistTemplates', 'Update ChecklistTemplates', ...$extra]);
+            $user = $this->userWithPermissions(['List ChecklistTemplates', 'Read ChecklistTemplates', 'Update ChecklistTemplates', 'List SurveyTemplates', 'Read SurveyTemplates', 'Update SurveyTemplates', ...$extra]);
 
             $listed = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'list'])['checklist_templates'][0];
             $detail = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'get', 'id' => $template->id])['checklist_template'];
@@ -566,7 +491,7 @@ class McpRelationAuthorizationTest extends TestCase
     {
         [$template, $checklist] = $this->approvedChecklist();
         $template->update(['type' => SurveyType::VENDOR_ASSESSMENT, 'title' => 'Vendor questions']);
-        $user = $this->userWithPermissions(['List Checklists', 'Read Checklists', 'Update Checklists', 'Delete Checklists']);
+        $user = $this->userWithPermissions(['List Checklists', 'Read Checklists', 'Update Checklists', 'Delete Checklists', 'List Surveys', 'Read Surveys', 'Update Surveys', 'Delete Surveys']);
 
         $this->assertSame([], $this->callTool($user, 'ManageChecklist', ['action' => 'list'])['checklists']);
 
