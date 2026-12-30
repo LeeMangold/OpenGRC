@@ -491,7 +491,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     private function import(array $values): void
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $this->actingAs($this->userWith('Import Data'));
+        $this->actingAs($this->userWith('Import Data', 'Update Checklists'));
         $row = [
             'id' => $this->checklist->id, 'survey_template_id' => $this->checklist->survey_template_id, 'created_by_id' => $this->checklist->created_by_id,
             'status' => 'Completed', 'type' => 'internal_checklist', ...$values,

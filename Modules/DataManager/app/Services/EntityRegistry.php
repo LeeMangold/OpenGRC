@@ -22,9 +22,23 @@ use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 
 class EntityRegistry
 {
+    /**
+     * Entities without a policy of their own: the model whose policy covers them, and the column
+     * that names the record of it they belong to. An entity with neither cannot be imported or
+     * exported by anyone.
+     *
+     * @var array<class-string<Model>, array{model: class-string<Model>, column: string}>
+     */
+    private const COVERED_BY = [
+        SurveyQuestion::class => ['model' => SurveyTemplate::class, 'column' => 'survey_template_id'],
+        PolicyException::class => ['model' => Policy::class, 'column' => 'policy_id'],
+    ];
+
     /**
      * All registered entities for import/export.
      *
@@ -118,6 +132,32 @@ class EntityRegistry
     public function getModel(string $key): ?string
     {
         return $this->entities[$key]['model'] ?? null;
+    }
+
+    /**
+     * The model whose policy decides about the entity, or null when there is none.
+     *
+     * @param  class-string<Model>  $modelClass
+     * @return class-string<Model>|null
+     */
+    public function ruleModel(string $modelClass): ?string
+    {
+        if (Gate::getPolicyFor($modelClass) !== null) {
+            return $modelClass;
+        }
+
+        return self::COVERED_BY[$modelClass]['model'] ?? null;
+    }
+
+    /**
+     * The column with the id of the record whose policy decides, or null when the entity has a
+     * policy of its own.
+     *
+     * @param  class-string<Model>  $modelClass
+     */
+    public function ruleColumn(string $modelClass): ?string
+    {
+        return $this->ruleModel($modelClass) === $modelClass ? null : self::COVERED_BY[$modelClass]['column'] ?? null;
     }
 
     /**

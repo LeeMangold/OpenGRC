@@ -3,8 +3,6 @@
 namespace Modules\DataManager\Services;
 
 use App\Enums\SurveyType;
-use App\Models\Policy;
-use App\Models\PolicyException;
 use App\Models\Survey;
 use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
@@ -23,17 +21,6 @@ use Illuminate\Support\Facades\Gate;
  */
 class ExportAccess
 {
-    /**
-     * Entities without a policy of their own, and the model whose policy covers them. An
-     * entity with neither cannot be exported by anyone.
-     *
-     * @var array<class-string<Model>, class-string<Model>>
-     */
-    private const COVERED_BY = [
-        SurveyQuestion::class => SurveyTemplate::class,
-        PolicyException::class => Policy::class,
-    ];
-
     public function __construct(
         protected EntityRegistry $entityRegistry,
         protected SchemaInspector $schemaInspector
@@ -42,7 +29,7 @@ class ExportAccess
     public function allows(?User $user, string $entityKey): bool
     {
         $modelClass = $this->entityRegistry->getModel($entityKey);
-        $ruleModel = $modelClass === null ? null : $this->ruleModel($modelClass);
+        $ruleModel = $modelClass === null ? null : $this->entityRegistry->ruleModel($modelClass);
 
         if ($user === null || $ruleModel === null) {
             return false;
@@ -110,7 +97,7 @@ class ExportAccess
     public function allowsRecord(User $user, Model $record): bool
     {
         // Another model's policy cannot judge this record, and has already allowed the entity.
-        return $this->ruleModel($record::class) !== $record::class
+        return $this->entityRegistry->ruleModel($record::class) !== $record::class
             || Gate::forUser($user)->allows('view', $record);
     }
 
@@ -134,21 +121,6 @@ class ExportAccess
             $this->schemaInspector->getManyToManyRelationships($modelClass),
             fn (array $relationship): bool => $authorizer->check($relationship['name'])[0] === 'allowed'
         );
-    }
-
-    /**
-     * The model whose policy decides about the entity, or null when there is none.
-     *
-     * @param  class-string<Model>  $modelClass
-     * @return class-string<Model>|null
-     */
-    private function ruleModel(string $modelClass): ?string
-    {
-        if (Gate::getPolicyFor($modelClass) !== null) {
-            return $modelClass;
-        }
-
-        return self::COVERED_BY[$modelClass] ?? null;
     }
 
     // The Gate knows one policy per model, which for these two is the one for surveys.

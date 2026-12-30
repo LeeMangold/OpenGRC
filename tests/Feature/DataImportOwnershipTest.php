@@ -60,7 +60,11 @@ class DataImportOwnershipTest extends TestCase
         $this->withoutVite();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->importer = User::factory()->create();
-        $this->importer->givePermissionTo(Permission::findByName('Import Data', 'web'));
+        $this->importer->givePermissionTo('Import Data');
+        // The rules here hold for somebody who may create and update the records. Those of an audit get their grants per test.
+        foreach (['Standards', 'Controls', 'Policies', 'Audits', 'Risks', 'Surveys', 'Checklists', 'SurveyTemplates', 'ChecklistTemplates'] as $name) {
+            $this->importer->givePermissionTo("Create {$name}", "Update {$name}");
+        }
         $this->actingAs($this->importer);
     }
 

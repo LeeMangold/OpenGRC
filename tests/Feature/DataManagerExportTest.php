@@ -137,7 +137,7 @@ class DataManagerExportTest extends TestCase
     {
         $registered = app(EntityRegistry::class)->keys();
 
-        // A new entity needs a policy, or the model that covers it in ExportAccess, and its permissions above.
+        // A new entity needs a policy, or the model that covers it in EntityRegistry, and its permissions above.
         $this->assertEqualsCanonicalizing($registered, array_keys(self::entities()));
         $this->assertSame([], app(ExportAccess::class)->entityKeys($this->actingWith(['Export Data'])));
         $this->assertSame($registered, app(ExportAccess::class)->entityKeys($this->superAdmin()));
@@ -299,7 +299,7 @@ class DataManagerExportTest extends TestCase
     #[Test]
     public function an_import_does_not_offer_the_token(): void
     {
-        $this->actingWith(['Import Data']);
+        $this->actingWith(['Import Data', 'Update Surveys']);
 
         $page = Livewire::test(Import::class);
         $page->assertOk();

@@ -30,7 +30,6 @@ use Modules\DataManager\Filament\Admin\Pages\Import;
 use Modules\DataManager\Services\ExportService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -55,8 +54,9 @@ class DataImportFilePathTest extends TestCase
 
         $this->importer = User::factory()->create();
         // The attachments in these tests are of audits that the importer manages.
-        foreach (['Import Data', 'Create FileAttachments', 'Update FileAttachments'] as $permission) {
-            $this->importer->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        $this->importer->givePermissionTo('Import Data');
+        foreach (['FileAttachments', 'Surveys', 'Policies', 'Vendors', 'Assets'] as $name) {
+            $this->importer->givePermissionTo("Create {$name}", "Update {$name}");
         }
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->actingAs($this->importer);

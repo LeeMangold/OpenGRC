@@ -546,7 +546,7 @@ class ChecklistApprovalTest extends TestCase
         $this->freezeSecond();
         $template = $this->checklist(null)->template;
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $this->actingAs($this->userWith('Import Data'));
+        $this->actingAs($this->userWith('Import Data', 'Create Checklists'));
         // Without a value here, the file does not have the column.
         $row = ['id' => 4711, 'survey_template_id' => $template->id, 'created_by_id' => $template->created_by_id, 'title' => 'Imported', 'status' => 'Completed', 'type' => 'internal_checklist', 'access_token' => str_repeat('a', 64)];
         $row += $value === null ? [] : ['completed_at' => $value];
