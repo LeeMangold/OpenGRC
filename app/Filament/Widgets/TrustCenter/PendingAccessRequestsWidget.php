@@ -7,6 +7,7 @@ use App\Filament\Resources\TrustCenterAccessRequestResource;
 use App\Mail\TrustCenterAccessApprovedMail;
 use App\Mail\TrustCenterAccessRejectedMail;
 use App\Models\TrustCenterAccessRequest;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -75,6 +76,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                     ->visible(fn (TrustCenterAccessRequest $record) => $record->status === AccessRequestStatus::PENDING)
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Notes (Optional)'))
                             ->rows(2),
                     ])
@@ -103,6 +105,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                     ->visible(fn (TrustCenterAccessRequest $record) => $record->status === AccessRequestStatus::PENDING)
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Reason'))
                             ->rows(2),
                     ])
@@ -133,6 +136,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                     ->visible(fn (TrustCenterAccessRequest $record) => $record->status === AccessRequestStatus::APPROVED)
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Reason (Optional)'))
                             ->rows(2),
                     ])
@@ -201,6 +205,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                         ->modalDescription(__('Are you sure you want to reject the selected requests? Rejection emails will be sent to each requester.'))
                         ->form([
                             Textarea::make('review_notes')
+                                ->rule(ColumnRange::textRule(...))
                                 ->label(__('Rejection Reason (applied to all)'))
                                 ->rows(2),
                         ])

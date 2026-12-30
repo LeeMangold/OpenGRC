@@ -10,6 +10,7 @@ use App\Models\Implementation;
 use App\Models\Program;
 use App\Models\Standard;
 use App\Models\User;
+use App\Support\ColumnRange;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -195,9 +196,13 @@ class CreateAudit extends CreateRecord
                         ->maxLength(65535)
                         ->columnSpanFull(),
                     DatePicker::make('start_date')
+                        ->minDate(ColumnRange::DATE_MIN)
+                        ->maxDate(ColumnRange::DATE_MAX)
                         ->default(now())
                         ->required(),
                     DatePicker::make('end_date')
+                        ->minDate(ColumnRange::DATE_MIN)
+                        ->maxDate(ColumnRange::DATE_MAX)
                         ->default(now()->addDays(30))
                         ->required(),
                     Hidden::make('status')

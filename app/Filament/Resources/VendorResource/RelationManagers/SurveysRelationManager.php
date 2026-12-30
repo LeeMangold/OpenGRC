@@ -9,6 +9,7 @@ use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Services\VendorAssessmentService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -53,6 +54,8 @@ class SurveysRelationManager extends RelationManager
                     ->label(__('Respondent Name'))
                     ->maxLength(255),
                 DatePicker::make('due_date')
+                    ->minDate(ColumnRange::DATE_MIN)
+                    ->maxDate(ColumnRange::DATE_MAX)
                     ->label(__('Due Date'))
                     ->native(false),
             ]);

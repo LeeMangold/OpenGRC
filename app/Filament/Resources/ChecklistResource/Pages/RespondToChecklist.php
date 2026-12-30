@@ -213,8 +213,8 @@ class RespondToChecklist extends Page implements HasForms
     {
         abort_unless(auth()->user()->can('Update Checklists'), 403);
 
-        // Refuse a bad new upload before anything is saved or deleted.
-        SurveyAttachmentSync::validatePendingUploads($this->form);
+        // Refuse a bad new upload or a comment that is too long before anything is saved or deleted.
+        SurveyAttachmentSync::validateDraft($this->form);
 
         $data = $this->form->getRawState();
 

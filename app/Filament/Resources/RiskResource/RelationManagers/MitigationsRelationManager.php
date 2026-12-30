@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RiskResource\RelationManagers;
 
 use App\Enums\MitigationType;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -35,10 +36,13 @@ class MitigationsRelationManager extends RelationManager
         return $schema
             ->components([
                 Textarea::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->label('Description')
                     ->required()
                     ->columnSpanFull(),
                 DatePicker::make('date_implemented')
+                    ->minDate(ColumnRange::DATE_MIN)
+                    ->maxDate(ColumnRange::DATE_MAX)
                     ->label('Date Implemented')
                     ->native(false),
                 Select::make('strategy')

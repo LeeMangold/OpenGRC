@@ -9,6 +9,7 @@ use App\Filament\Vendor\Resources\DocumentResource\Pages\EditDocument;
 use App\Filament\Vendor\Resources\DocumentResource\Pages\ListDocuments;
 use App\Filament\Vendor\Resources\DocumentResource\Pages\ViewDocument;
 use App\Models\VendorDocument;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -97,10 +98,14 @@ class DocumentResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('issue_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Issue Date')
                             ->native(false),
 
                         DatePicker::make('expiration_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Expiration Date')
                             ->native(false)
                             ->after('issue_date'),

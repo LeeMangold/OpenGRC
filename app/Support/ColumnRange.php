@@ -2,7 +2,10 @@
 
 namespace App\Support;
 
+use App\Services\HtmlSanitizerService;
 use Closure;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\RichEditor;
 
 /**
  * The values that every supported database can store. MySQL refuses anything
@@ -43,5 +46,27 @@ final class ColumnRange
         if (is_string($value) && strlen($value) > self::TEXT_BYTES) {
             $fail('This text is too long.');
         }
+    }
+
+    /**
+     * The rule of a field that writes to a text column: ->rule(ColumnRange::textRule(...)).
+     *
+     * Rich text is measured as it is stored: with its markup, and also as most models clean it,
+     * which can make it longer, because "&" becomes "&amp;".
+     */
+    public static function textRule(Field $component): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+            if ($component instanceof RichEditor) {
+                $value = $component->getStateToDehydrate($component->getRawState())[$component->getStatePath()] ?? null;
+
+                if (is_string($value)) {
+                    $cleaned = app(HtmlSanitizerService::class)->sanitize($value);
+                    $value = strlen($cleaned) > strlen($value) ? $cleaned : $value;
+                }
+            }
+
+            self::fitsText($attribute, $value, $fail);
+        };
     }
 }

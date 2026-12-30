@@ -14,7 +14,6 @@ use App\Models\Asset;
 use App\Models\User;
 use App\Services\StoredPath;
 use App\Support\ColumnRange;
-use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -392,7 +391,7 @@ class AssetResource extends Resource
                         Textarea::make('maintenance_notes')
                             ->rows(3)
                             ->maxLength(ColumnRange::TEXT_BYTES)
-                            ->rule(fn (): Closure => ColumnRange::fitsText(...))
+                            ->rule(ColumnRange::textRule(...))
                             ->columnSpanFull(),
                     ])
                     ->columns(2)
@@ -492,7 +491,7 @@ class AssetResource extends Resource
                         Textarea::make('notes')
                             ->rows(3)
                             ->maxLength(ColumnRange::TEXT_BYTES)
-                            ->rule(fn (): Closure => ColumnRange::fitsText(...))
+                            ->rule(ColumnRange::textRule(...))
                             ->columnSpanFull(),
 
                         TagsInput::make('tags')

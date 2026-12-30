@@ -474,6 +474,24 @@ class SurveyAttachmentPathTamperingTest extends TestCase
         Storage::disk('private')->assertMissing($old->file_path);
     }
 
+    /**
+     * A draft is saved without the form's own validation, but its comment still has to fit.
+     */
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_refuses_a_comment_that_is_too_long(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+        $comment = str_replace('question_', 'comment_', $field);
+
+        $page->set($comment, str_repeat('a', 65536))->set($field, [])->call('save')->assertHasErrors([$comment => 'max']);
+        $this->assertNull($answer->fresh()->comment);
+        Storage::disk('private')->assertExists($old->file_path);
+
+        $page->set($comment, 'Fits')->call('save')->assertHasNoErrors();
+        $this->assertSame('Fits', $answer->fresh()->comment);
+    }
+
     #[Test]
     #[DataProvider('responsePages')]
     public function a_copied_row_does_not_make_its_path_acceptable(string $kind): void

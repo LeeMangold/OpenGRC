@@ -29,6 +29,7 @@ class AttachmentsRelationManager extends RelationManager
         return $schema
             ->components([
                 Textarea::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->label('Description')
                     ->columnSpanFull()
                     ->required(),

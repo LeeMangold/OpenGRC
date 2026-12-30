@@ -13,6 +13,7 @@ use App\Models\DataRequestResponse;
 use App\Models\DataRequestResponsePolicy;
 use App\Models\Policy;
 use App\Services\HtmlSanitizerService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -220,6 +221,7 @@ class DataRequestResponseResource extends Resource
                     ->schema([
                         RichEditor::make('response')
                             ->maxLength(65535)
+                            ->rule(ColumnRange::textRule(...))
                             ->disableToolbarButtons([
                                 'image',
                                 'attachFiles',

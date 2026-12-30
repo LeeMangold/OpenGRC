@@ -116,4 +116,30 @@ class ProfilePageTest extends TestCase
             ->assertHasNoActionErrors();
         $this->assertSame(['view', 'create'], $this->user->tokens()->first()->abilities);
     }
+
+    #[Test]
+    public function the_expiry_date_of_an_api_token_has_to_fit_its_column(): void
+    {
+        $create = TestAction::make('createToken')->table();
+        $token = $this->user->createToken('Existing', ['view'])->accessToken;
+        $edit = TestAction::make('edit')->table($token);
+
+        foreach (['2038-02-01', '1969-12-31', '9999-12-31'] as $date) {
+            $this->section('app', 'sanctum_tokens')
+                ->callAction($create, ['token_name' => 'New', 'abilities' => ['view'], 'expires_at' => $date])
+                ->assertHasActionErrors(['expires_at']);
+            $this->section('app', 'sanctum_tokens')
+                ->callAction($edit, ['abilities' => ['view'], 'expires_at' => $date])
+                ->assertHasActionErrors(['expires_at']);
+        }
+        $this->assertNull($token->fresh()->expires_at);
+
+        $this->section('app', 'sanctum_tokens')
+            ->callAction($create, ['token_name' => 'New', 'abilities' => ['view'], 'expires_at' => '2038-01-17'])
+            ->assertHasNoActionErrors();
+        $this->section('app', 'sanctum_tokens')
+            ->callAction($edit, ['abilities' => ['view'], 'expires_at' => '2030-05-01'])
+            ->assertHasNoActionErrors();
+        $this->assertSame(['2030-05-01', '2038-01-17'], $this->user->tokens()->oldest('id')->get()->map(fn ($token) => $token->expires_at->toDateString())->all());
+    }
 }

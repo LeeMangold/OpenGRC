@@ -16,6 +16,7 @@ use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Policies\ChecklistPolicy;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -143,6 +144,8 @@ class ChecklistResource extends Resource
                             ->searchable()
                             ->helperText(__('checklist.checklist.form.approver.helper')),
                         DatePicker::make('due_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('checklist.checklist.form.due_date.label'))
                             ->native(false),
                     ]),

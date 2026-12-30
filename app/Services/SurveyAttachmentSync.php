@@ -7,6 +7,7 @@ use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Collection;
@@ -126,20 +127,23 @@ class SurveyAttachmentSync
     }
 
     /**
-     * Validate the form's file fields that hold a new upload, with the rules
-     * they have on submit. A draft save skips the form's own validation, so call
-     * this before it changes anything.
+     * Validate the comments and the file fields that hold a new upload, with the
+     * rules they have on submit. A draft save skips the form's own validation, so
+     * call this before it changes anything.
      *
      * @throws ValidationException
      */
-    public static function validatePendingUploads(Schema $form): void
+    public static function validateDraft(Schema $form): void
     {
         $rules = [];
         $messages = [];
         $attributes = [];
 
-        foreach (self::fileFields($form) as $field) {
-            if (self::countPendingUploads($field->getRawState()) === 0) {
+        foreach ($form->getFlatFields() as $field) {
+            $isNewUpload = $field instanceof FileUpload && self::countPendingUploads($field->getRawState()) > 0;
+            $isComment = $field instanceof Textarea && str_starts_with($field->getName(), 'comment_');
+
+            if (! $isNewUpload && ! $isComment) {
                 continue;
             }
 

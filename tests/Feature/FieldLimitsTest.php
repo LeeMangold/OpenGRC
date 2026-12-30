@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Console\Commands\GenerateRecurringChecklists;
+use App\Enums\AccessRequestStatus;
+use App\Enums\MitigationType;
 use App\Enums\QuestionType;
 use App\Enums\RecurrenceFrequency;
 use App\Enums\RiskImpact;
@@ -18,21 +20,29 @@ use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChild
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\AssetResource\Pages\CreateAsset;
 use App\Filament\Resources\AssetResource\Pages\EditAsset;
+use App\Filament\Resources\AuditResource\Pages\EditAudit;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
 use App\Filament\Resources\CertificationResource\Pages\CreateCertification;
 use App\Filament\Resources\CertificationResource\Pages\EditCertification;
 use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\CreateChecklistTemplate;
 use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
+use App\Filament\Resources\ImplementationResource\Pages\EditImplementation;
+use App\Filament\Resources\PolicyResource\Pages\EditPolicy;
+use App\Filament\Resources\PolicyResource\RelationManagers\ExceptionsRelationManager;
 use App\Filament\Resources\RiskResource\Pages\CreateRisk;
 use App\Filament\Resources\RiskResource\Pages\ViewRisk;
+use App\Filament\Resources\RiskResource\RelationManagers\MitigationsRelationManager;
 use App\Filament\Resources\SurveyTemplateResource\Pages\CreateSurveyTemplate;
+use App\Filament\Resources\TrustCenterAccessRequestResource\Pages\ViewTrustCenterAccessRequest;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\CreateTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\EditTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\CreateTrustCenterDocument;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\EditTrustCenterDocument;
+use App\Filament\Resources\VendorResource\Pages\EditVendor;
 use App\Filament\Resources\VendorResource\Pages\ListVendors;
 use App\Filament\Resources\VendorResource\Pages\ViewVendor;
+use App\Filament\Widgets\TrustCenter\PendingAccessRequestsWidget;
 use App\Models\Asset;
 use App\Models\Audit;
 use App\Models\AuditItem;
@@ -40,9 +50,12 @@ use App\Models\Certification;
 use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\Implementation;
+use App\Models\Policy;
 use App\Models\Risk;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
+use App\Models\TrustCenterAccessRequest;
 use App\Models\TrustCenterContentBlock;
 use App\Models\TrustCenterDocument;
 use App\Models\User;
@@ -405,6 +418,138 @@ class FieldLimitsTest extends TestCase
         $page->fillForm([$field => str_repeat('a', 255)])->call($submit)->assertHasNoFormErrors();
     }
 
+    /**
+     * Every form with such a field is listed by ColumnLimitsRatchetTest. These are one of each kind.
+     *
+     * @return array<string, array{Closure(): Testable, string, string}>
+     */
+    public static function fieldsOfATextColumn(): array
+    {
+        $action = fn (Testable $page, string|TestAction $action, array $values = []): Testable => $page->assertOk()->mountAction($action)->tap(fn (Testable $page) => $values === [] ?: $page->fillForm($values));
+        $accessRequest = fn (): TrustCenterAccessRequest => TrustCenterAccessRequest::create([
+            'requester_name' => 'Ann', 'requester_email' => 'ann@example.com', 'requester_company' => 'Example', 'nda_agreed' => true, 'status' => AccessRequestStatus::PENDING,
+        ]);
+
+        return [
+            'risk in the edit action' => [function (self $test) use ($action): Testable {
+                $test->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+
+                return $action(Livewire::test(ViewRisk::class, ['record' => Risk::factory()->create()->id]), 'Update Risk');
+            }, 'description', 'callMountedAction'],
+            'policy exception' => [function (self $test) use ($action): Testable {
+                $test->actAsUserWith('List Policies', 'Read Policies', 'Update Policies');
+
+                return $action(Livewire::test(ExceptionsRelationManager::class, ['ownerRecord' => Policy::factory()->create(), 'pageClass' => EditPolicy::class]), TestAction::make('create')->table(), ['name' => 'Legacy']);
+            }, 'justification', 'callMountedAction'],
+            'vendor' => [function (self $test): Testable {
+                $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+                return Livewire::test(EditVendor::class, ['record' => Vendor::factory()->create()->id])->assertOk();
+            }, 'address', 'save'],
+            'access request on its page' => [function (self $test) use ($action, $accessRequest): Testable {
+                $test->actAsUserWith('Manage Trust Access');
+
+                return $action(Livewire::test(ViewTrustCenterAccessRequest::class, ['record' => $accessRequest()->id]), 'reject');
+            }, 'review_notes', 'callMountedAction'],
+            'access request in the widget' => [function (self $test) use ($action, $accessRequest): Testable {
+                $test->actAsUserWith('Manage Trust Access');
+
+                return $action(Livewire::test(PendingAccessRequestsWidget::class), TestAction::make('reject')->table($accessRequest()));
+            }, 'review_notes', 'callMountedAction'],
+            'trust center document' => [function (self $test): Testable {
+                $test->actAsUserWith('Manage Trust Center');
+                Storage::fake('private');
+
+                return Livewire::test(CreateTrustCenterDocument::class)->assertOk()
+                    ->fillForm(['name' => 'One', 'trust_level' => TrustLevel::PUBLIC->value, 'file_path' => [UploadedFile::fake()->create('one.pdf', 1, 'application/pdf')]]);
+            }, 'description', 'create'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fieldsOfATextColumn')]
+    public function long_text_has_to_fit_its_column_in_bytes(Closure $open, string $field, string $submit): void
+    {
+        Mail::fake();
+        $page = $open($this);
+
+        // As many characters as the column has bytes would pass a limit on the number of characters.
+        $page->fillForm([$field => str_repeat('é', 32768)])->call($submit)->assertHasFormErrors([$field]);
+        $page->fillForm([$field => str_repeat('é', 32767)])->call($submit)->assertHasNoFormErrors();
+    }
+
+    /**
+     * The limit of a rich text field counts its characters, and the column also holds the markup.
+     */
+    #[Test]
+    public function rich_text_has_to_fit_its_column_with_its_markup(): void
+    {
+        $this->actAsUserWith('List Implementations', 'Read Implementations', 'Update Implementations');
+        $implementation = Implementation::factory()->create(['details' => '<p>Before</p>', 'notes' => '<p>Before</p>']);
+        $page = Livewire::test(EditImplementation::class, ['record' => $implementation->id])->assertOk();
+
+        // Too long with its links, and too long as it is stored: "&" as "&amp;".
+        $link = '<p><a href="https://example.com/'.str_repeat('a', 2000).'">Link</a></p>';
+        foreach ([str_repeat($link, 35), '<p>'.str_repeat('&amp;', 14000).'</p>', '<p>'.str_repeat('é', 32768).'</p>'] as $html) {
+            $page->fillForm(['details' => $html, 'notes' => $html])->call('save')->assertHasFormErrors(['details', 'notes']);
+        }
+        $this->assertSame('<p>Before</p>', $implementation->fresh()->details);
+
+        $page->fillForm(['details' => '<p>'.str_repeat('a', 65000).'</p>', 'notes' => '<p>After</p>'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(65007, strlen($implementation->fresh()->details));
+    }
+
+    /**
+     * @return array<string, array{Closure(): Testable, string, string}>
+     */
+    public static function fieldsOfADateColumn(): array
+    {
+        return [
+            'audit start' => [function (self $test): Testable {
+                $test->actAsUserWith('List Audits', 'Read Audits', 'Update Audits');
+
+                return Livewire::test(EditAudit::class, ['record' => Audit::factory()->create(['manager_id' => auth()->id()])->id])->assertOk();
+            }, 'start_date', 'save'],
+            'risk mitigation' => [function (self $test): Testable {
+                $test->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+
+                return Livewire::test(MitigationsRelationManager::class, ['ownerRecord' => Risk::factory()->create(), 'pageClass' => ViewRisk::class])->assertOk()
+                    ->mountAction(TestAction::make('create')->table())->fillForm(['description' => 'Fence', 'strategy' => MitigationType::MITIGATE->value]);
+            }, 'date_implemented', 'callMountedAction'],
+            'policy effective date' => [function (self $test): Testable {
+                $test->actAsUserWith('List Policies', 'Read Policies', 'Update Policies');
+
+                $status = Taxonomy::where('slug', 'policy-status')->sole()->children()->first();
+
+                return Livewire::test(EditPolicy::class, ['record' => Policy::factory()->create(['status_id' => $status->id])->id])->assertOk();
+            }, 'effective_date', 'save'],
+            'vendor assessment due date' => [function (self $test): Testable {
+                $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+                return Livewire::test(ViewVendor::class, ['record' => Vendor::factory()->create()->id])->assertOk()
+                    ->mountAction('assess_risk')->fillForm(['assessment_type' => 'external'])->fillForm([
+                        'survey_template_id' => self::surveyTemplate(SurveyType::VENDOR_ASSESSMENT)->id,
+                        'respondent_name' => 'Vendor',
+                        'respondent_email' => 'vendor@example.com',
+                    ]);
+            }, 'due_date', 'callMountedAction'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fieldsOfADateColumn')]
+    public function a_date_has_to_fit_its_column(Closure $open, string $field, string $submit): void
+    {
+        Mail::fake();
+        setting(['general.url' => 'https://grc.example.com']);
+        $page = $open($this);
+
+        foreach (['0999-12-31', '+10000-01-01'] as $date) {
+            $page->fillForm([$field => $date])->call($submit)->assertHasFormErrors([$field]);
+        }
+        $page->fillForm([$field => '2050-01-01'])->call($submit)->assertHasNoFormErrors();
+    }
+
     #[Test]
     public function a_risk_keeps_a_code_that_is_not_a_number(): void
     {
@@ -569,28 +714,6 @@ class FieldLimitsTest extends TestCase
         $this->assertSame(1, Survey::count());
         $this->assertSame(now()->addYears(15)->toDateString(), Survey::sole()->due_date->toDateString());
         $this->assertSame('2038-01-17', $template->fresh()->next_checklist_due_at->toDateString());
-    }
-
-    /**
-     * Forms name these fields differently from the column, so this list is kept by hand.
-     */
-    #[Test]
-    public function every_picker_of_a_timestamp_column_has_limits(): void
-    {
-        $names = 'due_at|new_due_date|updated_at|assigned_at|last_maintenance_date|next_maintenance_date|last_security_scan';
-        $found = 0;
-
-        foreach (File::allFiles(app_path('Filament')) as $file) {
-            preg_match_all("/Date(?:Time)?Picker::make\\('(?:{$names})'\\)([^;]{0,160})/", $file->getContents(), $pickers);
-
-            foreach ($pickers[1] as $settings) {
-                $found++;
-                $this->assertStringContainsString('minDate(ColumnRange::TIMESTAMP_MIN)', $settings, $file->getRelativePathname());
-                $this->assertStringContainsString('maxDate(ColumnRange::TIMESTAMP_MAX)', $settings, $file->getRelativePathname());
-            }
-        }
-
-        $this->assertSame(10, $found);
     }
 
     #[Test]

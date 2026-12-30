@@ -16,6 +16,7 @@ use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
 use App\Services\VendorRiskScoringService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -139,9 +140,13 @@ class SurveyResource extends Resource
                             ->searchable()
                             ->helperText(__('survey.survey.form.assigned_to.helper')),
                         DatePicker::make('due_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('survey.survey.form.due_date.label'))
                             ->native(false),
                         DatePicker::make('expiration_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('survey.survey.form.expiration_date.label'))
                             ->helperText(__('survey.survey.form.expiration_date.helper'))
                             ->native(false),

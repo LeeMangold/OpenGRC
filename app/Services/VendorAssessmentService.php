@@ -9,6 +9,7 @@ use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\Vendor;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
@@ -65,6 +66,8 @@ class VendorAssessmentService
                 ->visible(fn (Get $get) => $get('assessment_type') === 'external')
                 ->helperText(__('Name of the person completing the survey')),
             DatePicker::make('due_date')
+                ->minDate(ColumnRange::DATE_MIN)
+                ->maxDate(ColumnRange::DATE_MAX)
                 ->label(__('Due Date'))
                 ->native(false),
         ];
