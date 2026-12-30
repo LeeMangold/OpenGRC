@@ -462,7 +462,8 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     }
 
     /**
-     * Save a response page that was opened before the checklist was completed.
+     * Save a response page. An approved checklist can be open: its status could be changed without
+     * clearing the approval in older versions.
      *
      * @param  array<string, mixed>  $answers
      * @param  array<string, string>  $comments
@@ -471,11 +472,9 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     private function respond(array $answers, array $comments = [], string $page = RespondToChecklist::class): self
     {
         $this->actingAs($this->userWith('List Surveys', $page === RespondToChecklist::class ? 'Update Checklists' : 'Update Surveys'));
-        $status = $this->checklist->fresh()->status;
         Survey::whereKey($this->checklist->id)->update(['status' => SurveyStatus::IN_PROGRESS]);
         /** @var Testable $test */
         $test = Livewire::test($page, ['record' => $this->checklist->id])->assertOk();
-        Survey::whereKey($this->checklist->id)->update(['status' => $status]);
 
         foreach ($answers as $question => $value) {
             $test->set("data.question_{$this->questions[$question]->id}", $value);

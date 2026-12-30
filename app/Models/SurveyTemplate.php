@@ -64,6 +64,9 @@ class SurveyTemplate extends Model
         static::deleting(fn (SurveyTemplate $template): ?bool => $template->isLocked() ? false : null);
     }
 
+    /**
+     * @return HasMany<SurveyQuestion, $this>
+     */
     public function questions(): HasMany
     {
         return $this->hasMany(SurveyQuestion::class)->orderBy('sort_order');

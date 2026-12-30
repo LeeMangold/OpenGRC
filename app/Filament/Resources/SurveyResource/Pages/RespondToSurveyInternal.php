@@ -4,11 +4,11 @@ namespace App\Filament\Resources\SurveyResource\Pages;
 
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
+use App\Filament\Concerns\SavesSurveyAnswers;
 use App\Filament\Concerns\WarnsThatChangesClearApproval;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\VendorResource;
 use App\Models\Survey;
-use App\Models\SurveyAnswer;
 use App\Models\SurveyQuestion;
 use App\Services\HtmlSanitizerService;
 use App\Services\SurveyAttachmentSync;
@@ -35,6 +35,7 @@ use Illuminate\Support\HtmlString;
 class RespondToSurveyInternal extends Page implements HasForms
 {
     use InteractsWithForms;
+    use SavesSurveyAnswers;
     use WarnsThatChangesClearApproval;
 
     protected static string $resource = SurveyResource::class;
@@ -47,28 +48,50 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     public function mount(int|string $record): void
     {
-        $this->record = Survey::findOrFail($record);
+        $this->record = $this->surveys()->findOrFail($record);
 
-        // Check if user has permission
-        if (! auth()->user()->can('Update Surveys')) {
-            abort(403);
-        }
-
-        // Check if survey can be responded to
-        if (! in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])) {
-            Notification::make()
-                ->title(__('Survey cannot be modified'))
-                ->body(__('This survey has already been completed or is not available for response.'))
-                ->warning()
-                ->send();
-
-            $this->redirect(SurveyResource::getUrl('view', ['record' => $this->record]));
-
+        if (! $this->ensureCanRespond()) {
             return;
         }
 
         // Load existing answers
         $this->loadExistingAnswers();
+    }
+
+    protected function mayRespond(Survey $survey): bool
+    {
+        return auth()->user()->can('Update Surveys');
+    }
+
+    protected function openStatuses(): array
+    {
+        return [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS];
+    }
+
+    protected function cannotModifyNotice(): Notification
+    {
+        return Notification::make()
+            ->title(__('Survey cannot be modified'))
+            ->body(__('This survey has already been completed or is not available for response.'))
+            ->warning();
+    }
+
+    protected function requiredMissingNotice(): Notification
+    {
+        return Notification::make()
+            ->title(__('Required questions not answered'))
+            ->body(__('Please answer all required questions before submitting.'))
+            ->danger();
+    }
+
+    protected function attachmentDirectory(): string
+    {
+        return 'survey-attachments';
+    }
+
+    protected function attachmentUploader(): ?int
+    {
+        return auth()->id();
     }
 
     protected function loadExistingAnswers(): void
@@ -164,7 +187,7 @@ class RespondToSurveyInternal extends Page implements HasForms
                 ->helperText($question->help_text)
                 ->required($question->is_required)
                 ->disk(config('filesystems.default'))
-                ->directory('survey-attachments')
+                ->directory($this->attachmentDirectory())
                 ->visibility('private')
                 ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
                     && SurveyAttachmentSync::isAttached($this->record, $question, $file))
@@ -208,52 +231,8 @@ class RespondToSurveyInternal extends Page implements HasForms
 
     public function save(): void
     {
-        abort_unless(auth()->user()->can('Update Surveys'), 403);
-
-        // Refuse a bad new upload or a comment that is too long before anything is saved or deleted.
-        SurveyAttachmentSync::validateDraft($this->form);
-
-        $data = $this->form->getRawState();
-
-        // Update status to in progress if it was draft or sent
-        if (in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT])) {
-            $this->record->update(['status' => SurveyStatus::IN_PROGRESS]);
-        }
-
-        // Save each answer
-        foreach ($this->record->template->questions as $question) {
-            $fieldName = "question_{$question->id}";
-            $commentName = "comment_{$question->id}";
-
-            $answerValue = $data[$fieldName] ?? null;
-            $comment = $data[$commentName] ?? null;
-
-            // Handle file uploads separately
-            if ($question->question_type === QuestionType::FILE) {
-                $answer = SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => null, // File references stored in attachments table
-                        'comment' => $comment,
-                    ]
-                );
-
-                SurveyAttachmentSync::syncDraft($answer, $this->form, $fieldName, 'survey-attachments', auth()->id());
-            } else {
-                SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => $answerValue,
-                        'comment' => $comment,
-                    ]
-                );
-            }
+        if (! $this->saveDraft()) {
+            return;
         }
 
         Notification::make()
@@ -263,101 +242,13 @@ class RespondToSurveyInternal extends Page implements HasForms
             ->send();
     }
 
-    /**
-     * Sync file attachments for a survey answer.
-     *
-     * @param  list<string>  $freshPaths  paths this request stored from new uploads
-     */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths): void
-    {
-        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'survey-attachments', auth()->id());
-    }
-
     public function submit(): void
     {
-        abort_unless(auth()->user()->can('Update Surveys'), 403);
-
-        // Raw form state (statePath 'data') before getState() stores new uploads,
-        // to tell the stored uploads apart from paths the client submitted.
-        $rawState = $this->data ?? [];
-        $data = $this->form->getState();
-
-        if (! SurveyAttachmentSync::uploadsAreStored($this->record, $this->form, $rawState)) {
+        if (! $this->saveSubmission()) {
             return;
         }
 
-        // Validate required questions
-        $missingRequired = [];
-        foreach ($this->record->template->questions as $question) {
-            if ($question->is_required) {
-                $fieldName = "question_{$question->id}";
-                $value = $data[$fieldName] ?? null;
-
-                if ($value === null || $value === '' || (is_array($value) && empty($value))) {
-                    $missingRequired[] = $question->question_text;
-                }
-            }
-        }
-
-        if (! empty($missingRequired)) {
-            Notification::make()
-                ->title(__('Required questions not answered'))
-                ->body(__('Please answer all required questions before submitting.'))
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        // Save all answers
-        foreach ($this->record->template->questions as $question) {
-            $fieldName = "question_{$question->id}";
-            $commentName = "comment_{$question->id}";
-
-            $answerValue = $data[$fieldName] ?? null;
-            $comment = $data[$commentName] ?? null;
-
-            // Handle file uploads separately
-            if ($question->question_type === QuestionType::FILE) {
-                $answer = SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => null, // File references stored in attachments table
-                        'comment' => $comment,
-                    ]
-                );
-
-                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
-            } else {
-                SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => $answerValue,
-                        'comment' => $comment,
-                    ]
-                );
-            }
-        }
-
-        // Check if there are TEXT/LONG_TEXT questions with risk_weight > 0 that need manual scoring
-        $requiresManualScoring = $this->record->template->questions()
-            ->whereIn('question_type', [QuestionType::TEXT, QuestionType::LONG_TEXT])
-            ->where('risk_weight', '>', 0)
-            ->exists();
-
-        if ($requiresManualScoring) {
-            // Set status to pending scoring
-            $this->record->update([
-                'status' => SurveyStatus::PENDING_SCORING,
-                'completed_at' => now(),
-            ]);
-
+        if ($this->record->status === SurveyStatus::PENDING_SCORING) {
             Notification::make()
                 ->title(__('Assessment submitted'))
                 ->body(__('The assessment has been submitted but requires manual scoring for open-ended questions.'))
@@ -368,12 +259,6 @@ class RespondToSurveyInternal extends Page implements HasForms
 
             return;
         }
-
-        // No manual scoring needed - mark as completed
-        $this->record->update([
-            'status' => SurveyStatus::COMPLETED,
-            'completed_at' => now(),
-        ]);
 
         // Calculate risk score
         $scoringService = new VendorRiskScoringService;
