@@ -133,7 +133,7 @@ class FileAttachment extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['file_name', 'file_size', 'uploaded_by', 'data_request_id', 'audit_id', 'data_request_response_id'])
+            ->logOnly(['file_name', 'file_size', 'uploaded_by', 'audit_id', 'data_request_response_id'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

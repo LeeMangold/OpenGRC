@@ -22,11 +22,7 @@ class CreateRisk extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-
-        $data['inherent_risk'] = $data['inherent_likelihood'] * $data['inherent_impact'];
-        $data['residual_risk'] = $data['residual_likelihood'] * $data['residual_impact'];
-
-        return $data;
+        return Risk::withScores($data);
     }
 
     protected function getRedirectUrl(): string

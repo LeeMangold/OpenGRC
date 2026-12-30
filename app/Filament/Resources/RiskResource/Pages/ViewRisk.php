@@ -4,6 +4,7 @@ namespace App\Filament\Resources\RiskResource\Pages;
 
 use App\Enums\MitigationType;
 use App\Filament\Resources\RiskResource;
+use App\Models\Risk;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -49,12 +50,7 @@ class ViewRisk extends ViewRecord
             EditAction::make('Update Risk')
                 ->slideOver()
                 ->using(function (EditAction $action, array $data, $record) {
-                    // Calculate risk scores before saving
-                    $data['inherent_risk'] = $data['inherent_likelihood'] * $data['inherent_impact'];
-                    $data['residual_risk'] = $data['residual_likelihood'] * $data['residual_impact'];
-
-                    // Update the record
-                    $record->update($data);
+                    $record->update(Risk::withScores($data, $record));
 
                     return $record;
                 })

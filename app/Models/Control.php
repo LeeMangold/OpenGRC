@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Aliziodev\LaravelTaxonomy\Traits\HasTaxonomy;
 use App\Casts\SanitizedHtml;
-use App\Enums\Applicability;
 use App\Enums\ControlCategory;
 use App\Enums\ControlEnforcementCategory;
 use App\Enums\ControlType;
@@ -28,7 +27,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * Class Control
  *
  * @property int $id
- * @property Applicability $status
+ * @property string $applicability
  * @property Effectiveness $effectiveness
  * @property ControlType $type
  * @property ControlCategory $category
@@ -51,7 +50,6 @@ use Spatie\Activitylog\Support\LogOptions;
  * @method static Builder|Control whereCreatedAt($value)
  * @method static Builder|Control whereDeletedAt($value)
  * @method static Builder|Control whereId($value)
- * @method static Builder|Control whereStatus($value)
  * @method static Builder|Control whereUpdatedAt($value)
  * @method static \Illuminate\Database\Query\Builder|Control withTrashed()
  * @method static \Illuminate\Database\Query\Builder|Control withoutTrashed()
@@ -74,7 +72,6 @@ class Control extends Model
      */
     protected $casts = [
         'id' => 'integer',
-        'status' => Applicability::class,
         'effectiveness' => Effectiveness::class,
         'type' => ControlType::class,
         'category' => ControlCategory::class,
@@ -211,7 +208,7 @@ class Control extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['identifier', 'title', 'description', 'status', 'effectiveness', 'type', 'category', 'enforcement'])
+            ->logOnly(['code', 'title', 'description', 'applicability', 'effectiveness', 'type', 'category', 'enforcement'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
