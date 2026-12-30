@@ -10,7 +10,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
@@ -49,13 +48,10 @@ class TaxonomyChildrenRelationManager extends RelationManager
             ->components([
                 TaxonomyResource::nameInput()
                     ->label('Term Name'),
-                Hidden::make('slug'),
                 Textarea::make('description')
                     ->maxLength(1000)
                     ->columnSpanFull()
                     ->label('Description'),
-                Hidden::make('type')
-                    ->default(fn ($livewire) => $livewire->ownerRecord->type ?? 'general'),
             ]);
     }
 
@@ -98,7 +94,7 @@ class TaxonomyChildrenRelationManager extends RelationManager
                     ->label(fn () => 'Add '.Str::plural($this->getOwnerRecord()->name))
                     ->modalHeading(fn () => 'Create New '.$this->getOwnerRecord()->name.' Term')
                     ->createAnother(false)
-                    ->using(fn (array $data) => $this->createOrRestoreTaxonomy($data, $this->getOwnerRecord()->id)),
+                    ->using(fn (array $data) => $this->createOrRestoreTaxonomy([...$data, 'type' => $this->getOwnerRecord()->getAttribute('type')], $this->getOwnerRecord()->id)),
             ])
             ->recordActions([
                 ViewAction::make()
