@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ChecklistTemplateResource\Pages;
 
+use App\Filament\Concerns\RemembersShownRecords;
 use App\Filament\Resources\ChecklistTemplateResource;
 use App\Models\SurveyTemplate;
 use Filament\Actions\DeleteAction;
@@ -13,6 +14,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditChecklistTemplate extends EditRecord
 {
+    use RemembersShownRecords;
+
     protected static string $resource = ChecklistTemplateResource::class;
 
     protected function getHeaderActions(): array

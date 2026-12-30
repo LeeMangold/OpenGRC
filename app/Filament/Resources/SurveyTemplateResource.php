@@ -6,6 +6,7 @@ use App\Enums\QuestionType;
 use App\Enums\RiskImpact;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Filament\Forms\Components\ShownRecordsRepeater;
 use App\Filament\Resources\SurveyTemplateResource\Pages\CreateSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\EditSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
@@ -107,7 +108,7 @@ class SurveyTemplateResource extends Resource
                 Section::make('Questions')
                     ->description(__('survey.template.form.questions.description'))
                     ->schema([
-                        Repeater::make('questions')
+                        ShownRecordsRepeater::make('questions')
                             ->relationship()
                             ->label('')
                             ->orderColumn('sort_order')

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\DataRequestResponseResource\Pages;
 
 use App\Enums\ResponseStatus;
+use App\Filament\Concerns\RemembersShownRecords;
 use App\Filament\Resources\DataRequestResponseResource;
 use App\Models\DataRequestResponse;
 use Filament\Actions\Action;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class EditDataRequestResponse extends EditRecord
 {
+    use RemembersShownRecords;
+
     protected static string $resource = DataRequestResponseResource::class;
 
     protected static ?string $title = 'Evidence Response';

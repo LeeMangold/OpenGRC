@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\ResponseStatus;
+use App\Filament\Forms\Components\ShownRecordsRepeater;
 use App\Filament\Resources\DataRequestResponseResource\Pages\CreateDataRequestResponse;
 use App\Filament\Resources\DataRequestResponseResource\Pages\EditDataRequestResponse;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ListDataRequestResponses;
@@ -18,7 +19,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -232,7 +232,7 @@ class DataRequestResponseResource extends Resource
                                 return $currentUserId !== $auditManagerId;
                             }),
 
-                        Repeater::make('attachments')
+                        ShownRecordsRepeater::make('attachments')
                             ->relationship('attachments')
                             // These decide who may read the file, so they never come from the browser.
                             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): array => [
@@ -281,7 +281,7 @@ class DataRequestResponseResource extends Resource
                                     }),
                             ]),
 
-                        Repeater::make('policyAttachments')
+                        ShownRecordsRepeater::make('policyAttachments')
                             ->relationship('policyAttachments')
                             ->label('Policy Evidence')
                             ->columnSpanFull()

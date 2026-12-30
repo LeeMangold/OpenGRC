@@ -6,6 +6,7 @@ use App\Enums\QuestionType;
 use App\Enums\RecurrenceFrequency;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Filament\Forms\Components\ShownRecordsRepeater;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\CreateChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\EditChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ListChecklistTemplates;
@@ -162,7 +163,7 @@ class ChecklistTemplateResource extends Resource
                             ->label('')
                             ->content(__('checklist.template.form.items_locked.message'))
                             ->visible(fn (?SurveyTemplate $record): bool => $record?->isLocked() ?? false),
-                        Repeater::make('questions')
+                        ShownRecordsRepeater::make('questions')
                             ->relationship()
                             ->label('')
                             ->orderColumn('sort_order')
