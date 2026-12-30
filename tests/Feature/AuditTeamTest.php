@@ -7,7 +7,9 @@ use App\Filament\Resources\AuditResource\Pages\EditAudit;
 use App\Models\Audit;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
@@ -141,6 +143,31 @@ class AuditTeamTest extends TestCase
         $page->fillForm(['title' => 'After', 'members' => [$manager->id]])->call('save')->assertHasNoFormErrors();
 
         $this->assertSame(['After', $successor->id], [$audit->refresh()->title, $audit->manager_id]);
+        $this->assertSame([], $audit->members()->pluck('users.id')->all());
+    }
+
+    #[Test]
+    public function a_manager_who_is_set_while_another_page_is_saved_stays(): void
+    {
+        $manager = User::factory()->create();
+        $audit = $this->audit(null);
+        $user = $this->userWithPermissions(['Update Audits', 'Read Audits', 'List Audits']);
+        $this->actingAs($user);
+        $page = Livewire::test(EditAudit::class, ['record' => $audit->getRouteKey()])
+            ->fillForm(['title' => 'After', 'manager_id' => $user->id, 'members' => [$user->id]]);
+
+        // The request has read the audit by the time its transaction begins.
+        $isSet = false;
+        Event::listen(TransactionBeginning::class, function () use (&$isSet, $audit, $manager): void {
+            if (! $isSet) {
+                $isSet = true;
+                Audit::whereKey($audit->id)->update(['manager_id' => $manager->id]);
+            }
+        });
+        $page->call('save')->assertHasNoFormErrors();
+
+        $this->assertTrue($isSet);
+        $this->assertSame(['After', $manager->id], [$audit->refresh()->title, $audit->manager_id]);
         $this->assertSame([], $audit->members()->pluck('users.id')->all());
     }
 

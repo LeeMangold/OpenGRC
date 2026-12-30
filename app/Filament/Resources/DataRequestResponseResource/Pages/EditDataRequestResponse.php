@@ -123,6 +123,7 @@ class EditDataRequestResponse extends EditRecord
 
     /**
      * What is only in one of the lists was added or deleted by someone else. The repeaters leave that alone.
+     * A page that was opened before an upgrade has no list, so it cannot tell what its user has seen.
      *
      * @param  array<string, string>  $content  what the database has now
      *
@@ -130,7 +131,7 @@ class EditDataRequestResponse extends EditRecord
      */
     private function refuseIfChangedByOthers(array $content): void
     {
-        if (array_diff_assoc(array_intersect_key($this->shownContent, $content), $content) === []) {
+        if ($this->shownContent !== [] && array_diff_assoc(array_intersect_key($this->shownContent, $content), $content) === []) {
             return;
         }
 

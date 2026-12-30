@@ -25,6 +25,8 @@ class EditAudit extends EditRecord
 
     protected static string $resource = AuditResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -92,6 +94,18 @@ class EditAudit extends EditRecord
                             ->columnSpan(1),
                     ]),
             ]);
+    }
+
+    /**
+     * Somebody else can become the manager while this request runs, so the form decides about the
+     * team by the audit as it is now, and it stays that way until the save is done. The lock has to
+     * be the first query of the transaction, or MySQL shows the audit as it was before.
+     */
+    protected function beforeValidate(): void
+    {
+        Audit::query()->lockForUpdate()->findOrFail($this->getRecord()->getKey());
+
+        $this->getRecord()->refresh();
     }
 
     private static function canManageTeam(Audit $audit): bool

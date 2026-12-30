@@ -13,6 +13,7 @@ use Closure;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -151,6 +152,25 @@ class StaleResponsePageTest extends TestCase
         $this->save($page);
 
         $this->assertMatchesRegularExpression('/^select \* from .data_request_responses. where .data_request_responses.\..id. = \? limit 1/', (string) $first);
+
+        // SQLite has no locks on rows.
+        if (DB::getDriverName() === 'mysql') {
+            $this->assertStringEndsWith(' for update', (string) $first);
+        }
+    }
+
+    #[Test]
+    public function a_page_from_before_the_upgrade_has_to_be_reloaded(): void
+    {
+        $page = $this->fillPage($this->editPage());
+        $before = $this->stored();
+
+        // Such a page was filled without a record of what it shows.
+        $page->instance()->shownContent = [];
+        $page->instance()->save(false);
+
+        Notification::assertNotified(self::NOTICE);
+        $this->assertEquals($before, $this->stored());
     }
 
     #[Test]
