@@ -137,7 +137,7 @@ class SurveyActionAuthorizationTest extends TestCase
                 );
             }],
             'checklist bulk delete' => [fn (): ActionCase => self::bulkDelete(
-                ListChecklists::class, self::survey(SurveyStatus::DRAFT, SurveyType::INTERNAL_CHECKLIST), 'Delete Surveys', self::READ_CHECKLISTS,
+                ListChecklists::class, self::survey(SurveyStatus::DRAFT, SurveyType::INTERNAL_CHECKLIST), 'Delete Checklists', self::READ_CHECKLISTS,
             )],
         ];
     }
@@ -168,7 +168,7 @@ class SurveyActionAuthorizationTest extends TestCase
         $this->actingAs($this->regularUser(self::READ_CHECKLISTS));
         Livewire::test($component)->assertOk()->assertActionHidden($duplicate);
 
-        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']));
+        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, self::createPermission($type)]));
         Livewire::test($component)->assertOk()->assertActionVisible($duplicate);
     }
 
@@ -176,7 +176,7 @@ class SurveyActionAuthorizationTest extends TestCase
     #[DataProvider('templateLists')]
     public function duplicating_a_template_copies_it_and_its_questions(string $component, SurveyType $type): void
     {
-        $user = $this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']);
+        $user = $this->regularUser([...self::READ_CHECKLISTS, self::createPermission($type)]);
         $this->actingAs($user);
         $template = self::template($type);
         $template->update([
@@ -224,7 +224,7 @@ class SurveyActionAuthorizationTest extends TestCase
     public function a_template_is_copied_with_all_its_questions_or_not_at_all(string $component, SurveyType $type): void
     {
         $template = self::template($type);
-        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']));
+        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, self::createPermission($type)]));
         SurveyQuestion::creating(fn () => throw new RuntimeException('The database went away.'));
 
         try {
@@ -235,6 +235,11 @@ class SurveyActionAuthorizationTest extends TestCase
         }
 
         $this->assertSame([$template->id], SurveyTemplate::pluck('id')->all());
+    }
+
+    private static function createPermission(SurveyType $type): string
+    {
+        return $type === SurveyType::INTERNAL_CHECKLIST ? 'Create ChecklistTemplates' : 'Create SurveyTemplates';
     }
 
     /**

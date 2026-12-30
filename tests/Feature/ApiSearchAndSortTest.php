@@ -53,7 +53,7 @@ class ApiSearchAndSortTest extends TestCase
                 ['name' => ['A', 'B', 'C']],
             ],
             'checklists' => [
-                'checklists', 'List Surveys',
+                'checklists', 'List Checklists',
                 fn (array $values): Model => Survey::create([
                     'survey_template_id' => SurveyTemplate::create(['title' => 'Review', 'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => User::factory()->create()->id])->id,
                     'type' => SurveyType::INTERNAL_CHECKLIST, 'title' => 'Review', 'created_by_id' => User::factory()->create()->id, ...$values,

@@ -98,7 +98,8 @@ class SurveyTemplateResource extends Resource
                             ->required(),
                         Select::make('type')
                             ->label(__('Survey Type'))
-                            ->options(SurveyType::class)
+                            ->options(SurveyType::surveyOptions())
+                            ->enum(SurveyType::class)
                             ->disabled(fn (?SurveyTemplate $record): bool => $record?->isLocked() ?? false)
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required()
@@ -271,7 +272,7 @@ class SurveyTemplateResource extends Resource
                     ->options(SurveyTemplateStatus::class)
                     ->label(__('survey.template.table.filters.status')),
                 SelectFilter::make('type')
-                    ->options(SurveyType::class)
+                    ->options(SurveyType::surveyOptions())
                     ->label(__('Type')),
                 TrashedFilter::make(),
             ])
@@ -356,6 +357,7 @@ class SurveyTemplateResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);

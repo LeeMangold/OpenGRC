@@ -50,7 +50,7 @@ class ChecklistApprovalTest extends TestCase
     #[Test]
     public function the_approver_approves_through_the_api(): void
     {
-        $approver = $this->userWith('Update Checklists', 'Read Surveys', 'List Surveys');
+        $approver = $this->userWith('Update Checklists', 'Read Checklists', 'List Checklists');
         $checklist = $this->checklist($approver);
         Sanctum::actingAs($approver);
 
@@ -204,7 +204,7 @@ class ChecklistApprovalTest extends TestCase
     #[TestWith(['web'])]
     public function a_checklist_approved_in_the_meantime_is_not_approved_twice(string $surface): void
     {
-        $approver = $this->userWith('Update Checklists', 'List Surveys', 'Read Surveys');
+        $approver = $this->userWith('Update Checklists', 'List Checklists', 'Read Checklists');
         $checklist = $this->checklist($approver);
         $approveFirst = fn () => $checklist->fresh()?->approve($approver, 'First');
 
@@ -267,7 +267,7 @@ class ChecklistApprovalTest extends TestCase
         $approver = $this->userWith('Update Checklists');
         $checklist = $this->checklist($approver);
         $checklist->approveChecklist($approver, 'Ann Approver');
-        Sanctum::actingAs($this->userWith('List Surveys', 'Read Surveys'));
+        Sanctum::actingAs($this->userWith('List Checklists', 'Read Checklists'));
 
         foreach (["/api/checklists/{$checklist->id}" => 'data', "/api/checklists/{$checklist->id}?with=latestApproval,approver" => 'data', '/api/checklists' => 'data.0'] as $url => $path) {
             $data = $this->getJson($url)->assertOk()->json($path);
@@ -471,7 +471,7 @@ class ChecklistApprovalTest extends TestCase
     public function the_api_saves_the_status_and_recurrence_of_a_checklist_template(): void
     {
         $assignee = User::factory()->create();
-        Sanctum::actingAs($this->userWith('Create SurveyTemplates', 'Update SurveyTemplates'));
+        Sanctum::actingAs($this->userWith('Create ChecklistTemplates', 'Update ChecklistTemplates'));
 
         $id = $this->postJson('/api/checklist-templates', ['title' => 'New', 'recurrence_frequency' => 'weekly'])->assertCreated()->json('data.id');
         $this->assertSame(SurveyTemplateStatus::DRAFT, SurveyTemplate::findOrFail($id)->status);
@@ -529,7 +529,7 @@ class ChecklistApprovalTest extends TestCase
     {
         $checklist = $this->checklist(null);
         Survey::whereKey($checklist->id)->update(['completed_at' => null]);
-        Sanctum::actingAs($this->userWith('Update Surveys'));
+        Sanctum::actingAs($this->userWith('Update Checklists'));
 
         $this->putJson("/api/checklists/{$checklist->id}", ['title' => 'Changed', 'status' => 'completed'])->assertOk();
 

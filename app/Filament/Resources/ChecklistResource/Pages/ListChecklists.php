@@ -21,11 +21,13 @@ class ListChecklists extends ListRecords
                 Action::make('all_templates')
                     ->label(__('checklist.checklist.actions.all_templates'))
                     ->icon('heroicon-o-queue-list')
-                    ->url(ChecklistTemplateResource::getUrl('index')),
+                    ->url(ChecklistTemplateResource::getUrl('index'))
+                    ->visible(fn (): bool => ChecklistTemplateResource::canAccess()),
                 Action::make('create_template')
                     ->label(__('checklist.checklist.actions.create_template'))
                     ->icon('heroicon-o-plus')
-                    ->url(ChecklistTemplateResource::getUrl('create')),
+                    ->url(ChecklistTemplateResource::getUrl('create'))
+                    ->visible(fn (): bool => ChecklistTemplateResource::canCreate()),
             ])
                 ->label(__('checklist.checklist.actions.templates'))
                 ->icon('heroicon-o-clipboard-document-list')

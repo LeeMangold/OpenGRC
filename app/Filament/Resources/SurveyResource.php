@@ -88,7 +88,7 @@ class SurveyResource extends Resource
                         Select::make('survey_template_id')
                             ->label(__('survey.survey.form.template.label'))
                             ->relationship('template', 'title', fn (Builder $query, ?Survey $record) => $query
-                                ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE))
+                                ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE)->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                                 ->orWhere('id', $record?->survey_template_id))
                             ->searchable()
                             ->preload()
@@ -107,7 +107,8 @@ class SurveyResource extends Resource
                             ->required(),
                         Select::make('type')
                             ->label(__('Type'))
-                            ->options(SurveyType::class)
+                            ->options(SurveyType::surveyOptions())
+                            ->enum(SurveyType::class)
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required(),
                         RichEditor::make('description')
@@ -260,7 +261,7 @@ class SurveyResource extends Resource
                     ->options(SurveyStatus::class)
                     ->label(__('survey.survey.table.filters.status')),
                 SelectFilter::make('type')
-                    ->options(SurveyType::class)
+                    ->options(SurveyType::surveyOptions())
                     ->label(__('Type')),
                 SelectFilter::make('vendor_id')
                     ->relationship('vendor', 'name')
@@ -268,7 +269,7 @@ class SurveyResource extends Resource
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('survey_template_id')
-                    ->relationship('template', 'title')
+                    ->relationship('template', 'title', fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                     ->label(__('survey.survey.table.filters.template'))
                     ->searchable()
                     ->preload(),
@@ -549,6 +550,7 @@ class SurveyResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);

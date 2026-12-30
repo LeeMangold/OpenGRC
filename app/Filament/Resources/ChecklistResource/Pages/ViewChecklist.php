@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ChecklistResource\Pages;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use Filament\Actions\Action;
@@ -21,7 +22,7 @@ class ViewChecklist extends ViewRecord
      */
     protected function resolveRecord(int|string $key): Model
     {
-        return Survey::with([
+        return Survey::where('type', SurveyType::INTERNAL_CHECKLIST)->with([
             'template' => fn ($q) => $q->withCount('questions'),
             'template.questions',
             'answers.attachments',
@@ -43,7 +44,7 @@ class ViewChecklist extends ViewRecord
                 ->icon('heroicon-o-pencil-square')
                 ->color('primary')
                 ->url(fn () => ChecklistResource::getUrl('respond', ['record' => $this->record]))
-                ->visible(fn () => in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])),
+                ->visible(fn () => in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS]) && ChecklistResource::canEdit($this->record)),
             Action::make('approve_checklist')
                 ->label(__('checklist.checklist.actions.approve'))
                 ->icon('heroicon-o-check-badge')

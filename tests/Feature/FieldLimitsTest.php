@@ -447,12 +447,12 @@ class FieldLimitsTest extends TestCase
             return Livewire::test($page)->assertOk()->fillForm($values);
         };
         $template = fn (string $page): Closure => function (self $test) use ($page): Testable {
-            $test->actAsUserWith('List SurveyTemplates', 'Read SurveyTemplates', 'Create SurveyTemplates');
+            $test->actAsUserWith('List SurveyTemplates', 'Create SurveyTemplates', 'List ChecklistTemplates', 'Create ChecklistTemplates');
 
             return Livewire::test($page)->assertOk()->fillForm(['title' => 'Template', 'questions' => ['first' => ['question_text' => 'Why?', 'question_type' => QuestionType::TEXT->value, 'risk_weight' => 0, 'risk_impact' => RiskImpact::NEUTRAL->value]]]);
         };
         $approve = function (self $test): Testable {
-            $test->actAsUserWith('List Surveys', 'Read Surveys', 'Update Checklists');
+            $test->actAsUserWith('List Checklists', 'Read Checklists', 'Update Checklists');
             $checklist = Survey::create([
                 'survey_template_id' => self::surveyTemplate(SurveyType::INTERNAL_CHECKLIST)->id,
                 'title' => 'Checklist',
@@ -795,7 +795,7 @@ class FieldLimitsTest extends TestCase
     #[Test]
     public function the_api_limits_how_far_apart_checklists_are(): void
     {
-        $this->actAsUserWith('Create SurveyTemplates', 'List SurveyTemplates', 'Read SurveyTemplates');
+        $this->actAsUserWith('Create ChecklistTemplates', 'List ChecklistTemplates', 'Read ChecklistTemplates');
         Sanctum::actingAs(auth()->user());
 
         $this->postJson('/api/checklist-templates', ['title' => 'Yearly', 'recurrence_interval' => 99999999999])

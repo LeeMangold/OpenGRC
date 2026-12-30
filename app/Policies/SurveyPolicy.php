@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Survey;
+use App\Models\User;
 use App\Models\VendorUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
@@ -10,6 +11,17 @@ use Illuminate\Support\Str;
 class SurveyPolicy
 {
     protected string $model = Survey::class;
+
+    /**
+     * A checklist is a survey with permissions of its own, so its policy decides about it. An empty
+     * checklist asks about checklists in general, such as whether the user may list or create them.
+     */
+    public function before(Authenticatable $user, string $ability, mixed $survey = null): ?bool
+    {
+        return $user instanceof User && $survey instanceof Survey && $survey->isChecklist()
+            ? app(ChecklistPolicy::class)->{$ability}($user, $survey)
+            : null;
+    }
 
     public function viewAny(Authenticatable $user): bool
     {

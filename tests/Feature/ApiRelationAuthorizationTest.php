@@ -472,7 +472,7 @@ class ApiRelationAuthorizationTest extends TestCase
             'answer_value' => ['yes'],
         ]);
 
-        Sanctum::actingAs($this->userWithPermissions(['Read Surveys']));
+        Sanctum::actingAs($this->userWithPermissions(['Read Checklists']));
 
         $this->getJson("/api/checklists/{$checklist->id}")
             ->assertOk()
@@ -591,6 +591,8 @@ class ApiRelationAuthorizationTest extends TestCase
         Sanctum::actingAs($this->userWithPermissions([
             'List Surveys', 'Read Surveys', 'Update Surveys', 'Delete Surveys',
             'List SurveyTemplates', 'Read SurveyTemplates', 'Update SurveyTemplates', 'Delete SurveyTemplates',
+            'List Checklists', 'Read Checklists', 'Update Checklists', 'Delete Checklists',
+            'List ChecklistTemplates', 'Read ChecklistTemplates', 'Update ChecklistTemplates', 'Delete ChecklistTemplates',
         ]));
 
         $this->getJson("/api/checklists/{$survey->id}")->assertNotFound();
@@ -620,7 +622,7 @@ class ApiRelationAuthorizationTest extends TestCase
             'created_by_id' => $vendorTemplate->created_by_id,
         ]);
 
-        Sanctum::actingAs($this->userWithPermissions(['List Surveys', 'Read Surveys']));
+        Sanctum::actingAs($this->userWithPermissions(['List Checklists', 'Read Checklists']));
 
         $this->getJson("/api/checklists/{$legacy->id}")->assertNotFound();
         $this->getJson('/api/checklists')->assertOk()->assertJsonCount(0, 'data');
@@ -637,7 +639,7 @@ class ApiRelationAuthorizationTest extends TestCase
             'created_by_id' => $vendorTemplate->created_by_id,
         ]);
 
-        Sanctum::actingAs($this->userWithPermissions(['Create Surveys']));
+        Sanctum::actingAs($this->userWithPermissions(['Create Checklists']));
 
         $this->postJson('/api/checklists', ['survey_template_id' => $vendorTemplate->id])
             ->assertStatus(422)
@@ -661,7 +663,7 @@ class ApiRelationAuthorizationTest extends TestCase
             'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => $creator->id,
         ]);
 
-        Sanctum::actingAs($this->userWithPermissions(['Read Surveys', 'Read SurveyTemplates']));
+        Sanctum::actingAs($this->userWithPermissions(['Read Checklists', 'Read ChecklistTemplates']));
 
         $this->getJson("/api/checklists/{$checklist->id}?with=delete")->assertStatus(422);
         $this->getJson("/api/checklists/{$checklist->id}?with=answers")->assertOk();

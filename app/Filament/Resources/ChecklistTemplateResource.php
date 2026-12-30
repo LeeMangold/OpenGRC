@@ -13,7 +13,6 @@ use App\Filament\Resources\ChecklistTemplateResource\Pages\ListChecklistTemplate
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ViewChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\RelationManagers\ChecklistsRelationManager;
 use App\Models\SurveyTemplate;
-use App\Policies\ChecklistTemplatePolicy;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -42,7 +41,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class ChecklistTemplateResource extends Resource
@@ -59,11 +60,18 @@ class ChecklistTemplateResource extends Resource
 
     protected static ?string $slug = 'checklist-templates';
 
-    protected static ?string $policy = ChecklistTemplatePolicy::class;
-
     public static function shouldRegisterNavigation(): bool
     {
         return false;
+    }
+
+    /**
+     * Filament asks everything about this resource here. Without a record it would ask about the
+     * model, which stands for surveys.
+     */
+    public static function getAuthorizationResponse(string $action, ?Model $record = null): Response
+    {
+        return parent::getAuthorizationResponse($action, $record ?? SurveyTemplate::emptyChecklist());
     }
 
     public static function getNavigationLabel(): string
@@ -314,7 +322,7 @@ class ChecklistTemplateResource extends Resource
                         ->icon('heroicon-o-plus-circle')
                         ->color('success')
                         ->url(fn (SurveyTemplate $record): string => ChecklistResource::getUrl('create', ['template' => $record->id]))
-                        ->visible(fn (SurveyTemplate $record): bool => $record->status === SurveyTemplateStatus::ACTIVE),
+                        ->visible(fn (SurveyTemplate $record): bool => $record->status === SurveyTemplateStatus::ACTIVE && ChecklistResource::canCreate()),
                     Action::make('duplicate')
                         ->authorize('create')
                         ->label(__('checklist.template.actions.duplicate'))

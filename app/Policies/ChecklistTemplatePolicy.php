@@ -9,7 +9,8 @@ class ChecklistTemplatePolicy
 {
     /**
      * This policy uses the SurveyTemplate model but checks "ChecklistTemplates" permissions.
-     * Checklist templates are SurveyTemplates with type = INTERNAL_CHECKLIST.
+     * Checklist templates are SurveyTemplates with type = INTERNAL_CHECKLIST. SurveyTemplatePolicy asks
+     * this policy about them. The model refuses to delete one that has checklists, whoever asks.
      */
     protected string $permissionEntity = 'ChecklistTemplates';
 
@@ -35,11 +36,6 @@ class ChecklistTemplatePolicy
 
     public function delete(User $user, SurveyTemplate $surveyTemplate): bool
     {
-        // Cannot delete templates that have checklists
-        if ($surveyTemplate->hasChecklists()) {
-            return false;
-        }
-
         return $user->can('Delete '.$this->permissionEntity);
     }
 
@@ -50,11 +46,6 @@ class ChecklistTemplatePolicy
 
     public function forceDelete(User $user, SurveyTemplate $surveyTemplate): bool
     {
-        // Cannot force delete templates that have checklists
-        if ($surveyTemplate->hasChecklists()) {
-            return false;
-        }
-
         return $user->can('Delete '.$this->permissionEntity);
     }
 

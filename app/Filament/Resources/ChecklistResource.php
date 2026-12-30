@@ -15,7 +15,6 @@ use App\Models\Approval;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
-use App\Policies\ChecklistPolicy;
 use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -43,6 +42,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -63,7 +63,14 @@ class ChecklistResource extends Resource
 
     protected static ?string $slug = 'checklists';
 
-    protected static ?string $policy = ChecklistPolicy::class;
+    /**
+     * Filament asks everything about this resource here. Without a record it would ask about the
+     * model, which stands for surveys.
+     */
+    public static function getAuthorizationResponse(string $action, ?Model $record = null): Response
+    {
+        return parent::getAuthorizationResponse($action, $record ?? Survey::emptyChecklist());
+    }
 
     public static function getNavigationLabel(): string
     {
@@ -269,7 +276,7 @@ class ChecklistResource extends Resource
                         ->icon('heroicon-o-pencil-square')
                         ->color('primary')
                         ->url(fn (Survey $record): string => static::getUrl('respond', ['record' => $record]))
-                        ->visible(fn (Survey $record): bool => in_array($record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])),
+                        ->visible(fn (Survey $record): bool => in_array($record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS]) && static::canEdit($record)),
                     Action::make('approve_checklist')
                         ->label(__('checklist.checklist.actions.approve'))
                         ->icon('heroicon-o-check-badge')
@@ -279,7 +286,7 @@ class ChecklistResource extends Resource
                             && ! $record->isApproved()
                             && $record->canBeApprovedBy(auth()->user())),
                     Action::make('mark_complete')
-                        ->authorize(fn (): bool => auth()->user()->can('Update Checklists'))
+                        ->authorize('update')
                         ->label(__('checklist.checklist.actions.mark_complete'))
                         ->icon('heroicon-o-check-circle')
                         ->color('success')

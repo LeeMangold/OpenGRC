@@ -119,6 +119,14 @@ class SurveyTemplate extends Model
     }
 
     /**
+     * An unsaved checklist template, to ask the policy about checklist templates in general.
+     */
+    public static function emptyChecklist(): self
+    {
+        return new self(['type' => SurveyType::INTERNAL_CHECKLIST]);
+    }
+
+    /**
      * Scope a query to active templates that can be used for vendor assessments.
      *
      * Checklist templates have no risk weights, so assessments built on them

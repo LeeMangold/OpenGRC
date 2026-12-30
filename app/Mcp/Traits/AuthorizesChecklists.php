@@ -8,34 +8,20 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
 /**
- * Checklists are surveys, and their templates are survey templates. The REST API and the web pages
- * ask the policies of those models, so a tool asks them as well as for its own permission.
+ * Names the permission that an action on checklists or their templates needs, and asks the policy about
+ * the record, as the REST API and the web pages do.
  */
 trait AuthorizesChecklists
 {
-    /**
-     * @param  list<string>  $permissions  every one of them is needed
-     */
-    protected function refuseWithout(Request $request, array $permissions, string $task): ?Response
+    protected function refuseWithout(Request $request, string $permission, string $task): ?Response
     {
-        foreach ($permissions as $permission) {
-            if (! $request->user()?->can($permission)) {
-                return $this->refused($task, ['required_permission' => $permission]);
-            }
-        }
-
-        return null;
+        return $request->user()?->can($permission) ? null : $this->refused($task, ['required_permission' => $permission]);
     }
 
-    /**
-     * @param  Model|class-string<Model>  $record
-     */
-    protected function refuseByPolicy(Request $request, string $ability, Model|string $record, string $task): ?Response
+    protected function refuseByPolicy(Request $request, string $ability, Model $record, string $task): ?Response
     {
         // The policy gets a copy, so relations that it loads do not end up in the output.
-        $subject = $record instanceof Model ? $record->withoutRelations() : $record;
-
-        return Gate::forUser($request->user())->denies($ability, $subject) ? $this->refused($task) : null;
+        return Gate::forUser($request->user())->denies($ability, $record->withoutRelations()) ? $this->refused($task) : null;
     }
 
     /**

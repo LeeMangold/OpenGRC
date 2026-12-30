@@ -37,6 +37,11 @@ class ChecklistTemplateController extends BaseApiController
         return SurveyTemplate::query()->checklists();
     }
 
+    protected function authorizationSubject(): SurveyTemplate
+    {
+        return SurveyTemplate::emptyChecklist();
+    }
+
     protected function validateStore(Request $request): array
     {
         $validated = $request->validate([

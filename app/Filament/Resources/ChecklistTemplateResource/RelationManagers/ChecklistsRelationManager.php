@@ -13,11 +13,14 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class ChecklistsRelationManager extends RelationManager
 {
@@ -26,6 +29,17 @@ class ChecklistsRelationManager extends RelationManager
     protected static ?string $recordTitleAttribute = 'title';
 
     protected static ?string $title = 'Checklists';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return ChecklistResource::canAccess();
+    }
+
+    #[Unexposed]
+    public function getAuthorizationResponse(string $action, ?Model $record = null): Response
+    {
+        return ChecklistResource::getAuthorizationResponse($action, $record);
+    }
 
     public function form(Schema $schema): Schema
     {

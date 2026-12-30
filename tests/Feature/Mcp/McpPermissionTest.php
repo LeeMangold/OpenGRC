@@ -217,7 +217,7 @@ class McpPermissionTest extends TestCase
     {
         $template = $this->template(SurveyTemplateStatus::ACTIVE);
         $this->checklist($template, []);
-        $user = $this->userWithPermissions(['Delete ChecklistTemplates', 'Delete SurveyTemplates']);
+        $user = $this->userWithPermissions(['Delete ChecklistTemplates']);
 
         $result = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'delete', 'id' => $template->id, 'confirm' => true], succeeds: false);
 
@@ -232,9 +232,9 @@ class McpPermissionTest extends TestCase
         $template = $this->template(SurveyTemplateStatus::ACTIVE);
         $template->update(['default_assignee_id' => $assignee->id]);
         $checklist = $this->checklist($template, ['assigned_to_id' => $assignee->id]);
-        $write = ['Update Checklists', 'Update Surveys', 'Update ChecklistTemplates', 'Update SurveyTemplates'];
+        $write = ['Update Checklists', 'Update ChecklistTemplates'];
 
-        foreach ([[[], null], [['Read Surveys', 'Read SurveyTemplates'], $assignee->name]] as [$read, $name]) {
+        foreach ([[[], null], [['Read Checklists', 'Read ChecklistTemplates'], $assignee->name]] as [$read, $name]) {
             $user = $this->userWithPermissions([...$write, ...$read]);
             $changed = $this->callTool($user, 'ManageChecklist', ['action' => 'update', 'id' => $checklist->id, 'data' => ['title' => 'Changed']])['checklist'];
             $changedTemplate = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'update', 'id' => $template->id, 'data' => ['title' => 'Changed']])['checklist_template'];
@@ -388,8 +388,6 @@ class McpPermissionTest extends TestCase
     }
 
     /**
-     * The web pages and the API ask for the permissions on surveys, because a checklist is one.
-     *
      * @return array<string, array{list<string>, array<string, mixed>, Closure(array<string, mixed>): bool}>
      */
     private function checklistCases(User $user): array
@@ -398,11 +396,11 @@ class McpPermissionTest extends TestCase
         [$read, $changed, $deleted, $approved] = array_map(fn (): Survey => $this->checklist($template, ['approver_id' => $user->id]), range(1, 4));
 
         return [
-            'list' => [['List Checklists', 'List Surveys'], [], fn (array $result): bool => in_array($read->id, array_column($result['checklists'], 'id'), true)],
-            'get' => [['Read Checklists', 'Read Surveys'], ['id' => $read->id], fn (array $result): bool => $result['checklist']['id'] === $read->id],
-            'create' => [['Create Checklists', 'Create Surveys'], ['data' => ['survey_template_id' => $template->id, 'title' => 'New']], fn (): bool => Survey::checklists()->where('title', 'New')->count() === 1],
-            'update' => [['Update Checklists', 'Update Surveys'], ['id' => $changed->id, 'data' => ['title' => 'Changed']], fn (): bool => $changed->fresh()?->title === 'Changed'],
-            'delete' => [['Delete Checklists', 'Delete Surveys'], ['id' => $deleted->id, 'confirm' => true], fn (): bool => Survey::find($deleted->id) === null],
+            'list' => [['List Checklists'], [], fn (array $result): bool => in_array($read->id, array_column($result['checklists'], 'id'), true)],
+            'get' => [['Read Checklists'], ['id' => $read->id], fn (array $result): bool => $result['checklist']['id'] === $read->id],
+            'create' => [['Create Checklists'], ['data' => ['survey_template_id' => $template->id, 'title' => 'New']], fn (): bool => Survey::checklists()->where('title', 'New')->count() === 1],
+            'update' => [['Update Checklists'], ['id' => $changed->id, 'data' => ['title' => 'Changed']], fn (): bool => $changed->fresh()?->title === 'Changed'],
+            'delete' => [['Delete Checklists'], ['id' => $deleted->id, 'confirm' => true], fn (): bool => Survey::find($deleted->id) === null],
             'approve' => [['Update Checklists'], ['id' => $approved->id, 'data' => ['approval_signature' => 'Ann']], fn (): bool => (bool) $approved->fresh()?->isApproved()],
         ];
     }
@@ -415,11 +413,11 @@ class McpPermissionTest extends TestCase
         [$read, $changed, $deleted] = array_map(fn (): SurveyTemplate => $this->template(SurveyTemplateStatus::DRAFT), range(1, 3));
 
         return [
-            'list' => [['List ChecklistTemplates', 'List SurveyTemplates'], [], fn (array $result): bool => in_array($read->id, array_column($result['checklist_templates'], 'id'), true)],
-            'get' => [['Read ChecklistTemplates', 'Read SurveyTemplates'], ['id' => $read->id], fn (array $result): bool => $result['checklist_template']['id'] === $read->id],
-            'create' => [['Create ChecklistTemplates', 'Create SurveyTemplates'], ['data' => ['title' => 'New']], fn (): bool => SurveyTemplate::checklists()->where('title', 'New')->count() === 1],
-            'update' => [['Update ChecklistTemplates', 'Update SurveyTemplates'], ['id' => $changed->id, 'data' => ['title' => 'Changed']], fn (): bool => $changed->fresh()?->title === 'Changed'],
-            'delete' => [['Delete ChecklistTemplates', 'Delete SurveyTemplates'], ['id' => $deleted->id, 'confirm' => true], fn (): bool => SurveyTemplate::find($deleted->id) === null],
+            'list' => [['List ChecklistTemplates'], [], fn (array $result): bool => in_array($read->id, array_column($result['checklist_templates'], 'id'), true)],
+            'get' => [['Read ChecklistTemplates'], ['id' => $read->id], fn (array $result): bool => $result['checklist_template']['id'] === $read->id],
+            'create' => [['Create ChecklistTemplates'], ['data' => ['title' => 'New']], fn (): bool => SurveyTemplate::checklists()->where('title', 'New')->count() === 1],
+            'update' => [['Update ChecklistTemplates'], ['id' => $changed->id, 'data' => ['title' => 'Changed']], fn (): bool => $changed->fresh()?->title === 'Changed'],
+            'delete' => [['Delete ChecklistTemplates'], ['id' => $deleted->id, 'confirm' => true], fn (): bool => SurveyTemplate::find($deleted->id) === null],
         ];
     }
 

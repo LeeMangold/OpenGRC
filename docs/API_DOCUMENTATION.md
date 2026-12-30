@@ -495,7 +495,7 @@ The file of a policy, `document_path`, can only be uploaded in the web interface
 - `DELETE /api/checklists/{id}` - Delete a checklist
 - `POST /api/checklists/{id}/approve` - Approve a completed checklist
 
-A checklist is a kind of survey, so these endpoints check the permissions for surveys, such as `List Surveys`. Approving takes `Update Checklists` instead.
+These endpoints check the permissions for checklists, such as `List Checklists`. Approving takes `Update Checklists`. The permissions for surveys do not count here.
 
 **Searchable Fields:** `title`, `description`, `template.title`
 
@@ -529,7 +529,7 @@ The approval is in `latest_approval`, with its `signature`, `notes`, `approved_a
 - `PUT /api/checklist-templates/{id}` - Update a checklist template
 - `DELETE /api/checklist-templates/{id}` - Delete a checklist template
 
-These endpoints check the permissions for survey templates, such as `List SurveyTemplates`. A template that has checklists cannot be deleted: the request gets a `409 Conflict` response.
+These endpoints check the permissions for checklist templates, such as `List ChecklistTemplates`. The permissions for survey templates do not count here. A template that has checklists cannot be deleted: the request gets a `409 Conflict` response.
 
 **Searchable Fields:** `title`, `description`
 

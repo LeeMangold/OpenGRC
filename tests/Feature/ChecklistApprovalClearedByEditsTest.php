@@ -12,7 +12,6 @@ use App\Filament\Resources\ChecklistResource\Pages\ListChecklists;
 use App\Filament\Resources\ChecklistResource\Pages\RespondToChecklist;
 use App\Filament\Resources\SurveyResource\Pages\EditSurvey;
 use App\Filament\Resources\SurveyResource\Pages\RespondToSurveyInternal;
-use App\Filament\Resources\SurveyResource\Pages\ScoreSurvey;
 use App\Models\Approval;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
@@ -117,7 +116,6 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
 
         return $edits + [
             'approver on the edit page' => [fn (self $test) => $test->update('web', ['approver_id' => User::factory()->create()->id])],
-            'title on the survey page' => [fn (self $test) => $test->update('survey page', ['title' => 'Other'])],
             'title in an import' => [fn (self $test) => $test->import(['title' => 'Imported'])],
             'template in an import' => [fn (self $test) => $test->import(['survey_template_id' => $test->checklist(null)->survey_template_id])],
             'an answer' => [fn (self $test) => $test->respond(['text' => 'All locked.'])],
@@ -133,7 +131,6 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
             }],
             'a file replaced' => [fn (self $test) => $test->respond(['file' => [UploadedFile::fake()->create('new.pdf', 5)]])],
             'a file removed' => [fn (self $test) => $test->respond(['file' => []])],
-            'an answer on the survey page' => [fn (self $test) => $test->respond(['text' => 'Other'], page: RespondToSurveyInternal::class)],
             'a copy of a file whose upload is removed' => [function (self $test): void {
                 $other = $test->checklist($test->approver, SurveyStatus::IN_PROGRESS);
                 $answer = SurveyAnswer::create(['survey_id' => $other->id, 'survey_question_id' => $test->questions['file']->id]);
@@ -171,17 +168,15 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     {
         return [
             'the edit page saved unchanged' => [fn (self $test) => $test->update('web', [])],
-            'the survey edit page saved unchanged' => [fn (self $test) => $test->update('survey page', [])],
             'the same values in the API' => [fn (self $test) => $test->update('api', $test->sameValues())],
             'the same values in MCP' => [fn (self $test) => $test->update('mcp', $test->sameValues())],
             'the same values in an import' => [fn (self $test) => $test->import(['title' => 'Q1 check', 'due_date' => '2031-03-04'])],
             // This also adds an empty answer for a question without one.
             'the responses saved unchanged' => [fn (self $test) => $test->respond([])],
             'a score' => [function (self $test): void {
-                $test->actingAs($test->userWith('Update Surveys', 'Read Surveys', 'List Surveys'));
                 $answer = $test->checklist->answers()->where('survey_question_id', $test->questions['text']->id)->sole();
-                Livewire::test(ScoreSurvey::class, ['record' => $test->checklist->id])
-                    ->set("data.score_{$answer->id}", '100')->call('saveScoresOnly')->assertHasNoErrors();
+                // Older versions had a page to score a checklist.
+                $answer->update(['manual_score' => 100, 'scored_by' => $test->approver->id, 'scored_at' => now()]);
                 $test->assertSame(100, $answer->fresh()->manual_score);
                 $test->assertNotNull(app(VendorRiskScoringService::class)->calculateSurveyScore($test->checklist));
             }],
@@ -192,7 +187,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
                 $test->assertSame(2, Survey::count());
             }],
             'trash and restore' => [function (self $test): void {
-                $test->actingAs($test->userWith('List Surveys', 'Delete Surveys'));
+                $test->actingAs($test->userWith('List Checklists', 'Update Checklists', 'Delete Checklists'));
                 $page = Livewire::test(ListChecklists::class);
                 $page->callAction(TestAction::make(DeleteAction::class)->table($test->checklist));
                 $test->assertTrue($test->checklist->fresh()->trashed());
@@ -261,7 +256,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     #[Test]
     public function every_reader_shows_that_the_approval_is_cleared(): void
     {
-        $user = $this->userWith('Update Checklists', 'Update Surveys', 'Read Checklists', 'List Checklists', 'Read Surveys', 'List Surveys');
+        $user = $this->userWith('Update Checklists', 'Read Checklists', 'List Checklists');
 
         $changed = $this->callTool($user, ['action' => 'update', 'id' => $this->checklist->id, 'data' => ['title' => 'Changed']]);
         $detail = $this->callTool($user, ['action' => 'get', 'id' => $this->checklist->id])['checklist'];
@@ -309,7 +304,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     {
         Approval::query()->delete();
         Survey::whereKey($this->checklist->id)->update(['title' => null]);
-        $this->approver->givePermissionTo('List Surveys');
+        $this->approver->givePermissionTo('List Checklists');
         $this->actingAs($this->approver->fresh());
         $page = Livewire::test(ApproveChecklist::class, ['record' => $this->checklist->id])->assertOk();
 
@@ -388,8 +383,8 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     public function the_edit_and_respond_pages_warn_that_a_change_clears_the_approval(string $locale, string $warning): void
     {
         app()->setLocale($locale);
-        $this->actingAs($this->userWith('List Surveys', 'Update Surveys', 'Update Checklists'));
-        $pages = [EditChecklist::class, EditSurvey::class, RespondToChecklist::class, RespondToSurveyInternal::class];
+        $this->actingAs($this->userWith('List Checklists', 'Update Checklists'));
+        $pages = [EditChecklist::class, RespondToChecklist::class];
 
         foreach ($pages as $page) {
             // An approved checklist opens on the respond pages if its status was changed before this rule.
@@ -406,7 +401,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     #[Test]
     public function the_page_of_a_checklist_that_is_not_approved_any_more_says_so_after_the_save(): void
     {
-        $this->actingAs($this->userWith('List Surveys', 'Update Surveys'));
+        $this->actingAs($this->userWith('List Checklists', 'Update Checklists'));
 
         Livewire::test(EditChecklist::class, ['record' => $this->checklist->id])
             ->assertSee(self::WARNING)
@@ -449,13 +444,13 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     private function update(string $surface, array $data): void
     {
         if ($surface === 'api') {
-            Sanctum::actingAs($this->userWith('Update Surveys'));
+            Sanctum::actingAs($this->userWith('Update Checklists'));
             $this->putJson("/api/checklists/{$this->checklist->id}", $data)->assertOk();
         } elseif ($surface === 'mcp') {
-            $result = $this->callTool($this->userWith('Update Checklists', 'Update Surveys'), ['action' => 'update', 'id' => $this->checklist->id, 'data' => $data]);
+            $result = $this->callTool($this->userWith('Update Checklists'), ['action' => 'update', 'id' => $this->checklist->id, 'data' => $data]);
             $this->assertTrue($result['success'], (string) json_encode($result));
         } else {
-            $this->actingAs($this->userWith('List Surveys', 'Update Surveys'));
+            $this->actingAs($this->userWith(...($surface === 'web' ? ['List Checklists', 'Update Checklists'] : ['List Surveys', 'Update Surveys'])));
             $page = Livewire::test($surface === 'web' ? EditChecklist::class : EditSurvey::class, ['record' => $this->checklist->id])->assertOk();
             if ($data !== []) {
                 $page->fillForm($data);
@@ -474,7 +469,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
      */
     private function respond(array $answers, array $comments = [], string $page = RespondToChecklist::class): self
     {
-        $this->actingAs($this->userWith('List Surveys', $page === RespondToChecklist::class ? 'Update Checklists' : 'Update Surveys'));
+        $this->actingAs($this->userWith(...($page === RespondToChecklist::class ? ['List Checklists', 'Update Checklists'] : ['List Surveys', 'Update Surveys'])));
         Survey::whereKey($this->checklist->id)->update(['status' => SurveyStatus::IN_PROGRESS]);
         /** @var Testable $test */
         $test = Livewire::test($page, ['record' => $this->checklist->id])->assertOk();

@@ -12,8 +12,8 @@ The MCP server has **14 tools**, one per kind of record, and **5 prompts**.
 | `ManageAsset` | IT assets | `… Assets` |
 | `ManageAudit` | Audits and assessments | `… Audits` |
 | `ManageAuditItem` | The items of an audit | `… AuditItems` |
-| `ManageChecklist` | Checklists | `… Checklists` and `… Surveys` |
-| `ManageChecklistTemplate` | Checklist templates | `… ChecklistTemplates` and `… SurveyTemplates` |
+| `ManageChecklist` | Checklists | `… Checklists` |
+| `ManageChecklistTemplate` | Checklist templates | `… ChecklistTemplates` |
 | `ManageControl` | Controls of a standard | `… Controls` |
 | `ManageImplementation` | How controls are implemented | `… Implementations` |
 | `ManagePolicy` | Policies (the code is made up if you give none) | `… Policies` |
@@ -40,8 +40,7 @@ action needs its own permission:
 | `delete` | `Delete …` | `Delete Risks` |
 | `approve` (checklists) | `Update Checklists` | |
 
-Checklists and their templates need both permissions in the table above, because a checklist is
-stored as a survey. The other rules of the REST API apply too:
+The other rules of the REST API apply too:
 
 - Only the manager and the members of an audit add, change or delete its items.
 - Only the manager of an audit hands it to another manager. An audit without a manager can get one

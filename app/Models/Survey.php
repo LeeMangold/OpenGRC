@@ -240,6 +240,14 @@ class Survey extends Model
     }
 
     /**
+     * An unsaved checklist, to ask the policy about checklists in general.
+     */
+    public static function emptyChecklist(): self
+    {
+        return new self(['type' => SurveyType::INTERNAL_CHECKLIST]);
+    }
+
+    /**
      * Check if this survey is a checklist.
      */
     public function isChecklist(): bool

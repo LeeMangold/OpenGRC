@@ -8,11 +8,13 @@ use App\Mcp\Traits\AuthorizesChecklists;
 use App\Mcp\Traits\AuthorizesRelations;
 use App\Mcp\Traits\ReadsEmptyText;
 use App\Mcp\Traits\ReportsFailures;
+use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Services\RelationAuthorizer;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -49,16 +51,6 @@ class ManageChecklistTemplateTool extends Tool
         'delete' => 'Delete',
     ];
 
-    /**
-     * @return list<string>
-     */
-    private function permissionsFor(string $action): array
-    {
-        $verb = self::ACTION_PERMISSION_MAP[$action];
-
-        return ["{$verb} ChecklistTemplates", "{$verb} SurveyTemplates"];
-    }
-
     public function handle(Request $request): Response
     {
         $validated = $request->validate([
@@ -78,10 +70,12 @@ class ManageChecklistTemplateTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        $error = $this->refuseWithout($request, $this->permissionsFor($action), self::ACTION_PERMISSION_MAP[$action].' checklist templates')
+        $verb = self::ACTION_PERMISSION_MAP[$action];
+
+        $error = $this->refuseWithout($request, "{$verb} ChecklistTemplates", "{$verb} checklist templates")
             ?? match ($action) {
-                'list' => $this->refuseByPolicy($request, 'viewAny', SurveyTemplate::class, 'list checklist templates'),
-                'create' => $this->refuseByPolicy($request, 'create', SurveyTemplate::class, 'create checklist templates'),
+                'list' => $this->refuseByPolicy($request, 'viewAny', SurveyTemplate::emptyChecklist(), 'list checklist templates'),
+                'create' => $this->refuseByPolicy($request, 'create', SurveyTemplate::emptyChecklist(), 'create checklist templates'),
                 default => null,
             };
 
@@ -92,7 +86,7 @@ class ManageChecklistTemplateTool extends Tool
         $relations = $this->relationAuthorizer($request, SurveyTemplate::class, SurveyTemplate::CHECKLIST_OWNED_RELATIONS);
 
         return match ($action) {
-            'list' => $this->handleList($validated, $relations),
+            'list' => $this->handleList($validated, $request, $relations),
             'get' => $this->handleGet($validated, $request, $relations),
             'create' => $this->handleCreate($validated, $request, $relations),
             'update' => $this->handleUpdate($validated, $request, $relations),
@@ -100,17 +94,17 @@ class ManageChecklistTemplateTool extends Tool
         };
     }
 
-    protected function handleList(array $validated, RelationAuthorizer $relations): Response
+    protected function handleList(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         $query = SurveyTemplate::checklists()
             ->with(RelationAuthorizer::eagerLoads($relations->permitted(['defaultAssignee', 'createdBy'])))
-            ->withCount(array_keys($relations->permitted(['surveys'])))
+            ->withCount($this->countedRelations($request))
             ->orderBy('title');
 
         $page = $validated['page'] ?? 1;
         $results = $query->paginate(50, ['*'], 'page', $page);
 
-        $items = $results->map(fn ($item) => $this->formatListItem($item, $relations))->toArray();
+        $items = $results->map(fn ($item) => $this->formatListItem($item, $request))->toArray();
 
         return Response::text(json_encode([
             'success' => true,
@@ -136,7 +130,7 @@ class ManageChecklistTemplateTool extends Tool
         }
 
         $template = SurveyTemplate::checklists()
-            ->withCount(array_keys($relations->permitted(['surveys'])))
+            ->withCount($this->countedRelations($request))
             ->find($validated['id']);
 
         if (! $template) {
@@ -156,7 +150,7 @@ class ManageChecklistTemplateTool extends Tool
             'success' => true,
             'action' => 'get',
             'type' => 'checklist_template',
-            'checklist_template' => $this->formatDetailItem($template, $relations),
+            'checklist_template' => $this->formatDetailItem($template, $request),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
@@ -201,7 +195,7 @@ class ManageChecklistTemplateTool extends Tool
                     'success' => true,
                     'action' => 'created',
                     'message' => "Checklist Template '{$template->title}' created successfully.",
-                    'checklist_template' => $this->formatListItem($template, $relations),
+                    'checklist_template' => $this->formatListItem($template, $request),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             });
         } catch (Throwable $e) {
@@ -271,7 +265,7 @@ class ManageChecklistTemplateTool extends Tool
                 'action' => 'updated',
                 'message' => "Checklist Template '{$template->title}' updated successfully.",
                 'updated_fields' => array_keys($filteredData),
-                'checklist_template' => $this->formatListItem($template, $relations),
+                'checklist_template' => $this->formatListItem($template, $request),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         } catch (Throwable $e) {
             return $this->failed('Failed to update checklist template', $e);
@@ -327,7 +321,7 @@ class ManageChecklistTemplateTool extends Tool
             return $error;
         }
 
-        // The same rule as on the web page, see ChecklistTemplatePolicy.
+        // The model refuses it too. This answer says why.
         if ($template->hasChecklists()) {
             return Response::text((string) json_encode([
                 'success' => false,
@@ -359,7 +353,17 @@ class ManageChecklistTemplateTool extends Tool
         }
     }
 
-    protected function formatListItem(SurveyTemplate $item, RelationAuthorizer $relations): array
+    /**
+     * The checklists of a template are only counted for a caller who may list checklists.
+     *
+     * @return list<string>
+     */
+    private function countedRelations(Request $request): array
+    {
+        return Gate::forUser($request->user())->allows('viewAny', Survey::emptyChecklist()) ? ['surveys'] : [];
+    }
+
+    protected function formatListItem(SurveyTemplate $item, Request $request): array
     {
         $output = [
             'id' => $item->id,
@@ -374,16 +378,16 @@ class ManageChecklistTemplateTool extends Tool
             'url' => url('/app/checklist-templates/'.$item->id),
         ];
 
-        if ($relations->permitted(['surveys']) !== []) {
+        if ($this->countedRelations($request) !== []) {
             $output['checklists_count'] = $item->surveys_count ?? $item->surveys()->count();
         }
 
         return $output;
     }
 
-    protected function formatDetailItem(SurveyTemplate $item, RelationAuthorizer $relations): array
+    protected function formatDetailItem(SurveyTemplate $item, Request $request): array
     {
-        $output = $this->formatListItem($item, $relations);
+        $output = $this->formatListItem($item, $request);
         $output['description'] = $item->description;
         $output['recurrence_day_of_week'] = $item->recurrence_day_of_week;
         $output['recurrence_day_of_month'] = $item->recurrence_day_of_month;

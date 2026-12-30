@@ -22,7 +22,7 @@ class ViewChecklistTemplate extends ViewRecord
                 ->icon('heroicon-o-plus-circle')
                 ->color('success')
                 ->url(fn () => ChecklistResource::getUrl('create', ['template' => $this->record->id]))
-                ->visible(fn () => $this->record->status === SurveyTemplateStatus::ACTIVE),
+                ->visible(fn () => $this->record->status === SurveyTemplateStatus::ACTIVE && ChecklistResource::canCreate()),
         ];
     }
 }

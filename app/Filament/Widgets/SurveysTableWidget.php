@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
@@ -31,7 +32,7 @@ class SurveysTableWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(Survey::query()->with(['template', 'assignedTo' => fn ($q) => $q->withTrashed(), 'createdBy' => fn ($q) => $q->withTrashed()]))
+            ->query(Survey::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->with(['template', 'assignedTo' => fn ($q) => $q->withTrashed(), 'createdBy' => fn ($q) => $q->withTrashed()]))
             ->heading(__('survey.manager.tabs.surveys'))
             ->columns([
                 TextColumn::make('display_title')
@@ -100,7 +101,7 @@ class SurveysTableWidget extends BaseWidget
                     ->options(SurveyStatus::class)
                     ->label(__('survey.survey.table.filters.status')),
                 SelectFilter::make('template_id')
-                    ->relationship('template', 'title')
+                    ->relationship('template', 'title', fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                     ->label(__('survey.survey.table.filters.template')),
             ])
             ->recordActions([

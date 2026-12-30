@@ -468,7 +468,7 @@ class McpRelationAuthorizationTest extends TestCase
     {
         [$template] = $this->approvedChecklist();
 
-        foreach ([[[], null], [['List Surveys'], 1]] as [$extra, $count]) {
+        foreach ([[['List Surveys'], null], [['List Checklists'], 1]] as [$extra, $count]) {
             $user = $this->userWithPermissions(['List ChecklistTemplates', 'Read ChecklistTemplates', 'Update ChecklistTemplates', 'List SurveyTemplates', 'Read SurveyTemplates', 'Update SurveyTemplates', ...$extra]);
 
             $listed = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'list'])['checklist_templates'][0];

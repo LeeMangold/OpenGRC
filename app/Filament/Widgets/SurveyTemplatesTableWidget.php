@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\SurveyTemplateStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\SurveyTemplateResource;
 use App\Models\SurveyTemplate;
@@ -27,7 +28,7 @@ class SurveyTemplatesTableWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(SurveyTemplate::query()->withCount(['questions', 'surveys']))
+            ->query(SurveyTemplate::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->withCount(['questions', 'surveys']))
             ->heading(__('survey.manager.tabs.templates'))
             ->columns([
                 TextColumn::make('title')

@@ -64,7 +64,7 @@ class ApiDateLimitsTest extends TestCase
     #[Test]
     public function the_due_date_of_a_checklist_has_to_fit(): void
     {
-        $user = $this->actAsUserWith('Create Surveys', 'Update Surveys', 'Read Surveys', 'List Surveys');
+        $user = $this->actAsUserWith('Create Checklists', 'Update Checklists', 'Read Checklists', 'List Checklists');
         $template = SurveyTemplate::create(['title' => 'Daily', 'type' => SurveyType::INTERNAL_CHECKLIST, 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $user->id]);
 
         $this->postJson('/api/checklists', ['survey_template_id' => $template->id, 'due_date' => '+10000-01-01'])->assertJsonValidationErrorFor('due_date');

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SurveyTemplateResource\RelationManagers;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\SurveyResource;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -31,6 +32,7 @@ class SurveysRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('title')
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
             ->columns([
                 TextColumn::make('display_title')
                     ->searchable(['title'])
