@@ -783,9 +783,10 @@ abstract class BaseManageEntityTool extends Tool
                 $value = $value->value;
             }
 
-            // Handle dates
+            // Handle dates, in the format of the cast if it names one
             if ($value instanceof DateTimeInterface) {
-                $value = $value->toIso8601String();
+                $cast = (string) ($item->getCasts()[$field] ?? '');
+                $value = str_starts_with($cast, 'date:') ? $value->format(Str::after($cast, ':')) : $value->toIso8601String();
             }
 
             $output[$field] = $value;

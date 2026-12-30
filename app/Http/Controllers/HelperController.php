@@ -38,7 +38,7 @@ class HelperController extends Controller
      * and the number of days from today. If the calculated end date is greater
      * than the latest date, the latest date is returned instead.
      *
-     * @param  string  $latestDate  The latest date of the period.
+     * @param  \DateTimeInterface|string|null  $latestDate  The latest date of the period.
      * @param  int  $numDaysFromToday  The number of days from today to calculate the end date.
      * @return Carbon The end date of the period.
      */

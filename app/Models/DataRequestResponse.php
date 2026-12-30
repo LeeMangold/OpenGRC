@@ -6,10 +6,13 @@ namespace App\Models;
 
 use App\Casts\SanitizedHtml;
 use App\Enums\ResponseStatus;
+use App\Services\HtmlSanitizerService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Kirschbaum\Commentions\Contracts\Commentable;
 use Kirschbaum\Commentions\HasComments;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -30,6 +33,59 @@ class DataRequestResponse extends Model implements Commentable
         return [
             'status' => ResponseStatus::class,
         ];
+    }
+
+    /**
+     * An acceptance is for the text that was accepted, on every surface that can change it.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (self $response): void {
+            if ($response->status !== $response->getOriginal('status') && $response->status !== ResponseStatus::ACCEPTED) {
+                return;
+            }
+
+            // Someone can have accepted the response after this copy of it was read.
+            if ($response->textChanged() && static::query()->whereKey($response->getKey())->value('status') === ResponseStatus::ACCEPTED) {
+                $response->original['status'] = ResponseStatus::ACCEPTED->value;
+                $response->status = ResponseStatus::RESPONDED;
+            }
+        });
+    }
+
+    private function textChanged(): bool
+    {
+        $original = (string) $this->getRawOriginal('response');
+        $text = (string) $this->response;
+
+        // Text from before the sanitizer is stored differently on its next save, unedited too.
+        if (in_array($text, [$original, app(HtmlSanitizerService::class)->sanitize($original)], true)) {
+            return false;
+        }
+
+        // The editor puts plain text, which the API accepts, in paragraphs.
+        return strip_tags($original) !== $original || strip_tags($text, '<p><br>') !== $text || self::words($text) !== self::words($original);
+    }
+
+    private static function words(string $text): string
+    {
+        return Str::squish(html_entity_decode(strip_tags(str_replace(['<p>', '<br'], [' <p>', ' <br'], $text)), ENT_QUOTES | ENT_HTML5));
+    }
+
+    /**
+     * The evidence of a response changed: it has to be accepted again. Reads the status from the
+     * database, because a copy of the response in memory can be older.
+     */
+    public static function takeBackAcceptance(?int $id): void
+    {
+        // Locked, so a decision of the reviewer at the same moment is not overwritten.
+        DB::transaction(function () use ($id): void {
+            $response = $id === null ? null : static::query()->lockForUpdate()->find($id);
+
+            if ($response?->status === ResponseStatus::ACCEPTED) {
+                $response->update(['status' => ResponseStatus::RESPONDED]);
+            }
+        });
     }
 
     public function dataRequest(): BelongsTo

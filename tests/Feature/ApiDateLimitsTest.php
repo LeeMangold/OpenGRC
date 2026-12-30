@@ -82,7 +82,7 @@ class ApiDateLimitsTest extends TestCase
         $audit = Audit::factory()->create(['manager_id' => $user->id])->fresh();
 
         $this->putJson("/api/audits/{$audit->id}", [$field => '+10000-01-01'])->assertJsonValidationErrorFor($field);
-        $this->assertSame($audit->{$field}, $audit->fresh()->{$field});
+        $this->assertSame($audit->{$field}->toDateString(), $audit->fresh()->{$field}->toDateString());
     }
 
     #[Test]
@@ -145,14 +145,17 @@ class ApiDateLimitsTest extends TestCase
         $response = DataRequestResponse::factory()->create(['requestee_id' => $user->id, 'status' => ResponseStatus::ACCEPTED, 'response' => 'Accepted text, C:\\']);
         $url = "/api/data-request-responses/{$response->id}";
 
-        $this->putJson($url, ['response' => 'Other text'])->assertJsonValidationErrorFor('response');
-        $this->putJson($url, ['response' => null])->assertJsonValidationErrorFor('response');
-        $this->putJson($url, ['response' => 'Other text', 'status' => 'Accepted'])->assertJsonValidationErrorFor('response');
         $this->putJson($url, ['response' => $response->fresh()->response])->assertOk();
-        $this->assertSame('Accepted text, C:\\', $response->fresh()->response);
+        $this->putJson($url, ['response' => $response->fresh()->response, 'status' => 'Accepted'])->assertOk();
+        $this->assertSame(['Accepted text, C:\\', ResponseStatus::ACCEPTED], [$response->fresh()->response, $response->fresh()->status]);
 
-        $this->putJson($url, ['response' => 'Other text', 'status' => 'Responded'])->assertOk();
-        $this->assertSame(['Other text', ResponseStatus::RESPONDED], [$response->fresh()->response, $response->fresh()->status]);
+        // Another text is a new answer, which nobody has accepted yet.
+        foreach ([['response' => 'Other text'], ['response' => null], ['response' => 'Third text', 'status' => 'Accepted'], ['response' => 'Fourth text', 'status' => 'Pending']] as $data) {
+            $response->refresh()->update(['status' => ResponseStatus::ACCEPTED]);
+            $this->putJson($url, $data)->assertOk();
+            $status = ($data['status'] ?? null) === 'Pending' ? ResponseStatus::PENDING : ResponseStatus::RESPONDED;
+            $this->assertSame([$data['response'], $status], [$response->fresh()->response, $response->fresh()->status]);
+        }
     }
 
     #[Test]

@@ -289,7 +289,7 @@ class StoredHtmlSanitizationTest extends TestCase
         return [
             // EditAuditItem's "Request Evidence" action uses Textarea::make('details').
             'data request details' => [fn (string $text) => DataRequest::factory()->create(['details' => $text]), 'details'],
-            // AuditItemResource::form() uses Textarea::make('auditor_notes').
+            // Notes sent through the API can be plain text.
             'audit item auditor notes' => [fn (string $text) => AuditItem::factory()->create(['auditor_notes' => $text]), 'auditor_notes'],
         ];
     }

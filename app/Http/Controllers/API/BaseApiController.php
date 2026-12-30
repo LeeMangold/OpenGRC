@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 abstract class BaseApiController extends Controller
 {
@@ -163,7 +164,7 @@ abstract class BaseApiController extends Controller
 
         $validatedData = $this->validateStore($request);
 
-        $resource = $this->modelClass::create($validatedData);
+        $resource = $this->createRecord($request, $validatedData);
 
         // Load relationships if specified
         $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
@@ -196,9 +197,15 @@ abstract class BaseApiController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        $resource = $this->baseQuery()->findOrFail($id);
+        // Locked, so the record is still what the checks saw when it is saved.
+        return DB::transaction(fn (): JsonResponse => $this->updateRecord($request, $this->baseQuery()->lockForUpdate()->findOrFail($id)));
+    }
 
-        $this->authorize('update', $resource);
+    private function updateRecord(Request $request, Model $resource): JsonResponse
+    {
+
+        // A copy, so relations the policy loads do not end up in the output.
+        $this->authorizeUpdate($resource->withoutRelations());
 
         $validatedData = $this->validateUpdate($request, $resource);
 
@@ -206,7 +213,7 @@ abstract class BaseApiController extends Controller
         // so nobody can move a record to a parent they have no say over.
         $changed = $resource->withoutRelations();
         $changed->setRawAttributes([...$resource->getAttributes(), ...$validatedData]);
-        $this->authorize('update', $changed);
+        $this->authorizeUpdate($changed);
 
         $resource->update($validatedData);
 
@@ -257,6 +264,27 @@ abstract class BaseApiController extends Controller
             'message' => $this->resourceName.' restored successfully',
             'data' => $resource,
         ], JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * Whether the caller may update the record. Asked about the record as it is, and again about
+     * the record as it would be. Override it if another ability also allows the update.
+     *
+     * @throws AuthorizationException
+     */
+    protected function authorizeUpdate(Model $record): void
+    {
+        $this->authorize('update', $record);
+    }
+
+    /**
+     * Save a new record. Override it if more than the validated data is needed.
+     *
+     * @param  array<string, mixed>  $validatedData
+     */
+    protected function createRecord(Request $request, array $validatedData): Model
+    {
+        return $this->modelClass::create($validatedData);
     }
 
     /**

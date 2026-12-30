@@ -35,6 +35,7 @@ use App\Models\User;
 use App\Services\VendorRiskScoringService;
 use Database\Seeders\AssetTaxonomySeeder;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -331,7 +332,7 @@ class FieldLimitsTest extends TestCase
             ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
             ->forControl(Control::factory()->create())
             ->create();
-        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'Row', 'Assigned To' => auth()->user()->name];
+        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'Row', 'Assigned To' => auth()->user()->name, 'Assigned To ID' => auth()->id()];
         DataRequestResponse::creating(function (DataRequestResponse $response): void {
             throw_if($response->due_at->year === 2032, new RuntimeException('Refused'));
         });
@@ -355,7 +356,7 @@ class FieldLimitsTest extends TestCase
             ->create();
         $request = DataRequest::factory()->create(['audit_id' => $item->audit_id, 'details' => 'Before']);
         DataRequestResponse::factory()->create(['data_request_id' => $request->id, 'due_at' => '2030-01-15']);
-        $row = ['_ACTION' => $action, 'Audit ID' => $item->audit_id, 'Request ID' => $action === 'UPDATE' ? $request->id : null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'After', 'Assigned To' => auth()->user()->name];
+        $row = ['_ACTION' => $action, 'Audit ID' => $item->audit_id, 'Request ID' => $action === 'UPDATE' ? $request->id : null, 'Request Code' => 'IRL-1', 'Control Code' => $item->auditable->code, 'Details' => 'After', 'Assigned To' => auth()->user()->name, 'Assigned To ID' => auth()->id()];
         $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id]);
 
         foreach (['06/01/2038', '+10000-01-01', '20310115000000', 'soon', null] as $due) {
@@ -380,17 +381,147 @@ class FieldLimitsTest extends TestCase
         $row = ['Audit ID' => $audit->id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1, CTRL-2', 'Details' => 'Row', 'Assigned To' => $assignee->id, 'Due On' => '01/15/2031'];
         $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(true);
 
-        $change === 'control' ? $second->delete() : $assignee->update(['name' => 'After']);
+        $change === 'control' ? $second->delete() : $assignee->forceDelete();
 
         $page->call('save')->assertOk()->assertNoRedirect()->assertNotified();
         $this->assertSame(0, DataRequest::count());
     }
 
     #[Test]
+    public function an_evidence_request_import_follows_a_person_who_was_renamed(): void
+    {
+        [$audit, $row] = $this->importRow();
+        $assignee = User::factory()->create(['name' => 'Before']);
+        $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [[...$row, 'Assigned To' => $assignee->id]])->call('validateIrlFileData')->assertReturned(true);
+
+        $assignee->update(['name' => 'After']);
+
+        $page->call('save')->assertRedirect();
+        $this->assertSame($assignee->id, DataRequest::sole()->assigned_to_id);
+        $this->assertSame($assignee->id, DataRequestResponse::sole()->requestee_id);
+    }
+
+    #[Test]
+    #[TestWith(['CREATE', null])]
+    #[TestWith(['UPDATE', null])]
+    #[TestWith(['CREATE', 'first'])]
+    #[TestWith(['UPDATE', 'second'])]
+    public function an_evidence_request_import_tells_people_of_the_same_name_apart(string $action, ?string $deactivated): void
+    {
+        [$audit, $row] = $this->importRow();
+        $people = ['first' => User::factory()->create(['name' => 'Alex Smith']), 'second' => User::factory()->create(['name' => 'Alex Smith'])];
+        $second = $people['second']->id;
+
+        if ($action === 'UPDATE') {
+            $request = DataRequest::factory()->create(['audit_id' => $audit->id, 'assigned_to_id' => auth()->id()]);
+            DataRequestResponse::factory()->create(['data_request_id' => $request->id, 'requestee_id' => auth()->id()]);
+            $row['Request ID'] = (string) $request->id;
+        }
+
+        $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])
+            ->set('irlData', [[...$row, 'Assigned To' => (string) $second]])
+            ->call('validateIrlFileData')
+            ->assertReturned(true)
+            ->assertSet('finalData.0._ACTION', $action)
+            ->assertSee("Alex Smith (ID {$second})");
+
+        if ($deactivated !== null) {
+            $people[$deactivated]->delete();
+        }
+
+        $page->call('save')->assertRedirect();
+        $this->assertSame($second, DataRequest::sole()->assigned_to_id);
+        $this->assertSame($second, DataRequestResponse::sole()->requestee_id);
+    }
+
+    #[Test]
+    public function an_evidence_request_import_only_accepts_the_exact_id_of_a_person(): void
+    {
+        [$audit, $row] = $this->importRow();
+        $id = auth()->id();
+
+        foreach (["{$id}abc", " {$id}", "0{$id}", '', 'Alex Smith', null] as $value) {
+            Livewire::test(ImportIrl::class, ['record' => $audit->id])
+                ->set('irlData', [[...$row, 'Assigned To' => $value]])
+                ->call('validateIrlFileData')
+                ->assertOk()
+                ->assertReturned(false)
+                ->assertSet('finalData.0._ACTION', 'ERROR');
+        }
+    }
+
+    #[Test]
+    public function an_evidence_request_import_refuses_a_code_that_two_items_have(): void
+    {
+        [$audit, $row] = $this->importRow();
+        $page = Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(true);
+
+        // Codes are only unique within a standard.
+        AuditItem::factory()->for($audit)->forControl(Control::factory()->create(['code' => $row['Control Code']]))->create();
+
+        $page->call('save')->assertOk()->assertNoRedirect()->assertNotified(
+            Notification::make()
+                ->title('Nothing was imported, because the file has invalid rows.')
+                ->body('More than one item of this audit has the code CTRL-1.')
+                ->danger()
+        );
+        $this->assertSame(0, DataRequest::count());
+
+        Livewire::test(ImportIrl::class, ['record' => $audit->id])
+            ->set('irlData', [$row])
+            ->call('validateIrlFileData')
+            ->assertReturned(false)
+            ->assertSet('error_string', 'Row 0: more than one item of this audit has the code(s): CTRL-1');
+    }
+
+    #[Test]
+    public function an_evidence_request_import_does_not_mix_up_codes_that_look_like_numbers(): void
+    {
+        [$audit, $row] = $this->importRow('1.1');
+        $row = [...$row, 'Control Code' => '1.10'];
+        Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(false);
+
+        $item = AuditItem::factory()->for($audit)->forControl(Control::factory()->create(['code' => '1.10']))->create();
+
+        Livewire::test(ImportIrl::class, ['record' => $audit->id])->set('irlData', [$row])->call('validateIrlFileData')->assertReturned(true)->call('save')->assertRedirect();
+        $this->assertSame([$item->id], DataRequest::sole()->auditItems->modelKeys());
+    }
+
+    #[Test]
+    public function an_evidence_request_import_does_not_match_an_item_without_a_subject(): void
+    {
+        [$audit, $row] = $this->importRow();
+        AuditItem::factory()->for($audit)->create(['auditable_id' => null, 'auditable_type' => null]);
+
+        Livewire::test(ImportIrl::class, ['record' => $audit->id])
+            ->set('irlData', [[...$row, 'Control Code' => '']])
+            ->call('validateIrlFileData')
+            ->assertReturned(false);
+    }
+
+    /**
+     * An audit that the current user manages, with one control, and a row of the file for it.
+     *
+     * @return array{Audit, array<string, mixed>}
+     */
+    private function importRow(string $code = 'CTRL-1'): array
+    {
+        $this->actAsUserWith('List Audits', 'Read Audits', 'Update Audits', 'Create DataRequests', 'Update DataRequests');
+        $audit = Audit::factory()->inProgress()->create(['audit_type' => 'standards', 'manager_id' => auth()->id()]);
+        AuditItem::factory()->for($audit)->forControl(Control::factory()->create(['code' => $code]))->create();
+
+        return [$audit, ['Audit ID' => $audit->id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => $code, 'Details' => 'Row', 'Assigned To' => auth()->id(), 'Due On' => '01/15/2031']];
+    }
+
+    #[Test]
     #[TestWith(['Control Code', ['CTRL-1']])]
     #[TestWith(['Control Code', 'CTRL-1, GONE'])]
     #[TestWith(['Control Code', 'GONE'])]
-    #[TestWith(['Assigned To', 'Somebody who left'])]
+    #[TestWith(['Assigned To ID', 999999])]
+    #[TestWith(['Assigned To ID', '1abc'])]
+    #[TestWith(['Assigned To ID', ''])]
+    #[TestWith(['Assigned To ID', [1]])]
+    #[TestWith(['Assigned To ID', null, true])]
     #[TestWith(['Request Code', self::TOO_LONG])]
     #[TestWith(['Due On', ['01/15/2031']])]
     #[TestWith(['Due On', null, true])]
@@ -402,7 +533,7 @@ class FieldLimitsTest extends TestCase
             ->for(Audit::factory()->inProgress()->state(['audit_type' => 'standards', 'manager_id' => auth()->id()]))
             ->forControl(Control::factory()->create(['code' => 'CTRL-1']))
             ->create();
-        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1', 'Details' => 'Row', 'Assigned To' => auth()->user()->name, 'Due On' => '01/15/2031'];
+        $row = ['_ACTION' => 'CREATE', 'Audit ID' => $item->audit_id, 'Request ID' => null, 'Request Code' => 'IRL-1', 'Control Code' => 'CTRL-1', 'Details' => 'Row', 'Assigned To' => auth()->user()->name, 'Assigned To ID' => auth()->id(), 'Due On' => '01/15/2031'];
         $changed = $remove ? array_diff_key($row, [$field => true]) : [...$row, $field => $value];
         $page = Livewire::test(ImportIrl::class, ['record' => $item->audit_id]);
 

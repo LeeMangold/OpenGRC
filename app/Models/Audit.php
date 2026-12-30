@@ -6,6 +6,7 @@ use Aliziodev\LaravelTaxonomy\Traits\HasTaxonomy;
 use App\Enums\WorkflowStatus;
 use App\Mcp\Traits\HasMcpSupport;
 use Eloquent;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,8 +25,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $title
  * @property string $description
  * @property WorkflowStatus $status
- * @property Carbon|null $start_date
- * @property Carbon|null $end_date
+ * @property Carbon $start_date
+ * @property Carbon $end_date
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -79,7 +80,34 @@ class Audit extends Model
     protected $casts = [
         'controls' => 'array',
         'status' => WorkflowStatus::class,
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
     ];
+
+    /**
+     * @return Attribute<Carbon|null, mixed>
+     */
+    protected function startDate(): Attribute
+    {
+        return $this->storedAsDate();
+    }
+
+    /**
+     * @return Attribute<Carbon|null, mixed>
+     */
+    protected function endDate(): Attribute
+    {
+        return $this->storedAsDate();
+    }
+
+    /**
+     * A cast with a format of its own only applies when the value is read. MySQL refuses a date
+     * that is stored as it was written, such as "January 15, 2031".
+     */
+    private function storedAsDate(): Attribute
+    {
+        return Attribute::set(fn (mixed $value): mixed => blank($value) ? $value : $this->asDateTime($value)->format('Y-m-d'));
+    }
 
     /**
      * Get the audit items for the audit.

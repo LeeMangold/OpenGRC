@@ -7,6 +7,7 @@ use App\Models\Audit;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
+use Illuminate\Support\Carbon;
 
 class AuditExporter extends Exporter
 {
@@ -27,8 +28,10 @@ class AuditExporter extends Exporter
             ExportColumn::make('manager.name')
                 ->label('Manager'),
             ExportColumn::make('start_date')
+                ->formatStateUsing(fn (?Carbon $state): ?string => $state?->toDateString())
                 ->label('Start Date'),
             ExportColumn::make('end_date')
+                ->formatStateUsing(fn (?Carbon $state): ?string => $state?->toDateString())
                 ->label('End Date'),
             ExportColumn::make('description')
                 ->label('Description'),

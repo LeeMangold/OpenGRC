@@ -70,6 +70,15 @@ class DataRequestResponsePolicy
         return $dataRequestResponse->requestee_id === $user->id;
     }
 
+    /**
+     * Judging a response, moving its due date or giving it to someone else is for those who may
+     * change the request. The answer itself stays with the requestee, see update().
+     */
+    public function review(User $user, DataRequestResponse $dataRequestResponse): bool
+    {
+        return $dataRequestResponse->dataRequest !== null && $user->can('update', $dataRequestResponse->dataRequest);
+    }
+
     public function delete(User $user): bool
     {
         return $user->can('Delete '.Str::plural(class_basename($this->model)));

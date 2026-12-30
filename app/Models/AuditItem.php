@@ -28,6 +28,17 @@ class AuditItem extends Model
     protected $fillable = ['audit_id', 'user_id', 'auditable_id', 'auditable_type', 'auditor_notes', 'status', 'effectiveness', 'applicability'];
 
     /**
+     * The defaults of the columns are not all values of the enums below.
+     *
+     * @var array<string, string>
+     */
+    protected $attributes = [
+        'status' => WorkflowStatus::NOTSTARTED->value,
+        'effectiveness' => Effectiveness::UNKNOWN->value,
+        'applicability' => Applicability::UNKNOWN->value,
+    ];
+
+    /**
      * MCP configuration overrides. A polymorphic relation is only loaded when the models
      * it can point at are declared, because each one is authorized for the caller.
      *
@@ -76,6 +87,15 @@ class AuditItem extends Model
     public function auditable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * Whether a data request asks for evidence of this item, in either of the two places that link them.
+     */
+    public function hasDataRequests(): bool
+    {
+        return $this->dataRequests()->exists()
+            || $this->belongsToMany(DataRequest::class, 'audit_item_data_request')->exists();
     }
 
     public function dataRequests(): HasMany

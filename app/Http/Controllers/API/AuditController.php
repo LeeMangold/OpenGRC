@@ -8,6 +8,8 @@ use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class AuditController extends BaseApiController
 {
@@ -91,24 +93,39 @@ class AuditController extends BaseApiController
             'description' => 'nullable|string',
             'audit_type' => 'required|string|in:controls,implementations',
             'status' => 'nullable|string',
-            'start_date' => 'nullable|'.ColumnRange::DATE_RULES,
-            'end_date' => 'nullable|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
+            'start_date' => 'required|'.ColumnRange::DATE_RULES,
+            'end_date' => 'required|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
             'manager_id' => 'nullable|exists:users,id',
             'sid' => 'nullable|exists:standards,id',
         ]);
     }
 
+    /**
+     * @param  Audit  $resource
+     */
     protected function validateUpdate(Request $request, Model $resource): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'audit_type' => 'sometimes|string|in:controls,implementations',
             'status' => 'nullable|string',
-            'start_date' => 'nullable|'.ColumnRange::DATE_RULES,
-            'end_date' => 'nullable|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
+            'start_date' => 'sometimes|'.ColumnRange::DATE_RULES,
+            'end_date' => 'sometimes|'.ColumnRange::DATE_RULES,
             'manager_id' => 'nullable|exists:users,id',
             'sid' => 'nullable|exists:standards,id',
         ]);
+
+        // Either date can come alone, so compare them the way they would be stored.
+        $changed = (new Audit)->forceFill([
+            'start_date' => $validated['start_date'] ?? $resource->start_date,
+            'end_date' => $validated['end_date'] ?? $resource->end_date,
+        ]);
+
+        if (Arr::hasAny($validated, ['start_date', 'end_date']) && $changed->end_date?->lt($changed->start_date)) {
+            throw ValidationException::withMessages(['end_date' => 'The end date must be a date after or equal to the start date.']);
+        }
+
+        return $validated;
     }
 }

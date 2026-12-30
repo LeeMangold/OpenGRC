@@ -201,6 +201,8 @@ GET /api/controls/1?with=standard,implementations
 
 **Relations:** `manager`, `standard`, `auditItems`
 
+`start_date` and `end_date` are required, and are returned as `YYYY-MM-DD`. The end date cannot be before the start date, also when an update sends only one of them.
+
 **Special Parameters:**
 - `with_details=true` - Load all related audit items with full details
 
@@ -213,9 +215,17 @@ GET /api/controls/1?with=standard,implementations
 - `GET /api/audit-items/{id}` - Get a specific audit item
 - `PUT /api/audit-items/{id}` - Update an audit item
 - `DELETE /api/audit-items/{id}` - Delete an audit item
-- `POST /api/audit-items/{id}/restore` - Restore a soft-deleted audit item
 
-**Searchable Fields:** `notes`
+**Searchable Fields:** `auditor_notes`
+
+**Writable Fields:** `audit_id`, `auditable_type`, `auditable_id`, `user_id`, `status`, `effectiveness`, `applicability`, `auditor_notes`
+
+- `audit_id`, `auditable_type` and `auditable_id` are required to create an item. `auditable_type` is `App\Models\Control` or `App\Models\Implementation`.
+- `status`: `Not Started`, `In Progress`, `Completed` or `Unknown`. The default is `Not Started`.
+- `effectiveness`: `Effective`, `Partially Effective`, `Not Effective` or `Not Assessed`. The default is `Not Assessed`.
+- `applicability`: `Applicable`, `Not Applicable`, `Partially Applicable` or `Unknown`. The default is `Unknown`.
+
+Besides the permission, creating, changing or deleting an item takes a place on the audit team: the manager or a member of the audit. Moving an item to another audit takes a place on both teams.
 
 **Relations:** `audit`, `auditable`, `dataRequests`
 
@@ -302,7 +312,19 @@ GET /api/controls/1?with=standard,implementations
 - `PUT /api/data-requests/{id}` - Update a data request
 - `DELETE /api/data-requests/{id}` - Delete a data request
 
-**Searchable Fields:** `request_text`
+**Searchable Fields:** `details`, `code`
+
+**Writable Fields:**
+- `audit_id` - required, unless `audit_item_id` is given
+- `audit_item_id` - optional, an item of the same audit
+- `assigned_to_id` - required, an active user
+- `details` - required
+- `code` - optional, `Request-{id}` by default
+- `status` - `Pending` (default), `Responded`, `Accepted` or `Rejected`
+
+`created_by_id` is always the caller. Creating, updating or deleting a request takes the permission and a place on the audit team (the audit's manager or a member). A request can only be moved to an audit where the caller is on the team too.
+
+Creating a request does not ask anyone for a response. Create a data request response for that.
 
 **Relations:** `audit`, `auditItem`, `responses`
 
@@ -320,9 +342,13 @@ GET /api/controls/1?with=standard,implementations
 
 **Searchable Fields:** `response`
 
-**Writable Fields:** `data_request_id`, `requestee_id`, `response`, `status`, `due_at`
+**Writable Fields:** `data_request_id` (on creation only), `requestee_id` (an active user), `response`, `status`, `due_at`
 
-Creating a response, reviewing it or changing its `due_at` takes the right to update the data request.
+Creating a response takes the right to update the data request. Who may change a response:
+- The requestee changes `response`, and sets `status` to `Pending` or `Responded`.
+- A reviewer, who may update the data request, changes `status`, `due_at` and `requestee_id`, but not the `response` of someone else. A new requestee sets the status to `Pending`, unless the call names another one.
+
+An acceptance is for what was accepted. When the text, an attachment or a linked policy of an `Accepted` response changes, its status becomes `Responded`, even if the call says `Accepted`.
 
 **Relations:** `dataRequest`, `requestee`
 
@@ -336,7 +362,16 @@ Creating a response, reviewing it or changing its `due_at` takes the right to up
 - `PUT /api/file-attachments/{id}` - Update a file attachment
 - `DELETE /api/file-attachments/{id}` - Delete a file attachment
 
-**Searchable Fields:** `filename`, `original_filename`
+**Searchable Fields:** `file_name`, `description`
+
+**Writable Fields:**
+- `file` - required, the upload itself, at most 10 MB
+- `description` - required, at most 1024 characters
+- `data_request_response_id` or `audit_id` - exactly one of them
+
+Create an attachment with a `multipart/form-data` request. The server sets `file_path`, `file_name`, `file_size` and `uploaded_by`, and refuses a request that contains them. Only `description` can be changed later.
+
+Besides the permission to create attachments, a file for a response takes the right to answer or review that response, and a file for an audit takes a place on its team. Changing the attachments of an accepted response takes the acceptance back.
 
 ## Response Formats
 
@@ -501,6 +536,17 @@ curl -X DELETE "https://your-domain.com/api/risks/3" \
 curl -X POST "https://your-domain.com/api/controls/7/restore" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Accept: application/json"
+```
+
+### Attach a File to a Data Request Response
+
+```bash
+curl -X POST "https://your-domain.com/api/file-attachments" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Accept: application/json" \
+  -F "file=@firewall-rules.pdf" \
+  -F "description=Firewall rules, exported today" \
+  -F "data_request_response_id=12"
 ```
 
 ## Security Best Practices

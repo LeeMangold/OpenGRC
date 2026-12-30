@@ -203,8 +203,10 @@ class AuditResource extends Resource
                                 ? ($record->manager->trashed() ? $record->manager->name.' (Deactivated)' : $record->manager->name)
                                 : 'Unassigned'),
                         TextEntry::make('start_date')
+                            ->date('Y-m-d')
                             ->label(__('audit.table.columns.start_date')),
                         TextEntry::make('end_date')
+                            ->date('Y-m-d')
                             ->label(__('audit.table.columns.end_date')),
                         TextEntry::make('taxonomies')
                             ->label('Department')
