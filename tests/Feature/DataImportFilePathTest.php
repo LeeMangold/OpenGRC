@@ -31,6 +31,7 @@ use Modules\DataManager\Services\ExportService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -329,7 +330,7 @@ class DataImportFilePathTest extends TestCase
      */
     protected function export(string $entity, string $table): string
     {
-        return app(ExportService::class)->export($entity, Schema::getColumnListing($table));
+        return app(ExportService::class)->export(User::factory()->create()->assignRole(Role::findOrCreate('Super Admin', 'web')), $entity, Schema::getColumnListing($table));
     }
 
     #[Test]

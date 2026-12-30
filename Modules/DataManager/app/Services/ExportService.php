@@ -2,46 +2,47 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use League\Csv\Writer;
 
 class ExportService
 {
     public function __construct(
-        protected EntityRegistry $entityRegistry,
         protected SchemaInspector $schemaInspector,
         protected EnumResolver $enumResolver,
-        protected RelationshipResolver $relationshipResolver
+        protected RelationshipResolver $relationshipResolver,
+        protected ExportAccess $access
     ) {}
 
     /**
-     * Export records to CSV string.
+     * Export the records the user may read to CSV string.
      *
      * @param  array<string>  $selectedFields
      * @param  array<string>  $selectedRelationships  Many-to-many relationship names
+     *
+     * @throws AuthorizationException when the user may not export the entity
      */
     public function export(
+        ?User $user,
         string $entityKey,
         array $selectedFields,
         array $selectedRelationships = [],
         bool $includeHeaders = true
     ): string {
-        $modelClass = $this->entityRegistry->getModel($entityKey);
+        $query = $this->access->query($user, $entityKey);
+        $fields = $this->schemaInspector->getExportableFields($query->getModel()::class, true);
 
-        if (! $modelClass) {
-            throw new \InvalidArgumentException("Unknown entity: {$entityKey}");
-        }
-
-        $fields = $this->schemaInspector->getFields($modelClass);
-        $query = $modelClass::query();
+        $this->refuseUnknown($selectedFields, $fields);
+        $this->refuseUnknown($selectedRelationships, $this->access->relationships($user, $entityKey));
 
         // Eager load selected many-to-many relationships
         if (! empty($selectedRelationships)) {
             $query->with($selectedRelationships);
         }
 
-        $records = $query->get();
+        $records = $query->get()->filter(fn (Model $record): bool => $this->access->allowsRecord($user, $record));
 
         $csv = Writer::createFromString();
 
@@ -61,59 +62,28 @@ class ExportService
     }
 
     /**
-     * Export with chunking for large datasets.
+     * Count the records of an entity the user may export.
      *
-     * @param  array<string>  $selectedFields
-     * @param  array<string>  $selectedRelationships
+     * @throws AuthorizationException when the user may not export the entity
      */
-    public function exportChunked(
-        string $entityKey,
-        array $selectedFields,
-        array $selectedRelationships = [],
-        ?string $filePath = null,
-        int $chunkSize = 1000
-    ): string {
-        $modelClass = $this->entityRegistry->getModel($entityKey);
-
-        if (! $modelClass) {
-            throw new \InvalidArgumentException("Unknown entity: {$entityKey}");
-        }
-
-        $fields = $this->schemaInspector->getFields($modelClass);
-
-        // Create file or memory stream
-        $filePath = $filePath ?? sys_get_temp_dir().'/export_'.uniqid().'.csv';
-        $csv = Writer::createFromPath($filePath, 'w+');
-
-        // Add headers
-        $headers = $this->buildHeaders($fields, $selectedFields, $selectedRelationships);
-        $csv->insertOne($headers);
-
-        // Process in chunks
-        $modelClass::query()
-            ->with($selectedRelationships)
-            ->chunk($chunkSize, function (Collection $records) use ($csv, $fields, $selectedFields, $selectedRelationships) {
-                foreach ($records as $record) {
-                    $row = $this->buildRow($record, $fields, $selectedFields, $selectedRelationships);
-                    $csv->insertOne($row);
-                }
-            });
-
-        return $filePath;
+    public function getRecordCount(?User $user, string $entityKey): int
+    {
+        return $this->access->query($user, $entityKey)->count();
     }
 
     /**
-     * Get record count for an entity.
+     * Refuse a name that is not offered. The names come from the browser.
+     *
+     * @param  array<mixed>  $names
+     * @param  array<string, array>  $offered
      */
-    public function getRecordCount(string $entityKey): int
+    protected function refuseUnknown(array $names, array $offered): void
     {
-        $modelClass = $this->entityRegistry->getModel($entityKey);
-
-        if (! $modelClass) {
-            return 0;
+        foreach ($names as $name) {
+            if (! is_string($name) || ! isset($offered[$name])) {
+                throw new \InvalidArgumentException('One of the selected columns cannot be exported.');
+            }
         }
-
-        return $modelClass::query()->count();
     }
 
     /**

@@ -50,6 +50,13 @@ class Survey extends Model
         'risk_score_calculated_at',
     ];
 
+    /**
+     * Kept out of API responses, form state, exports and imports.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['access_token'];
+
     protected $casts = [
         'status' => SurveyStatus::class,
         'type' => SurveyType::class,

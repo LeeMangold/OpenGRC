@@ -75,7 +75,7 @@ class SchemaInspector
     }
 
     /**
-     * Get importable fields (includes id for upsert, excludes timestamps).
+     * Get importable fields (includes id for upsert, excludes hidden fields and timestamps).
      *
      * @param  class-string<Model>  $modelClass
      */
@@ -86,6 +86,11 @@ class SchemaInspector
                 // Include primary key for upsert operations
                 if ($field['is_primary']) {
                     return true;
+                }
+
+                // Skip hidden fields, such as a token that gives access
+                if ($field['is_hidden']) {
+                    return false;
                 }
 
                 // Skip timestamps - auto-managed

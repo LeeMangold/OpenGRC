@@ -2,6 +2,7 @@
 
 namespace Modules\DataManager\Filament\Admin\Pages;
 
+use App\Models\User;
 use Filament\Actions\Concerns\HasWizard;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Placeholder;
@@ -16,7 +17,9 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 use Modules\DataManager\Services\EntityRegistry;
+use Modules\DataManager\Services\ExportAccess;
 use Modules\DataManager\Services\ExportService;
 use Modules\DataManager\Services\SchemaInspector;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -51,7 +54,15 @@ class Export extends Page
 
     public ?bool $include_timestamps = false;
 
+    #[Locked]
     public ?int $record_count = null;
+
+    protected function exporter(): ?User
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? $user : null;
+    }
 
     public function mount(): void
     {
@@ -70,7 +81,7 @@ class Export extends Page
                         Select::make('entity_type')
                             ->label('Entity Type')
                             ->placeholder('Select an entity to export...')
-                            ->options(fn () => app(EntityRegistry::class)->getGroupedOptions())
+                            ->options(fn () => app(EntityRegistry::class)->getGroupedOptions(app(ExportAccess::class)->entityKeys($this->exporter())))
                             ->required()
                             ->searchable()
                             ->live()
@@ -79,19 +90,17 @@ class Export extends Page
                                 $this->selected_relationships = [];
                                 $this->record_count = null;
 
-                                if ($state) {
-                                    $this->record_count = app(ExportService::class)->getRecordCount($state);
+                                if ($state && app(ExportAccess::class)->allows($this->exporter(), $state)) {
+                                    $this->record_count = app(ExportService::class)->getRecordCount($this->exporter(), $state);
                                 }
                             }),
 
                         Placeholder::make('record_info')
                             ->label('')
-                            ->visible(fn (Get $get) => $get('entity_type') !== null)
-                            ->content(function (Get $get) {
-                                $count = $this->record_count ?? 0;
-
+                            ->visible(fn () => $this->record_count !== null)
+                            ->content(function () {
                                 return new HtmlString("<div class=\"text-sm text-gray-600 dark:text-gray-400\">
-                                    <span class=\"font-semibold\">{$count}</span> records available for export
+                                    <span class=\"font-semibold\">{$this->record_count}</span> records available for export
                                 </div>");
                             }),
                     ]),
@@ -112,7 +121,7 @@ class Export extends Page
 
                                 CheckboxList::make('selected_fields')
                                     ->label('Fields')
-                                    ->options(fn (Get $get) => $this->getFieldOptions($get('entity_type'), $get('include_timestamps')))
+                                    ->options(fn (Get $get) => $this->getFieldOptions($get('entity_type'), (bool) $get('include_timestamps')))
                                     ->columns(3)
                                     ->bulkToggleable()
                                     ->required(),
@@ -144,7 +153,7 @@ class Export extends Page
                                 $relationships = $get('selected_relationships') ?? [];
 
                                 $entityLabel = $entityType
-                                    ? (app(EntityRegistry::class)->get($entityType)['label'] ?? $entityType)
+                                    ? (app(EntityRegistry::class)->get($entityType)['label'] ?? 'Not selected')
                                     : 'Not selected';
                                 $fieldCount = is_array($fields) ? count($fields) : 0;
                                 $relCount = is_array($relationships) ? count($relationships) : 0;
@@ -173,15 +182,11 @@ class Export extends Page
 
     protected function getFieldOptions(?string $entityType, bool $includeTimestamps = false): array
     {
-        if (! $entityType) {
+        if (! $entityType || ! app(ExportAccess::class)->allows($this->exporter(), $entityType)) {
             return [];
         }
 
         $modelClass = app(EntityRegistry::class)->getModel($entityType);
-        if (! $modelClass) {
-            return [];
-        }
-
         $fields = app(SchemaInspector::class)->getExportableFields($modelClass, $includeTimestamps);
 
         return collect($fields)
@@ -206,14 +211,7 @@ class Export extends Page
             return [];
         }
 
-        $modelClass = app(EntityRegistry::class)->getModel($entityType);
-        if (! $modelClass) {
-            return [];
-        }
-
-        $relationships = app(SchemaInspector::class)->getManyToManyRelationships($modelClass);
-
-        return collect($relationships)
+        return collect(app(ExportAccess::class)->relationships($this->exporter(), $entityType))
             ->mapWithKeys(fn ($rel) => [$rel['name'] => $rel['label'].' IDs'])
             ->toArray();
     }
@@ -238,6 +236,7 @@ class Export extends Page
         try {
             $exportService = app(ExportService::class);
             $csvContent = $exportService->export(
+                $this->exporter(),
                 $entityType,
                 $selectedFields,
                 $selectedRelationships,
