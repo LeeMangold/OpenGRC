@@ -29,6 +29,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -296,10 +298,7 @@ class DataRequestResponseResource extends Resource
                             ->schema([
                                 Select::make('policy_id')
                                     ->label('Policy')
-                                    ->options(fn () => Policy::query()
-                                        ->select(['id', 'code', 'name'])
-                                        ->get()
-                                        ->mapWithKeys(fn ($p) => [$p->id => "({$p->code}) {$p->name}"]))
+                                    ->options(fn (?Model $record): array => self::policyOptions($record instanceof DataRequestResponsePolicy ? $record : null))
                                     ->searchable()
                                     ->required()
                                     ->preload(),
@@ -323,6 +322,22 @@ class DataRequestResponseResource extends Resource
                             ->dehydrated(false),
                     ]),
             ]);
+    }
+
+    /**
+     * The policies that can be attached. An attachment also offers the policy it already has when
+     * that one is in the trash, so that the rest of the response can still be saved.
+     *
+     * @return array<int, string>
+     */
+    private static function policyOptions(?DataRequestResponsePolicy $attachment): array
+    {
+        return Policy::withTrashed()
+            ->select(['id', 'code', 'name', 'deleted_at'])
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhere('id', $attachment?->getOriginal('policy_id')))
+            ->get()
+            ->mapWithKeys(fn (Policy $policy): array => [$policy->id => "({$policy->code}) {$policy->name}".($policy->trashed() ? ' (Deleted)' : '')])
+            ->all();
     }
 
     /**
