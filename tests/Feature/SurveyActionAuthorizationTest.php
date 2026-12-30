@@ -302,6 +302,28 @@ class SurveyActionAuthorizationTest extends TestCase
     }
 
     /**
+     * The page stays open for hours, and the survey can be opened for answers again in the meantime.
+     */
+    #[Test]
+    #[DataProvider('scoringMethods')]
+    public function a_survey_that_was_opened_again_is_not_scored(string $method): void
+    {
+        $survey = self::survey(SurveyStatus::PENDING_SCORING);
+        $field = 'score_'.$survey->answers()->sole()->id;
+        $this->actingAs($this->regularUser([...self::READ_SURVEYS, 'Update Surveys']));
+        $page = Livewire::test(ScoreSurvey::class, ['record' => $survey->id])->assertOk();
+        Survey::whereKey($survey->id)->update(['status' => SurveyStatus::IN_PROGRESS]);
+
+        $page->set("data.$field", '100')->call($method)
+            ->assertNotified('Survey not ready for scoring')
+            ->assertRedirect();
+
+        $this->assertSame(40, $survey->answers()->sole()->manual_score);
+        $this->assertSame(SurveyStatus::IN_PROGRESS, $survey->fresh()->status);
+        $this->assertSame($survey->risk_score, $survey->fresh()->risk_score);
+    }
+
+    /**
      * @return array<string, array{string}>
      */
     public static function scoringMethods(): array

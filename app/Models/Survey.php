@@ -195,6 +195,9 @@ class Survey extends Model
         ]));
     }
 
+    /**
+     * @return BelongsTo<SurveyTemplate, $this>
+     */
     public function template(): BelongsTo
     {
         // A survey keeps the questions of a template that was deleted later.
