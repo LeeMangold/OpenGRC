@@ -199,6 +199,53 @@ class McpPermissionTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('tools')]
+    public function a_refused_deletion_is_not_reported_as_done(string $tool): void
+    {
+        $user = $this->userWithPermissions(Permission::where('guard_name', 'web')->pluck('name')->all());
+        [, $arguments] = $this->cases($tool, $user)['delete'];
+        self::MODELS[$tool]::deleting(fn (): bool => false);
+
+        $result = $this->callTool($user, $tool, ['action' => 'delete', ...$arguments], succeeds: false);
+
+        $this->assertStringContainsString('cannot be deleted', $result['error']);
+        $this->assertNotNull(self::MODELS[$tool]::find($arguments['id']));
+    }
+
+    #[Test]
+    public function a_checklist_template_that_has_checklists_is_not_deleted(): void
+    {
+        $template = $this->template(SurveyTemplateStatus::ACTIVE);
+        $this->checklist($template, []);
+        $user = $this->userWithPermissions(['Delete ChecklistTemplates', 'Delete SurveyTemplates']);
+
+        $result = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'delete', 'id' => $template->id, 'confirm' => true], succeeds: false);
+
+        $this->assertStringContainsString('cannot be deleted', $result['error']);
+        $this->assertNotNull($template->fresh());
+    }
+
+    #[Test]
+    public function a_writer_who_may_not_read_a_checklist_gets_no_related_records(): void
+    {
+        $assignee = User::factory()->create();
+        $template = $this->template(SurveyTemplateStatus::ACTIVE);
+        $template->update(['default_assignee_id' => $assignee->id]);
+        $checklist = $this->checklist($template, ['assigned_to_id' => $assignee->id]);
+        $write = ['Update Checklists', 'Update Surveys', 'Update ChecklistTemplates', 'Update SurveyTemplates'];
+
+        foreach ([[[], null], [['Read Surveys', 'Read SurveyTemplates'], $assignee->name]] as [$read, $name]) {
+            $user = $this->userWithPermissions([...$write, ...$read]);
+            $changed = $this->callTool($user, 'ManageChecklist', ['action' => 'update', 'id' => $checklist->id, 'data' => ['title' => 'Changed']])['checklist'];
+            $changedTemplate = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'update', 'id' => $template->id, 'data' => ['title' => 'Changed']])['checklist_template'];
+
+            $this->assertSame($name, $changed['assigned_to']['name'] ?? null);
+            $this->assertSame($name === null, $changed['template'] === null);
+            $this->assertSame($name, $changedTemplate['default_assignee']['name'] ?? null);
+        }
+    }
+
+    #[Test]
     public function a_permission_on_another_guard_counts_for_nothing_and_is_kept(): void
     {
         $role = Role::create(['name' => 'Made for MCP', 'guard_name' => 'api']);
@@ -348,10 +395,7 @@ class McpPermissionTest extends TestCase
     private function checklistCases(User $user): array
     {
         $template = $this->template(SurveyTemplateStatus::ACTIVE);
-        [$read, $changed, $deleted, $approved] = array_map(fn (): Survey => Survey::create([
-            'survey_template_id' => $template->id, 'type' => SurveyType::INTERNAL_CHECKLIST, 'title' => 'Checklist',
-            'status' => SurveyStatus::COMPLETED, 'created_by_id' => $template->created_by_id, 'approver_id' => $user->id,
-        ]), range(1, 4));
+        [$read, $changed, $deleted, $approved] = array_map(fn (): Survey => $this->checklist($template, ['approver_id' => $user->id]), range(1, 4));
 
         return [
             'list' => [['List Checklists', 'List Surveys'], [], fn (array $result): bool => in_array($read->id, array_column($result['checklists'], 'id'), true)],
@@ -377,6 +421,17 @@ class McpPermissionTest extends TestCase
             'update' => [['Update ChecklistTemplates', 'Update SurveyTemplates'], ['id' => $changed->id, 'data' => ['title' => 'Changed']], fn (): bool => $changed->fresh()?->title === 'Changed'],
             'delete' => [['Delete ChecklistTemplates', 'Delete SurveyTemplates'], ['id' => $deleted->id, 'confirm' => true], fn (): bool => SurveyTemplate::find($deleted->id) === null],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function checklist(SurveyTemplate $template, array $attributes): Survey
+    {
+        return Survey::create([
+            'survey_template_id' => $template->id, 'type' => SurveyType::INTERNAL_CHECKLIST, 'title' => 'Checklist',
+            'status' => SurveyStatus::COMPLETED, 'created_by_id' => $template->created_by_id, ...$attributes,
+        ]);
     }
 
     private function template(SurveyTemplateStatus $status): SurveyTemplate
