@@ -848,10 +848,7 @@ class AuditActionAuthorizationTest extends TestCase
         $item = self::item();
         $user = $this->regularUser();
 
-        // The endpoint looks permissions up under its own guard, where nothing is seeded.
-        foreach (['Update AuditItems', 'Delete AuditItems'] as $permission) {
-            $user->givePermissionTo(Permission::findOrCreate($permission, 'api'));
-        }
+        $user->givePermissionTo('Update AuditItems', 'Delete AuditItems');
 
         Passport::actingAs($user, ['mcp:use']);
 

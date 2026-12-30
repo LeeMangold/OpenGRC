@@ -2,21 +2,29 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ChecklistApprovalRefusal;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Exceptions\ChecklistApprovalRefusedException;
+use App\Mcp\Traits\AuthorizesChecklists;
 use App\Mcp\Traits\AuthorizesRelations;
+use App\Mcp\Traits\ReadsEmptyText;
+use App\Mcp\Traits\ReportsFailures;
 use App\Models\Survey;
+use App\Models\User;
 use App\Services\RelationAuthorizer;
 use App\Support\ColumnRange;
-use Exception;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Throwable;
 
 /**
  * Tool for managing Checklist entities.
@@ -26,7 +34,10 @@ use Laravel\Mcp\Server\Tool;
  */
 class ManageChecklistTool extends Tool
 {
+    use AuthorizesChecklists;
     use AuthorizesRelations;
+    use ReadsEmptyText;
+    use ReportsFailures;
 
     protected string $name = 'ManageChecklist';
 
@@ -46,33 +57,19 @@ class ManageChecklistTool extends Tool
         'approve' => 'Update',
     ];
 
-    protected function getPermissionName(string $action): string
+    /** What formatListItem() shows. */
+    private const LIST_RELATIONS = ['template', 'assignedTo', 'approver', 'latestApproval'];
+
+    /**
+     * Only the designated approver approves, see Survey::approvalRefusal().
+     *
+     * @return list<string>
+     */
+    private function permissionsFor(string $action): array
     {
-        return "{$action} Checklists";
-    }
+        $verb = self::ACTION_PERMISSION_MAP[$action];
 
-    protected function authorize(Request $request, string $action): ?Response
-    {
-        $user = $request->user();
-
-        if (! $user) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Authentication required.',
-            ], JSON_PRETTY_PRINT));
-        }
-
-        $permission = $this->getPermissionName($action);
-
-        if (! $user->can($permission)) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => "You do not have permission to {$action} checklists.",
-                'required_permission' => $permission,
-            ], JSON_PRETTY_PRINT));
-        }
-
-        return null;
+        return $action === 'approve' ? ["{$verb} Checklists"] : ["{$verb} Checklists", "{$verb} Surveys"];
     }
 
     public function handle(Request $request): Response
@@ -85,10 +82,27 @@ class ManageChecklistTool extends Tool
             'confirm' => 'nullable|boolean',
         ]);
 
-        $action = $validated['action'];
-        $permissionAction = self::ACTION_PERMISSION_MAP[$action];
+        if (isset($validated['data'])) {
+            $validated['data'] = $this->withoutEmptyText($validated['data']);
+        }
 
-        if ($error = $this->authorize($request, $permissionAction)) {
+        $action = $validated['action'];
+
+        if (! $request->user()) {
+            return Response::text((string) json_encode([
+                'success' => false,
+                'error' => 'Authentication required.',
+            ], JSON_PRETTY_PRINT));
+        }
+
+        $error = $this->refuseWithout($request, $this->permissionsFor($action), self::ACTION_PERMISSION_MAP[$action].' checklists')
+            ?? match ($action) {
+                'list' => $this->refuseByPolicy($request, 'viewAny', Survey::class, 'list checklists'),
+                'create' => $this->refuseByPolicy($request, 'create', Survey::class, 'create checklists'),
+                default => null,
+            };
+
+        if ($error) {
             return $error;
         }
 
@@ -96,10 +110,10 @@ class ManageChecklistTool extends Tool
 
         return match ($action) {
             'list' => $this->handleList($validated, $relations),
-            'get' => $this->handleGet($validated, $relations),
+            'get' => $this->handleGet($validated, $request, $relations),
             'create' => $this->handleCreate($validated, $request, $relations),
-            'update' => $this->handleUpdate($validated, $relations),
-            'delete' => $this->handleDelete($validated),
+            'update' => $this->handleUpdate($validated, $request, $relations),
+            'delete' => $this->handleDelete($validated, $request),
             'approve' => $this->handleApprove($validated, $request, $relations),
         };
     }
@@ -107,7 +121,10 @@ class ManageChecklistTool extends Tool
     protected function handleList(array $validated, RelationAuthorizer $relations): Response
     {
         $query = Survey::checklists()
-            ->with(RelationAuthorizer::eagerLoads($relations->permitted(['template', 'assignedTo', 'approver'])))
+            ->with(RelationAuthorizer::eagerLoads($relations->permitted(self::LIST_RELATIONS)))
+            // The progress of a checklist reads these counts. Its template is one of the owned relations.
+            ->with(['template' => fn (Relation $query) => $query->withCount('questions')])
+            ->withCount(['answers as answered_questions_count' => fn (Builder $query) => $query->whereNotNull('answer_value')])
             ->orderBy('created_at', 'desc');
 
         $page = $validated['page'] ?? 1;
@@ -129,7 +146,7 @@ class ManageChecklistTool extends Tool
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function handleGet(array $validated, RelationAuthorizer $relations): Response
+    protected function handleGet(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -147,7 +164,11 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        $relations->loadOnto($checklist, ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver']);
+        if ($error = $this->refuseByPolicy($request, 'view', $checklist, 'read this checklist')) {
+            return $error;
+        }
+
+        $relations->loadOnto($checklist, [...self::LIST_RELATIONS, 'template.questions', 'answers', 'createdBy']);
 
         return Response::text(json_encode([
             'success' => true,
@@ -181,7 +202,7 @@ class ManageChecklistTool extends Tool
                 ],
                 'data.title' => 'nullable|string|max:255',
                 'data.description' => 'nullable|string',
-                'data.assigned_to_id' => 'nullable|exists:users,id',
+                'data.assigned_to_id' => ['nullable', 'integer', User::assignableRule()],
                 'data.due_date' => 'nullable|'.ColumnRange::DATE_RULES,
             ])->validate();
         } catch (ValidationException $e) {
@@ -205,7 +226,7 @@ class ManageChecklistTool extends Tool
                     'created_by_id' => $request->user()->id,
                 ]);
 
-                $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
+                $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
                 return Response::text(json_encode([
                     'success' => true,
@@ -214,15 +235,12 @@ class ManageChecklistTool extends Tool
                     'checklist' => $this->formatListItem($checklist),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             });
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to create checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to create checklist', $e);
         }
     }
 
-    protected function handleUpdate(array $validated, RelationAuthorizer $relations): Response
+    protected function handleUpdate(array $validated, Request $request, RelationAuthorizer $relations): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -247,6 +265,10 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        if ($error = $this->refuseByPolicy($request, 'update', $checklist, 'update this checklist')) {
+            return $error;
+        }
+
         $data = $validated['data'];
         $allowedFields = ['title', 'description', 'assigned_to_id', 'due_date', 'status'];
         $filteredData = array_intersect_key($data, array_flip($allowedFields));
@@ -259,7 +281,13 @@ class ManageChecklistTool extends Tool
         }
 
         try {
-            validator($validated, ['data.due_date' => 'nullable|'.ColumnRange::DATE_RULES])->validate();
+            validator($validated, [
+                'data.title' => 'sometimes|required|string|max:255',
+                'data.description' => 'nullable|string',
+                'data.assigned_to_id' => ['nullable', 'integer', User::assignableRule($checklist->assigned_to_id)],
+                'data.due_date' => 'nullable|'.ColumnRange::DATE_RULES,
+                'data.status' => ['sometimes', 'required', 'string', Rule::enum(SurveyStatus::class)],
+            ])->validate();
         } catch (ValidationException $e) {
             return Response::text(json_encode([
                 'success' => false,
@@ -270,7 +298,7 @@ class ManageChecklistTool extends Tool
 
         try {
             $checklist->update($filteredData);
-            $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
+            $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
             return Response::text(json_encode([
                 'success' => true,
@@ -279,15 +307,12 @@ class ManageChecklistTool extends Tool
                 'updated_fields' => array_keys($filteredData),
                 'checklist' => $this->formatListItem($checklist),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to update checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to update checklist', $e);
         }
     }
 
-    protected function handleDelete(array $validated): Response
+    protected function handleDelete(array $validated, Request $request): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -312,11 +337,21 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        if ($error = $this->refuseByPolicy($request, 'delete', $checklist, 'delete this checklist')) {
+            return $error;
+        }
+
         $title = $checklist->display_title;
         $checklistId = $checklist->id;
 
         try {
-            $checklist->delete();
+            // A listener can refuse the deletion.
+            if ($checklist->delete() === false) {
+                return Response::text((string) json_encode([
+                    'success' => false,
+                    'error' => "Checklist '{$title}' (ID: {$checklistId}) cannot be deleted.",
+                ], JSON_PRETTY_PRINT));
+            }
 
             return Response::text(json_encode([
                 'success' => true,
@@ -325,11 +360,8 @@ class ManageChecklistTool extends Tool
                 'soft_deleted' => true,
                 'restorable' => true,
             ], JSON_PRETTY_PRINT));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to delete checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed('Failed to delete checklist', $e);
         }
     }
 
@@ -351,38 +383,30 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        if ($checklist->status !== SurveyStatus::COMPLETED) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Checklist must be completed before approval.',
-            ], JSON_PRETTY_PRINT));
+        $user = $request->user();
+        $refusal = $checklist->approvalRefusal($user);
+
+        if ($refusal !== null) {
+            return $this->approvalRefused($refusal);
         }
 
-        if ($checklist->isApproved()) {
+        try {
+            validator($validated, [
+                'data.approval_signature' => 'required|string|max:255',
+                'data.approval_notes' => 'nullable|string|max:2000',
+            ])->validate();
+        } catch (ValidationException $e) {
             return Response::text(json_encode([
                 'success' => false,
-                'error' => 'Checklist is already approved.',
-            ], JSON_PRETTY_PRINT));
-        }
-
-        $data = $validated['data'] ?? [];
-
-        if (empty($data['approval_signature'])) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Approval signature is required. Provide data.approval_signature.',
+                'error' => 'Validation failed',
+                'validation_errors' => $e->errors(),
             ], JSON_PRETTY_PRINT));
         }
 
         try {
-            $checklist->update([
-                'approved_by_id' => $request->user()->id,
-                'approved_at' => now(),
-                'approval_signature' => $data['approval_signature'],
-                'approval_notes' => $data['approval_notes'] ?? null,
-            ]);
+            $checklist->approveChecklist($user, $validated['data']['approval_signature'], $validated['data']['approval_notes'] ?? null);
 
-            $relations->loadOnto($checklist, ['template', 'assignedTo', 'approver']);
+            $relations->loadOnto($checklist, $this->readableRelations($request, $checklist, self::LIST_RELATIONS));
 
             return Response::text(json_encode([
                 'success' => true,
@@ -390,12 +414,19 @@ class ManageChecklistTool extends Tool
                 'message' => "Checklist '{$checklist->display_title}' approved successfully.",
                 'checklist' => $this->formatListItem($checklist),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Failed to approve checklist: '.$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+        } catch (ChecklistApprovalRefusedException $e) {
+            return $this->approvalRefused($e->reason);
+        } catch (Throwable $e) {
+            return $this->failed('Failed to approve checklist', $e);
         }
+    }
+
+    private function approvalRefused(ChecklistApprovalRefusal $refusal): Response
+    {
+        return Response::text(json_encode([
+            'success' => false,
+            'error' => $refusal->message().'.',
+        ], JSON_PRETTY_PRINT));
     }
 
     protected function formatListItem(Survey $item): array
@@ -416,7 +447,7 @@ class ManageChecklistTool extends Tool
             'completed_at' => $item->completed_at?->toIso8601String(),
             'is_approved' => $item->isApproved(),
             'approver' => $this->loadedUser($item, 'approver'),
-            'approved_at' => $item->approved_at?->toIso8601String(),
+            'approved_at' => $item->latestApproval?->approved_at?->toIso8601String(),
             'created_at' => $item->created_at->toIso8601String(),
             'url' => url('/app/checklists/'.$item->id),
         ];
@@ -426,8 +457,8 @@ class ManageChecklistTool extends Tool
     {
         $output = $this->formatListItem($item);
         $output['description'] = $item->description;
-        $output['approval_signature'] = $item->approval_signature;
-        $output['approval_notes'] = $item->approval_notes;
+        $output['approval_signature'] = $item->latestApproval?->signature;
+        $output['approval_notes'] = $item->latestApproval?->notes;
         $output['created_by'] = $this->loadedUser($item, 'createdBy');
 
         $template = $item->relationLoaded('template') ? $item->template : null;
@@ -439,8 +470,8 @@ class ManageChecklistTool extends Tool
 
                 return [
                     'id' => $q->id,
-                    'question' => $q->question,
-                    'type' => $q->response_type,
+                    'question' => $q->question_text,
+                    'type' => $q->question_type->value,
                     'is_required' => $q->is_required,
                     'answer' => $answer?->answer_value,
                 ];
@@ -468,7 +499,7 @@ class ManageChecklistTool extends Tool
                 ->description('Page number for list (default: 1, 50/page).'),
 
             'data' => $schema->object()
-                ->description('Create: survey_template_id (req), title, assigned_to_id, due_date. Update: title, status. Approve: approval_signature (req).'),
+                ->description('Create: survey_template_id (req), title, assigned_to_id, due_date. Update: title, description, assigned_to_id, due_date, status. Approve: approval_signature (req), approval_notes.'),
 
             'confirm' => $schema->boolean()
                 ->description('Set true for delete.'),

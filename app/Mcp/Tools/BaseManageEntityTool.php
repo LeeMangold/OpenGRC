@@ -4,20 +4,28 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\EntityConfig;
 use App\Mcp\Traits\AuthorizesRelations;
+use App\Mcp\Traits\ReadsEmptyText;
+use App\Mcp\Traits\ReportsFailures;
+use App\Models\User;
 use App\Services\RelationAuthorizer;
-use App\Support\ColumnRange;
+use App\Validation\RecordRules;
 use DateTimeInterface;
-use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use LogicException;
+use Throwable;
 
 /**
  * Base class for entity management tools.
@@ -27,12 +35,15 @@ use Laravel\Mcp\Server\Tool;
  * and entity type from the class name (e.g., ManageVendorTool → vendor).
  * Subclasses can override for customization.
  *
- * Authorization is enforced using OpenGRC's permission system (Spatie Laravel Permission).
- * Each action requires the corresponding permission (e.g., "List Policies", "Create Controls").
+ * Each action requires the corresponding permission (e.g., "List Policies", "Create Controls")
+ * and asks the policy of the model, as the REST API does. What may be written is defined for
+ * both in App\Validation\RecordRules.
  */
 abstract class BaseManageEntityTool extends Tool
 {
     use AuthorizesRelations;
+    use ReadsEmptyText;
+    use ReportsFailures;
 
     /**
      * Map of MCP actions to permission action names.
@@ -170,35 +181,33 @@ abstract class BaseManageEntityTool extends Tool
     }
 
     /**
-     * Check the policy of the record itself. Audit items also take a place on the
-     * audit team, which the permission name alone does not say.
+     * What to tell a caller whom a policy refuses.
      *
-     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $config
      */
-    protected function authorizeRecord(Request $request, string $ability, array $validated, array $config): ?Response
+    protected function refusal(string $action, array $data, array $config): string
     {
-        $record = $config['model']::find($validated['id'] ?? null);
+        return "You do not have permission to {$action} this {$config['label']}.";
+    }
 
-        if ($record === null) {
-            return null;
-        }
+    /**
+     * Ask the policy about a record. The policy gets a copy, so relations that it loads do not end
+     * up in the output.
+     *
+     * @throws AuthorizationException
+     */
+    private function authorizeRecord(?User $user, string $ability, Model $record): void
+    {
+        Gate::forUser($user)->authorize($ability, $record->withoutRelations());
+    }
 
-        // An update must also be allowed where the record would end up, not only where it is now.
-        $changed = $record->withoutRelations();
-        if ($ability === 'update') {
-            $changes = array_intersect_key($validated['data'] ?? [], array_flip($config['update_fields'] ?? []));
-            $changed->setRawAttributes([...$record->getAttributes(), ...$changes]);
-        }
-
-        if ($request->user()->can($ability, $record) && $request->user()->can($ability, $changed)) {
-            return null;
-        }
-
-        return Response::text(json_encode([
-            'success' => false,
-            'error' => "You do not have permission to {$ability} this {$config['label']}.",
-        ], JSON_PRETTY_PRINT));
+    /**
+     * @param  class-string<Model>  $modelClass
+     */
+    private function rules(string $modelClass): RecordRules
+    {
+        return RecordRules::of($modelClass) ?? throw new LogicException("No rules for {$modelClass}");
     }
 
     /**
@@ -232,10 +241,6 @@ abstract class BaseManageEntityTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        if (in_array($action, ['update', 'delete'], true) && $error = $this->authorizeRecord($request, $action, $validated, $config)) {
-            return $error;
-        }
-
         $relations = $this->relationAuthorizer($request, $config['model'], $config['owned_relations'] ?? [], $config['morph_targets'] ?? []);
 
         // A caller who may write the record but not read it gets no relations back.
@@ -245,21 +250,41 @@ abstract class BaseManageEntityTool extends Tool
 
         $config = $this->authorizedConfig($config, $relations);
 
-        return match ($action) {
-            'list' => $this->handleList($validated, $config, $relations),
-            'get' => $this->handleGet($validated, $config, $relations),
-            'create' => $this->handleCreate($validated, $config, $relations),
-            'update' => $this->handleUpdate($validated, $config, $relations),
-            'delete' => $this->handleDelete($validated, $config),
-        };
+        $user = $request->user();
+        $data = $this->withoutEmptyText($validated['data'] ?? []);
+
+        try {
+            return match ($action) {
+                'list' => $this->handleList($validated, $config, $relations, $user),
+                'get' => $this->handleGet($validated, $config, $relations, $user),
+                'create' => $this->handleCreate($data, $config, $relations, $user),
+                'update' => $this->handleUpdate($validated, $data, $config, $relations, $user),
+                'delete' => $this->handleDelete($validated, $config, $user),
+            };
+        } catch (ValidationException $e) {
+            return Response::text(json_encode([
+                'success' => false,
+                'error' => 'Validation failed',
+                'validation_errors' => Arr::prependKeysWith($e->errors(), 'data.'),
+            ], JSON_PRETTY_PRINT));
+        } catch (AuthorizationException) {
+            return Response::text(json_encode([
+                'success' => false,
+                'error' => $this->refusal($action, $data, $config),
+            ], JSON_PRETTY_PRINT));
+        } catch (Throwable $e) {
+            return $this->failed("Failed to {$action} {$config['label']}", $e);
+        }
     }
 
     /**
      * Handle list action - returns paginated list of entities.
      */
-    protected function handleList(array $validated, array $config, RelationAuthorizer $relations): Response
+    protected function handleList(array $validated, array $config, RelationAuthorizer $relations, ?User $user): Response
     {
         $modelClass = $config['model'];
+        Gate::forUser($user)->authorize('viewAny', $modelClass);
+
         $query = $modelClass::query();
 
         // Load relations for list view
@@ -309,7 +334,7 @@ abstract class BaseManageEntityTool extends Tool
     /**
      * Handle get action - returns a single entity by ID.
      */
-    protected function handleGet(array $validated, array $config, RelationAuthorizer $relations): Response
+    protected function handleGet(array $validated, array $config, RelationAuthorizer $relations, ?User $user): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -328,6 +353,8 @@ abstract class BaseManageEntityTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        $this->authorizeRecord($user, 'view', $entity);
+
         // Load relations for detail view
         $relations->loadOnto($entity, $config['detail_relations']);
 
@@ -343,97 +370,57 @@ abstract class BaseManageEntityTool extends Tool
 
     /**
      * Handle create action.
+     *
+     * @param  array<string, mixed>  $data
      */
-    protected function handleCreate(array $validated, array $config, RelationAuthorizer $relations): Response
+    protected function handleCreate(array $data, array $config, RelationAuthorizer $relations, ?User $user): Response
     {
-        if (empty($validated['data'])) {
+        $modelClass = $config['model'];
+        Gate::forUser($user)->authorize('create', $modelClass);
+
+        if ($data === []) {
             return Response::text(json_encode([
                 'success' => false,
                 'error' => 'Data is required for create action.',
             ], JSON_PRETTY_PRINT));
         }
 
-        $data = $validated['data'];
-
-        // Check if child class wants to auto-generate code
-        $needsAutoCode = $this->shouldAutoGenerateCode($data);
-
-        // Build and apply validation rules for the data
-        $rules = EntityConfig::createValidationRules($this->entityType());
-        $prefixedRules = [];
-        foreach ($rules as $field => $rule) {
-            // Skip code validation if we're auto-generating it
-            if ($field === 'code' && $needsAutoCode) {
-                continue;
+        return DB::transaction(function () use ($config, $data, $modelClass, $relations, $user) {
+            // Auto-generate code inside transaction with locking to prevent race conditions
+            if ($this->shouldAutoGenerateCode($data)) {
+                $data['code'] = $this->generateUniqueCode($modelClass, $this->getCodePrefix());
             }
-            $prefixedRules["data.{$field}"] = $rule;
-        }
 
-        try {
-            validator($validated, $prefixedRules)->validate();
-        } catch (ValidationException $e) {
+            // Allow child classes to set defaults before creation
+            $data = $this->prepareCreateData($data);
+
+            if ($error = $this->duplicateCode($data, $config)) {
+                return $error;
+            }
+
+            $entity = $modelClass::create($this->rules($modelClass)->validate($data, $user));
+
+            // Load relations for response
+            $relations->loadOnto($entity, $config['detail_relations']);
+
+            $nameField = $config['name_field'] ?? 'name';
+            $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
+
             return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Validation failed',
-                'validation_errors' => $e->errors(),
-            ], JSON_PRETTY_PRINT));
-        }
-
-        try {
-            return DB::transaction(function () use ($config, $data, $needsAutoCode, $relations) {
-                $modelClass = $config['model'];
-
-                // Auto-generate code inside transaction with locking to prevent race conditions
-                if ($needsAutoCode) {
-                    $data['code'] = $this->generateUniqueCode($modelClass, $this->getCodePrefix());
-                }
-
-                // Check for duplicate code if code field exists (for user-provided codes)
-                if (! $needsAutoCode && $config['code_field'] && ! empty($data[$config['code_field']])) {
-                    $code = $data[$config['code_field']];
-                    if ($modelClass::where($config['code_field'], $code)->exists()) {
-                        return Response::text(json_encode([
-                            'success' => false,
-                            'error' => "A {$config['label']} with code '{$code}' already exists.",
-                        ], JSON_PRETTY_PRINT));
-                    }
-                }
-
-                // Allow child classes to set defaults before creation
-                $data = $this->prepareCreateData($data);
-
-                // Filter data to only include allowed create fields
-                $allowedFields = array_keys($config['create_fields'] ?? []);
-                $filteredData = array_intersect_key($data, array_flip($allowedFields));
-
-                // Create the entity
-                $entity = $modelClass::create($filteredData);
-
-                // Load relations for response
-                $relations->loadOnto($entity, $config['detail_relations']);
-
-                $nameField = $config['name_field'] ?? 'name';
-                $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
-
-                return Response::text(json_encode([
-                    'success' => true,
-                    'action' => 'created',
-                    'message' => "{$config['label']} '{$name}' created successfully.",
-                    Str::singular($config['plural']) => $this->formatItem($entity, $config),
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-            });
-        } catch (Exception $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => "Failed to create {$config['label']}: ".$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
-        }
+                'success' => true,
+                'action' => 'created',
+                'message' => "{$config['label']} '{$name}' created successfully.",
+                Str::singular($config['plural']) => $this->formatItem($entity, $config),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        });
     }
 
     /**
      * Handle update action.
+     *
+     * @param  array<string, mixed>  $data
      */
-    protected function handleUpdate(array $validated, array $config, RelationAuthorizer $relations): Response
+    protected function handleUpdate(array $validated, array $data, array $config, RelationAuthorizer $relations, ?User $user): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -442,100 +429,86 @@ abstract class BaseManageEntityTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        if (empty($validated['data'])) {
+        if ($data === []) {
             return Response::text(json_encode([
                 'success' => false,
                 'error' => 'Data is required for update action.',
             ], JSON_PRETTY_PRINT));
         }
 
-        $modelClass = $config['model'];
-        $entity = $modelClass::find($validated['id']);
+        return DB::transaction(function () use ($validated, $config, $data, $relations, $user) {
+            $modelClass = $config['model'];
+            // Locked, so the record is still what the checks saw when it is saved.
+            $entity = $modelClass::query()->lockForUpdate()->find($validated['id']);
 
-        if (! $entity) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => "{$config['label']} with ID {$validated['id']} not found.",
-            ], JSON_PRETTY_PRINT));
-        }
-
-        $data = $validated['data'];
-
-        // Updates are not checked against the other rules, but a date that does not fit is not saved.
-        $dateRules = [];
-        foreach ($config['create_fields'] ?? [] as $field => $fieldConfig) {
-            if (($fieldConfig['type'] ?? null) === 'date') {
-                $dateRules["data.{$field}"] = 'nullable|'.(($fieldConfig['timestamp'] ?? false) ? ColumnRange::TIMESTAMP_RULES : ColumnRange::DATE_RULES);
-            }
-        }
-
-        try {
-            validator($validated, $dateRules)->validate();
-        } catch (ValidationException $e) {
-            return Response::text(json_encode([
-                'success' => false,
-                'error' => 'Validation failed',
-                'validation_errors' => $e->errors(),
-            ], JSON_PRETTY_PRINT));
-        }
-
-        try {
-            return DB::transaction(function () use ($entity, $config, $data, $relations) {
-                // Filter data to only include allowed update fields
-                $allowedFields = $config['update_fields'] ?? [];
-                $filteredData = array_intersect_key($data, array_flip($allowedFields));
-
-                if (empty($filteredData)) {
-                    return Response::text(json_encode([
-                        'success' => false,
-                        'error' => 'No valid fields to update. Allowed fields: '.implode(', ', $allowedFields),
-                    ], JSON_PRETTY_PRINT));
-                }
-
-                // Check for duplicate code if updating code field
-                if ($config['code_field'] && isset($filteredData[$config['code_field']])) {
-                    $newCode = $filteredData[$config['code_field']];
-                    $modelClass = $config['model'];
-                    $existing = $modelClass::where($config['code_field'], $newCode)
-                        ->where('id', '!=', $entity->id)
-                        ->exists();
-                    if ($existing) {
-                        return Response::text(json_encode([
-                            'success' => false,
-                            'error' => "A {$config['label']} with code '{$newCode}' already exists.",
-                        ], JSON_PRETTY_PRINT));
-                    }
-                }
-
-                // Update the entity
-                $entity->update($filteredData);
-
-                // Reload with relations
-                $relations->loadOnto($entity, $config['detail_relations']);
-
-                $nameField = $config['name_field'] ?? 'name';
-                $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
-
+            if (! $entity) {
                 return Response::text(json_encode([
-                    'success' => true,
-                    'action' => 'updated',
-                    'message' => "{$config['label']} '{$name}' updated successfully.",
-                    'updated_fields' => array_keys($filteredData),
-                    Str::singular($config['plural']) => $this->formatItem($entity, $config),
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-            });
-        } catch (Exception $e) {
+                    'success' => false,
+                    'error' => "{$config['label']} with ID {$validated['id']} not found.",
+                ], JSON_PRETTY_PRINT));
+            }
+
+            $this->authorizeRecord($user, 'update', $entity);
+
+            if ($error = $this->duplicateCode($data, $config, $entity)) {
+                return $error;
+            }
+
+            $values = $this->rules($modelClass)->validate($data, $user, $entity);
+
+            if ($values === []) {
+                return Response::text(json_encode([
+                    'success' => false,
+                    'error' => 'No valid fields to update. Allowed fields: '.implode(', ', $config['update_fields']),
+                ], JSON_PRETTY_PRINT));
+            }
+
+            // An update must also be allowed where the record would end up, not only where it is now.
+            $changed = $entity->withoutRelations();
+            $changed->setRawAttributes([...$entity->getAttributes(), ...$values]);
+            $this->authorizeRecord($user, 'update', $changed);
+
+            $entity->update($values);
+
+            // Reload with relations
+            $relations->loadOnto($entity, $config['detail_relations']);
+
+            $nameField = $config['name_field'] ?? 'name';
+            $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
+
             return Response::text(json_encode([
-                'success' => false,
-                'error' => "Failed to update {$config['label']}: ".$e->getMessage(),
-            ], JSON_PRETTY_PRINT));
+                'success' => true,
+                'action' => 'updated',
+                'message' => "{$config['label']} '{$name}' updated successfully.",
+                'updated_fields' => array_keys(array_intersect_key($values, $data)),
+                Str::singular($config['plural']) => $this->formatItem($entity, $config),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        });
+    }
+
+    /**
+     * Name the code that another record has. The rules refuse it too, and one in the trash.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function duplicateCode(array $data, array $config, ?Model $record = null): ?Response
+    {
+        $code = $config['code_field'] ? $data[$config['code_field']] ?? null : null;
+
+        if (! is_string($code) || ! $config['model']::where($config['code_field'], $code)->whereKeyNot($record?->getKey())->exists()) {
+            return null;
         }
+
+        return Response::text(json_encode([
+            'success' => false,
+            'error' => "A {$config['label']} with code '{$code}' already exists.",
+        ], JSON_PRETTY_PRINT));
     }
 
     /**
      * Handle delete action.
      */
-    protected function handleDelete(array $validated, array $config): Response
+    protected function handleDelete(array $validated, array $config, ?User $user): Response
     {
         if (empty($validated['id'])) {
             return Response::text(json_encode([
@@ -561,33 +534,29 @@ abstract class BaseManageEntityTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
+        $this->authorizeRecord($user, 'delete', $entity);
+
         // Get identifying info before deletion
         $nameField = $config['name_field'] ?? 'name';
         $name = $entity->{$nameField} ?? $entity->{$config['code_field']} ?? "#{$entity->id}";
         $entityId = $entity->id;
+        $usesSoftDeletes = in_array(SoftDeletes::class, class_uses_recursive($modelClass));
 
-        try {
-            // Check if model uses soft deletes
-            $usesSoftDeletes = in_array(
-                SoftDeletes::class,
-                class_uses_recursive($modelClass)
-            );
-
-            $entity->delete();
-
-            return Response::text(json_encode([
-                'success' => true,
-                'action' => 'deleted',
-                'message' => "{$config['label']} '{$name}' (ID: {$entityId}) has been deleted.",
-                'soft_deleted' => $usesSoftDeletes,
-                'restorable' => $usesSoftDeletes,
-            ], JSON_PRETTY_PRINT));
-        } catch (Exception $e) {
+        // A listener can refuse the deletion.
+        if ($entity->delete() === false) {
             return Response::text(json_encode([
                 'success' => false,
-                'error' => "Failed to delete {$config['label']}: ".$e->getMessage(),
+                'error' => "{$config['label']} '{$name}' (ID: {$entityId}) cannot be deleted.",
             ], JSON_PRETTY_PRINT));
         }
+
+        return Response::text(json_encode([
+            'success' => true,
+            'action' => 'deleted',
+            'message' => "{$config['label']} '{$name}' (ID: {$entityId}) has been deleted.",
+            'soft_deleted' => $usesSoftDeletes,
+            'restorable' => $usesSoftDeletes,
+        ], JSON_PRETTY_PRINT));
     }
 
     /**
@@ -628,12 +597,7 @@ abstract class BaseManageEntityTool extends Tool
         // Use lockForUpdate to prevent race conditions when multiple requests
         // try to generate codes simultaneously within concurrent transactions.
         // Include soft-deleted records to avoid unique constraint violations.
-        $query = $modelClass::where('code', 'like', $pattern)->lockForUpdate();
-
-        // Include soft-deleted records if the model uses SoftDeletes
-        if (method_exists($modelClass, 'withTrashed')) {
-            $query = $modelClass::withTrashed()->where('code', 'like', $pattern)->lockForUpdate();
-        }
+        $query = $modelClass::withoutGlobalScope(SoftDeletingScope::class)->where('code', 'like', $pattern)->lockForUpdate();
 
         // Fetch all matching codes and find the max number in PHP
         // This is database-agnostic (works with SQLite, MySQL, PostgreSQL)
@@ -855,14 +819,14 @@ abstract class BaseManageEntityTool extends Tool
     {
         $config = EntityConfig::get($this->entityType());
         $createFields = $config['create_fields'] ?? [];
-        $updateFields = $config['update_fields'] ?? [];
         $fieldDescriptions = $config['field_descriptions'] ?? [];
 
         // Build field descriptions for the data object
         $fieldDocs = [];
         foreach ($createFields as $field => $fieldConfig) {
             $desc = $fieldDescriptions[$field] ?? ucfirst(str_replace('_', ' ', $field));
-            $required = ($fieldConfig['required'] ?? false) ? ' (required for create)' : '';
+            $generated = $field === 'code' && $this->getCodePrefix() !== '';
+            $required = ($fieldConfig['required'] ?? false) && ! $generated ? ' (required for create)' : '';
             $fieldDocs[] = "- {$field}: {$desc}{$required}";
         }
 

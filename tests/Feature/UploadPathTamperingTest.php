@@ -301,8 +301,7 @@ class UploadPathTamperingTest extends TestCase
         $plural = Str::plural(class_basename($model));
         $user = User::factory()->create();
         foreach (['Read', 'Create', 'Update'] as $ability) {
-            // The MCP route signs in through the api guard, so permissions are looked up there.
-            $user->givePermissionTo(Permission::create(['name' => "{$ability} {$plural}", 'guard_name' => 'api']));
+            $user->givePermissionTo(Permission::findOrCreate("{$ability} {$plural}", 'web'));
         }
         Passport::actingAs($user, ['mcp:use']);
         $call = fn (array $arguments): array => json_decode((string) $this->postJson('/mcp/opengrc', [

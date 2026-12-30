@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\ChecklistResource\Pages;
 
-use App\Enums\SurveyStatus;
+use App\Enums\ChecklistApprovalRefusal;
 use App\Enums\SurveyType;
+use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use Filament\Actions\Action;
@@ -39,13 +40,15 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             ->where('type', SurveyType::INTERNAL_CHECKLIST)
             ->findOrFail($record);
 
+        $refusal = $this->record->approvalRefusal(auth()->user());
+
         // Check if user has permission
-        if (! auth()->user()->can('Update Checklists')) {
+        if ($refusal === ChecklistApprovalRefusal::NO_PERMISSION) {
             abort(403);
         }
 
         // Check if user is authorized to approve this checklist
-        if (! $this->record->canBeApprovedBy(auth()->user())) {
+        if ($refusal === ChecklistApprovalRefusal::NOT_THE_APPROVER) {
             Notification::make()
                 ->title(__('checklist.checklist.notifications.not_authorized_approver'))
                 ->body(__('checklist.checklist.notifications.not_authorized_approver_body'))
@@ -58,7 +61,7 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
         }
 
         // Check if checklist can be approved
-        if ($this->record->status !== SurveyStatus::COMPLETED) {
+        if ($refusal === ChecklistApprovalRefusal::NOT_COMPLETED) {
             Notification::make()
                 ->title(__('checklist.checklist.notifications.cannot_approve'))
                 ->body(__('checklist.checklist.notifications.cannot_approve_incomplete'))
@@ -70,7 +73,7 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             return;
         }
 
-        if ($this->record->isApproved()) {
+        if ($refusal === ChecklistApprovalRefusal::ALREADY_APPROVED) {
             Notification::make()
                 ->title(__('checklist.checklist.notifications.already_approved'))
                 ->body(__('checklist.checklist.notifications.already_approved_body'))
@@ -142,13 +145,8 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
      */
     protected function mayApprove(): bool
     {
-        $record = $this->record;
-
-        return $record instanceof Survey
-            && auth()->user()->can('Update Checklists')
-            && $record->canBeApprovedBy(auth()->user())
-            && $record->status === SurveyStatus::COMPLETED
-            && ! $record->isApproved();
+        return $this->record instanceof Survey
+            && $this->record->approvalRefusal(auth()->user()) === null;
     }
 
     public function approve(): void
@@ -168,13 +166,17 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             return;
         }
 
-        // Use the Approvable trait's approve method
         assert($this->record instanceof Survey);
-        $this->record->approve(
-            auth()->user(),
-            $data['approval_signature'],
-            $data['approval_notes'] ?? null
-        );
+
+        try {
+            $this->record->approveChecklist(
+                auth()->user(),
+                $data['approval_signature'],
+                $data['approval_notes'] ?? null
+            );
+        } catch (ChecklistApprovalRefusedException) {
+            abort(403);
+        }
 
         Notification::make()
             ->title(__('checklist.checklist.notifications.approved'))

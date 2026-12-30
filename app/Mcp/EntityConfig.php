@@ -3,7 +3,6 @@
 namespace App\Mcp;
 
 use App\Mcp\Traits\HasMcpSupport;
-use App\Support\ColumnRange;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -113,81 +112,5 @@ class EntityConfig
         }
 
         return implode("\n", $descriptions);
-    }
-
-    /**
-     * Build validation rules for create operation.
-     *
-     * @return array<string, string>
-     */
-    public static function createValidationRules(string $type): array
-    {
-        $config = self::get($type);
-        if (! $config) {
-            return [];
-        }
-
-        $rules = [];
-        foreach ($config['create_fields'] ?? [] as $field => $fieldConfig) {
-            $fieldRules = [];
-
-            if ($fieldConfig['required'] ?? false) {
-                $fieldRules[] = 'required';
-            } else {
-                $fieldRules[] = 'nullable';
-            }
-
-            switch ($fieldConfig['type'] ?? 'string') {
-                case 'string':
-                    $fieldRules[] = 'string';
-                    if (isset($fieldConfig['max'])) {
-                        $fieldRules[] = 'max:'.$fieldConfig['max'];
-                    }
-                    break;
-                case 'text':
-                    $fieldRules[] = 'string';
-                    break;
-                case 'integer':
-                    $fieldRules[] = 'integer';
-                    if (isset($fieldConfig['min'])) {
-                        $fieldRules[] = 'min:'.$fieldConfig['min'];
-                    }
-                    if (isset($fieldConfig['max'])) {
-                        $fieldRules[] = 'max:'.$fieldConfig['max'];
-                    }
-                    break;
-                case 'number':
-                    $fieldRules[] = 'numeric';
-                    break;
-                case 'boolean':
-                    $fieldRules[] = 'boolean';
-                    break;
-                case 'date':
-                    $fieldRules[] = ($fieldConfig['timestamp'] ?? false) ? ColumnRange::TIMESTAMP_RULES : ColumnRange::DATE_RULES;
-                    break;
-                case 'email':
-                    $fieldRules[] = 'email';
-                    break;
-                case 'url':
-                    $fieldRules[] = 'url';
-                    break;
-                case 'array':
-                    $fieldRules[] = 'array';
-                    break;
-                case 'enum':
-                    if (isset($fieldConfig['values'])) {
-                        $fieldRules[] = 'in:'.implode(',', $fieldConfig['values']);
-                    }
-                    break;
-            }
-
-            if (isset($fieldConfig['exists'])) {
-                $fieldRules[] = 'exists:'.$fieldConfig['exists'];
-            }
-
-            $rules[$field] = implode('|', $fieldRules);
-        }
-
-        return $rules;
     }
 }

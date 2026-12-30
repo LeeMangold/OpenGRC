@@ -4,35 +4,74 @@ OpenGRC provides a Model Context Protocol (MCP) server over HTTP that allows AI 
 
 ## Features
 
-The MCP server exposes **6 unified tools** that provide full CRUD access to all GRC entities:
+The MCP server has **14 tools**, one per kind of record, and **5 prompts**.
 
-### Entity Management (CRUD)
-- **ListEntities**: List any entity type with filtering, search, and pagination
-- **GetEntity**: Get detailed information about a specific entity by ID or code
-- **CreateEntity**: Create a new entity of any supported type
-- **UpdateEntity**: Update an existing entity
-- **DeleteEntity**: Delete an entity (with confirmation required)
+| Tool | Records | Permissions |
+|------|---------|-------------|
+| `ManageApplication` | Applications and systems | `… Applications` |
+| `ManageAsset` | IT assets | `… Assets` |
+| `ManageAudit` | Audits and assessments | `… Audits` |
+| `ManageAuditItem` | The items of an audit | `… AuditItems` |
+| `ManageChecklist` | Checklists | `… Checklists` and `… Surveys` |
+| `ManageChecklistTemplate` | Checklist templates | `… ChecklistTemplates` and `… SurveyTemplates` |
+| `ManageControl` | Controls of a standard | `… Controls` |
+| `ManageImplementation` | How controls are implemented | `… Implementations` |
+| `ManagePolicy` | Policies (the code is made up if you give none) | `… Policies` |
+| `ManageProgram` | Security programs | `… Programs` |
+| `ManageRisk` | Risks | `… Risks` |
+| `ManageStandard` | Compliance frameworks | `… Standards` |
+| `ManageTaxonomy` | Taxonomy types and terms, such as departments | `… Taxonomy` |
+| `ManageVendor` | Vendors | `… Vendors` |
 
-### Reference Data
-- **GetTaxonomyValues**: Get valid values for policy status, scope, departments
+The prompts `gap-analysis`, `risk-assessment`, `policy-draft`, `audit-preparation` and
+`compliance-summary` are instructions for the AI client. They hold no data from OpenGRC.
 
-### Supported Entity Types
+## Who can do what
 
-All CRUD tools support these entity types via the `type` parameter:
+A client acts as the user who authorized it, and can do what that user can do in OpenGRC. Every
+action needs its own permission:
 
-| Type | Description | Has Code |
-|------|-------------|----------|
-| `standard` | Compliance frameworks (NIST, ISO, SOC2, etc.) | Yes |
-| `control` | Security controls within standards | Yes |
-| `implementation` | How controls are implemented | No |
-| `policy` | Security and compliance policies | Yes (auto-generated) |
-| `risk` | Risk register entries | No |
-| `program` | Organizational security programs | No |
-| `audit` | Assessment/audit records | No |
-| `audit_item` | Individual audit questions/items | No |
-| `vendor` | Third-party vendors | No |
-| `application` | Applications/systems | No |
-| `asset` | IT assets | No |
+| Action | Permission | Example |
+|--------|------------|---------|
+| `list`, `list_types`, `list_terms` | `List …` | `List Risks` |
+| `get` | `Read …` | `Read Risks` |
+| `create` | `Create …` | `Create Risks` |
+| `update` | `Update …` | `Update Risks` |
+| `delete` | `Delete …` | `Delete Risks` |
+| `approve` (checklists) | `Update Checklists` | |
+
+Checklists and their templates need both permissions in the table above, because a checklist is
+stored as a survey. The other rules of the REST API apply too:
+
+- Only the manager and the members of an audit add, change or delete its items.
+- Only the manager of an audit changes its status.
+- Only the designated approver approves a checklist, once it is completed.
+- Related records are only shown to a user who may list them.
+
+An action without its permission is refused, and the answer names the permission:
+
+```json
+{
+    "success": false,
+    "error": "You do not have permission to list this entity.",
+    "required_permission": "List Risks"
+}
+```
+
+Administrators give permissions to roles, and roles to users, in the admin panel. There is nothing
+to grant for MCP separately.
+
+### Upgrading from a version that needed permissions for the `api` guard
+
+Before, only a Super Admin could use the tools, unless roles or permissions had been created for the
+`api` guard. Now the roles and permissions of the web interface count, and only those. Roles and
+permissions for the `api` guard stay in the database but have no effect. To see them, run:
+
+```bash
+php artisan permission:show api
+```
+
+Give the users who need MCP a role in the admin panel with the same permissions.
 
 ## Endpoint
 
@@ -170,7 +209,7 @@ The MCP server exposes these OAuth 2.1 endpoints:
 
 | Scope | Description |
 |-------|-------------|
-| `mcp:use` | Access to the MCP server (required) |
+| `mcp:use` | Access to the MCP server |
 
 ### Token Expiration
 
@@ -218,85 +257,45 @@ curl -X POST http://127.0.0.1:8000/mcp/opengrc \
 curl -X POST http://127.0.0.1:8000/mcp/opengrc \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc": "2.0", "method": "tools/call", "id": 3, "params": {"name": "ListEntities", "arguments": {"type": "policy"}}}'
+  -d '{"jsonrpc": "2.0", "method": "tools/call", "id": 3, "params": {"name": "ManagePolicy", "arguments": {"action": "list"}}}'
 
 # Get a specific standard
 curl -X POST http://127.0.0.1:8000/mcp/opengrc \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc": "2.0", "method": "tools/call", "id": 4, "params": {"name": "GetEntity", "arguments": {"type": "standard", "id": 1}}}'
+  -d '{"jsonrpc": "2.0", "method": "tools/call", "id": 4, "params": {"name": "ManageStandard", "arguments": {"action": "get", "id": 1}}}'
 ```
 
 ---
 
 ## Tool Reference
 
-### ListEntities
+All tools except `ManageTaxonomy` take the same parameters:
 
-Lists entities of any supported type with filtering and pagination.
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| action | string | `list`, `get`, `create`, `update` or `delete`; `ManageChecklist` also has `approve` |
+| id | integer | The record, for every action except `list` and `create` |
+| page | integer | The page of a list, 50 records each (default: 1) |
+| data | object | The fields to write, for `create`, `update` and `approve` |
+| confirm | boolean | Must be `true` to delete |
 
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Entity type (see supported types above) |
-| search | string | No | Search term to filter by name, code, or description |
-| page | integer | No | Page number (default: 1) |
-| per_page | integer | No | Items per page (default: 20, max: 100) |
-| filter | object | No | Filter by related IDs, e.g., `{"standard_id": 1}` |
-
-**Example:**
+**List controls:**
 ```json
-{
-  "name": "ListEntities",
-  "arguments": {
-    "type": "control",
-    "filter": {"standard_id": 1},
-    "search": "access",
-    "per_page": 50
-  }
-}
+{"name": "ManageControl", "arguments": {"action": "list", "page": 2}}
 ```
 
-### GetEntity
-
-Retrieves a specific entity by ID or code.
-
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Entity type |
-| id | integer | No* | Entity database ID |
-| code | string | No* | Entity code (for types that have codes) |
-
-*One of `id` or `code` is required.
-
-**Example:**
+**Get a policy:**
 ```json
-{
-  "name": "GetEntity",
-  "arguments": {
-    "type": "policy",
-    "code": "POL-001"
-  }
-}
+{"name": "ManagePolicy", "arguments": {"action": "get", "id": 1}}
 ```
 
-### CreateEntity
-
-Creates a new entity.
-
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Entity type |
-| data | object | Yes | Entity data (fields vary by type) |
-
-**Example - Creating a Policy:**
+**Create a policy:**
 ```json
 {
-  "name": "CreateEntity",
+  "name": "ManagePolicy",
   "arguments": {
-    "type": "policy",
+    "action": "create",
     "data": {
       "name": "Security Awareness Policy",
       "purpose": "<p>Establish guidelines for security training.</p>",
@@ -308,87 +307,67 @@ Creates a new entity.
 }
 ```
 
-**Example - Creating a Risk:**
+**Create a risk:**
 ```json
 {
-  "name": "CreateEntity",
+  "name": "ManageRisk",
   "arguments": {
-    "type": "risk",
+    "action": "create",
     "data": {
-      "name": "Data Breach Risk",
-      "likelihood": 3,
-      "impact": 5
+      "code": "RISK-001",
+      "name": "Data breach",
+      "inherent_likelihood": 3,
+      "inherent_impact": 5
     }
   }
 }
 ```
 
-### UpdateEntity
+**Change a policy.** Only the fields you send are changed:
+```json
+{"name": "ManagePolicy", "arguments": {"action": "update", "id": 1, "data": {"effective_date": "2025-06-01"}}}
+```
 
-Updates an existing entity.
+**Delete a risk:**
+```json
+{"name": "ManageRisk", "arguments": {"action": "delete", "id": 5, "confirm": true}}
+```
 
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Entity type |
-| id | integer | Yes | Entity database ID |
-| data | object | Yes | Fields to update |
+### What a tool accepts
 
-**Example:**
+The tools check values by the rules of the REST API. `tools/list` names the fields of each tool.
+
+- Empty text counts as no value, so it clears an optional field. A required field can't be cleared.
+- What the server sets, such as the scores of a risk and the paths of uploaded files, is ignored.
+- A code or asset tag stays taken while its record is in the trash.
+
+A value that is refused changes nothing, and the answer names the field:
+
 ```json
 {
-  "name": "UpdateEntity",
-  "arguments": {
-    "type": "policy",
-    "id": 1,
-    "data": {
-      "name": "Updated Policy Name",
-      "effective_date": "2025-06-01"
+    "success": false,
+    "error": "Validation failed",
+    "validation_errors": {
+        "data.inherent_impact": ["The inherent impact field must be an integer."]
     }
-  }
 }
 ```
 
-### DeleteEntity
+### ManageTaxonomy
 
-Deletes an entity (requires confirmation).
+| Action | Parameters |
+|--------|------------|
+| `list_types` | |
+| `list_terms` | `type` |
+| `get` | `id`, or `type` and `name` |
+| `create` | `type`, `data` (`name`, and optionally `slug`, `description`, `sort_order`) |
+| `update` | `id`, `data` (`name`, `description`, `sort_order`) |
+| `delete` | `id`, `confirm` |
 
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Entity type |
-| id | integer | Yes | Entity database ID |
-| confirm | boolean | Yes | Must be `true` to confirm deletion |
+`type` is the slug of a taxonomy type, for example `department`:
 
-**Example:**
 ```json
-{
-  "name": "DeleteEntity",
-  "arguments": {
-    "type": "risk",
-    "id": 5,
-    "confirm": true
-  }
-}
-```
-
-### GetTaxonomyValues
-
-Gets available taxonomy values for entity fields.
-
-**Parameters:**
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | No | Taxonomy type (e.g., "policy-status", "policy-scope", "department") |
-
-**Example:**
-```json
-{
-  "name": "GetTaxonomyValues",
-  "arguments": {
-    "type": "policy-status"
-  }
-}
+{"name": "ManageTaxonomy", "arguments": {"action": "list_terms", "type": "department"}}
 ```
 
 ---
@@ -399,27 +378,23 @@ Gets available taxonomy values for entity fields.
 
 1. Check existing policies:
    ```json
-   {"name": "ListEntities", "arguments": {"type": "policy"}}
+   {"name": "ManagePolicy", "arguments": {"action": "list"}}
    ```
 
-2. Get valid status values:
+2. Look up the ID of a department:
    ```json
-   {"name": "GetTaxonomyValues", "arguments": {"type": "policy-status"}}
+   {"name": "ManageTaxonomy", "arguments": {"action": "get", "type": "department", "name": "Security"}}
    ```
 
-3. Find controls to link:
-   ```json
-   {"name": "ListEntities", "arguments": {"type": "control", "search": "access"}}
-   ```
-
-4. Create the policy:
+3. Create the policy with it:
    ```json
    {
-     "name": "CreateEntity",
+     "name": "ManagePolicy",
      "arguments": {
-       "type": "policy",
+       "action": "create",
        "data": {
          "name": "Access Control Policy",
+         "department_id": 12,
          "purpose": "<p>Define access control requirements.</p>",
          "body": "<h2>1.0 Requirements</h2><ul><li>MFA required</li></ul>"
        }
@@ -431,17 +406,17 @@ Gets available taxonomy values for entity fields.
 
 1. List all standards:
    ```json
-   {"name": "ListEntities", "arguments": {"type": "standard"}}
+   {"name": "ManageStandard", "arguments": {"action": "list"}}
    ```
 
-2. Get controls for a standard:
+2. Get a standard with its controls:
    ```json
-   {"name": "ListEntities", "arguments": {"type": "control", "filter": {"standard_id": 1}}}
+   {"name": "ManageStandard", "arguments": {"action": "get", "id": 1}}
    ```
 
-3. Check implementation status:
+3. Check how a control is implemented:
    ```json
-   {"name": "GetEntity", "arguments": {"type": "control", "id": 42}}
+   {"name": "ManageControl", "arguments": {"action": "get", "id": 42}}
    ```
 
 ---
@@ -483,9 +458,12 @@ For production use:
 - The MCP endpoint is rate-limited to 120 requests per minute
 - Wait a moment and try again
 
-### Invalid Entity Type
-- Check that the `type` parameter matches one of the supported types
-- Entity types are case-sensitive and use snake_case (e.g., `audit_item`)
+### "You do not have permission"
+- The answer names the missing permission. Add it to a role of the user in the admin panel
+- Roles and permissions for the `api` guard don't count, see "Who can do what"
+
+### "The error was logged for an administrator"
+- Something unexpected failed. The log of the application has the details
 
 ### OAuth Client Registration Fails
 - Check that the redirect URI is a valid URL
