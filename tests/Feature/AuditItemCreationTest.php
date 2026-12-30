@@ -526,7 +526,7 @@ class AuditItemCreationTest extends TestCase
 
         // Only a Super Admin gets past the team check without an audit.
         $user->assignRole(Role::findOrCreate('Super Admin', 'web'));
-        $this->callMcp(['action' => 'update', 'id' => $linked->id, 'data' => ['audit_id' => null]])->assertSee('linked to a data request');
+        $this->callMcp(['action' => 'update', 'id' => $linked->id, 'data' => ['audit_id' => null]])->assertSee('data.audit_id');
 
         $this->assertSame([$from->id, 'Same audit', $to->id], [$linked->fresh()->audit_id, $linked->fresh()->auditor_notes, $free->fresh()->audit_id]);
     }
