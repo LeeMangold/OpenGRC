@@ -8,7 +8,10 @@ use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Models\Concerns\Approvable;
+use App\Services\HtmlSanitizerService;
 use App\Services\VendorSurveyAccess;
+use Closure;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +35,13 @@ class Survey extends Model
      * @var list<string>
      */
     public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers', 'latestApproval'];
+
+    /**
+     * What a person decides about a checklist. An approval is for these values and the answers.
+     *
+     * @var list<string>
+     */
+    private const APPROVED_ATTRIBUTES = ['type', 'survey_template_id', 'title', 'description', 'status', 'assigned_to_id', 'approver_id', 'due_date'];
 
     protected $fillable = [
         'survey_template_id',
@@ -98,6 +108,72 @@ class Survey extends Model
             if ($respondentChanged || $survey->isDirty('vendor_id')) {
                 $survey->access_token = Str::random(64);
             }
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        if (! $this->exists || ! $this->changesWhatIsApproved()) {
+            return parent::save($options);
+        }
+
+        $saved = self::changeContent($this->getKey(), fn (): bool => parent::save($options));
+        $this->unsetRelation('latestApproval');
+
+        return $saved;
+    }
+
+    private function changesWhatIsApproved(): bool
+    {
+        foreach (array_intersect(self::APPROVED_ATTRIBUTES, array_keys($this->getDirty())) as $attribute) {
+            $old = $this->getRawOriginal($attribute);
+            $new = $this->getAttributes()[$attribute];
+            $isTheSame = (blank($old) && blank($new))
+                || ($attribute === 'description' && $new === self::descriptionAsEdited($old));
+
+            if (! $isTheSame) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What the edit page saves for this description if nobody touches it. The editor puts plain text
+     * in a paragraph, for example. It does so when the page opens and again when it is saved.
+     */
+    private static function descriptionAsEdited(?string $html): string
+    {
+        foreach (range(1, 2) as $time) {
+            $html = blank($html) ? '<p></p>' : RichContentRenderer::make($html)->getEditor()->getHTML();
+        }
+
+        return app(HtmlSanitizerService::class)->sanitize($html);
+    }
+
+    /**
+     * Make a change to what is approved about a checklist: the checklist itself, an answer or
+     * an attachment. The approval it had stays on record, but no longer counts. The checklist is
+     * locked first, as in approveChecklist(), so it is approved either before or after the change.
+     * Other surveys are changed without that.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $change
+     * @return TResult
+     */
+    public static function changeContent(?int $surveyId, Closure $change): mixed
+    {
+        return DB::transaction(function () use ($surveyId, $change): mixed {
+            $checklist = static::withTrashed()->where('type', SurveyType::INTERNAL_CHECKLIST)->lockForUpdate()->find($surveyId);
+            $result = $change();
+            $checklist?->approvals()->whereNull('cleared_at')->update(['cleared_at' => now()]);
+
+            return $result;
         });
     }
 
