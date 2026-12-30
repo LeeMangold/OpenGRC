@@ -353,8 +353,6 @@ class McpWritableFieldsTest extends TestCase
         foreach ([['x'], str_repeat('x', 256), 'red', 'gone'] as $slug) {
             $this->assertRefused($create(['name' => 'New', 'slug' => $slug]), 'slug');
         }
-        $this->assertRefused($create(['name' => 'Gone']), 'slug');
-        $this->assertRefused($update($term, ['name' => 'Gone']), 'name');
         $this->assertStringContainsString('already exists', $create(['name' => 'Red'])['error']);
 
         $this->assertSame($before, $term->fresh()->getAttributes());
@@ -364,6 +362,12 @@ class McpWritableFieldsTest extends TestCase
         $this->assertSame(['yellow', 'colour', null], array_values(Taxonomy::where('name', 'Yellow')->sole()->only(['slug', 'type', 'description'])));
         $update($term, ['sort_order' => 3, 'type' => 'other', 'parent_id' => null], true);
         $this->assertSame([3, 'colour', $type->id], array_values($term->fresh()->only(['sort_order', 'type', 'parent_id'])));
+
+        // A name whose slug belongs to a term in the trash gets another slug.
+        $this->assertSame('gone-1', $create(['name' => 'Gone'], true)['term']['slug']);
+        $other = Taxonomy::create(['name' => 'Other', 'type' => 'colour', 'parent_id' => $type->id]);
+        Taxonomy::create(['name' => 'Lost', 'slug' => 'lost', 'type' => 'colour', 'parent_id' => $type->id])->delete();
+        $this->assertSame('lost-1', $update($other, ['name' => 'Lost'], true)['term']['slug']);
 
         Taxonomy::create(['name' => 'Taste', 'slug' => 'taste', 'type' => 'taste']);
         $this->assertRefused($update($type, ['name' => 'Taste']), 'name');

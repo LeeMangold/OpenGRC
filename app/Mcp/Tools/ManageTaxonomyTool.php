@@ -137,7 +137,7 @@ class ManageTaxonomyTool extends Tool
     }
 
     /**
-     * Save a term. The slug of a term in the trash stays taken.
+     * Save a term. A slug that is asked for can belong to a term in the trash, and stays taken.
      *
      * @param  Closure(): Taxonomy  $save
      *
