@@ -72,6 +72,15 @@ class AuditPolicy
     }
 
     /**
+     * Who manages the audit and who are its members is up to the manager. An audit without one
+     * gets a manager from whoever may update it.
+     */
+    public function manageTeam(User $user, Audit $audit): bool
+    {
+        return $this->update($user) && ($audit->manager_id === null || $audit->isManagedBy($user));
+    }
+
+    /**
      * Importing a request list writes data requests in the manager's name.
      */
     public function importRequests(User $user, Audit $audit): bool

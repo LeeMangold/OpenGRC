@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AuditResource\Pages;
 
 use App\Filament\Resources\AuditResource;
+use App\Models\Audit;
 use App\Models\User;
 use App\Support\ColumnRange;
 use Filament\Actions\DeleteAction;
@@ -20,6 +21,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class EditAudit extends EditRecord
 {
+    private const TEAM_HELP = 'Only the audit manager can change this.';
+
     protected static string $resource = AuditResource::class;
 
     protected function getHeaderActions(): array
@@ -50,6 +53,8 @@ class EditAudit extends EditRecord
                             ->label('Audit Manager')
                             ->hint('Who will be managing this audit?')
                             ->options(User::optionsWithDeactivated())
+                            ->disabled(fn (Audit $record): bool => ! self::canManageTeam($record))
+                            ->helperText(fn (Audit $record): ?string => self::canManageTeam($record) ? null : self::TEAM_HELP)
                             ->columns(1)
                             ->searchable(),
                         Select::make('members')
@@ -61,7 +66,8 @@ class EditAudit extends EditRecord
                             ->getOptionLabelFromRecordUsing(fn (User $record): string => $record->trashed() ? "{$record->name} (Deactivated)" : $record->name)
                             ->label('Additional Members')
                             ->hint('Who else should have full access to the Audit?')
-                            ->helperText('Note: You don\'t need to add evidence people who are only fulfilling requests here.')
+                            ->disabled(fn (Audit $record): bool => ! self::canManageTeam($record))
+                            ->helperText(fn (Audit $record): string => self::canManageTeam($record) ? 'Note: You don\'t need to add evidence people who are only fulfilling requests here.' : self::TEAM_HELP)
                             ->preload()
                             ->columns(1)
                             ->multiple()
@@ -86,6 +92,11 @@ class EditAudit extends EditRecord
                             ->columnSpan(1),
                     ]),
             ]);
+    }
+
+    private static function canManageTeam(Audit $audit): bool
+    {
+        return auth()->user()?->can('manageTeam', $audit) ?? false;
     }
 
     protected function getRedirectUrl(): string
