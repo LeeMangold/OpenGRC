@@ -159,6 +159,15 @@ class SurveyAttachmentSync
     }
 
     /**
+     * Store a file question's upload without the check that other upload fields have. That one stops the
+     * whole save; syncDraft() and uploadsAreStored() look for the file and keep the other answers.
+     */
+    public static function storeUpload(FileUpload $component, TemporaryUploadedFile $file): ?string
+    {
+        return $component->saveUploadedFile($file);
+    }
+
+    /**
      * Sync a file question on a draft save: store the field's new uploads, then
      * keep the answer's rows in step with it. When an upload cannot be stored,
      * the answer keeps its current files and the field shows an error.

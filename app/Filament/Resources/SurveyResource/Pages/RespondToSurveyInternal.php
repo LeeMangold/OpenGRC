@@ -159,6 +159,7 @@ class RespondToSurveyInternal extends Page implements HasForms
                 ->options($this->getOptionsFromQuestion($question)),
 
             QuestionType::FILE => FileUpload::make($fieldName)
+                ->saveUploadedFileUsing(SurveyAttachmentSync::storeUpload(...))
                 ->label("Q{$number}: {$question->question_text}")
                 ->helperText($question->help_text)
                 ->required($question->is_required)

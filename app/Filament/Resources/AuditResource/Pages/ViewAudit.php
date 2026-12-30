@@ -14,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\Size;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ViewAudit extends ViewRecord
 {
@@ -130,7 +131,21 @@ class ViewAudit extends ViewRecord
                         return true;
                     })
                     ->action(function (Audit $record, $livewire) {
-                        AuditResource::completeAudit($record);
+                        try {
+                            AuditResource::completeAudit($record);
+                        } catch (Throwable $exception) {
+                            report($exception);
+
+                            Notification::make()
+                                ->title('The audit was not completed')
+                                ->body('The final audit report could not be made or saved, so the audit is still in progress. Please try again, or ask an administrator to check the file storage.')
+                                ->danger()
+                                ->persistent()
+                                ->send();
+
+                            return;
+                        }
+
                         $livewire->redirectRoute('filament.app.resources.audits.view', $record);
                     }),
                 Action::make('take_ownership')

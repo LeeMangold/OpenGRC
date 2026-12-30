@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\StoredFile;
 use App\Services\StoredPath;
 use Filament\Forms\Components\BaseFileUpload;
 use Filament\Schemas\Components\Fieldset;
@@ -47,6 +48,9 @@ class FilamentDefaultsServiceProvider extends ServiceProvider
             $field->getUploadedFileUsing(static fn (BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => StoredPath::isUploadOf($component, $file)
                 ? $component->getUploadedFile($file, $storedFileNames)
                 : null);
+
+            // The page must not save the path of a file that the disk refused.
+            $field->saveUploadedFileUsing(StoredFile::saveUpload(...));
         });
     }
 }

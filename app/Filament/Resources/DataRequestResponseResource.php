@@ -13,6 +13,7 @@ use App\Models\DataRequestResponse;
 use App\Models\DataRequestResponsePolicy;
 use App\Models\Policy;
 use App\Services\HtmlSanitizerService;
+use App\Services\StoredFile;
 use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\BulkActionGroup;
@@ -256,7 +257,7 @@ class DataRequestResponseResource extends Resource
                                     // field earlier in the same request.
                                     ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => in_array($file, request()->attributes->get(self::STORED_UPLOADS, []), true))
                                     ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): ?string {
-                                        $path = $component->saveUploadedFile($file);
+                                        $path = StoredFile::saveUpload($component, $file);
 
                                         if ($path !== null) {
                                             request()->attributes->set(self::STORED_UPLOADS, [...request()->attributes->get(self::STORED_UPLOADS, []), $path]);
