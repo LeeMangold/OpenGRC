@@ -240,6 +240,7 @@ class TrustCenterAccessRequestResource extends Resource
                     ->badge()
                     ->color(fn (TrustCenterAccessRequest $record) => $record->status->getColor()),
                 TextColumn::make('documents_count')
+                    ->searchable(false)
                     ->label(__('Documents'))
                     ->counts('documents')
                     ->badge()

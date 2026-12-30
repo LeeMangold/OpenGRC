@@ -2,6 +2,8 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Models\User;
+use App\Models\VendorUser;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -11,6 +13,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Spatie\Activitylog\Models\Activity;
 
 class ActivityLog extends Page implements HasTable
@@ -84,7 +87,12 @@ class ActivityLog extends Page implements HasTable
                     ->formatStateUsing(fn (?string $state): string => $state ?? '-'),
                 TextColumn::make('causer.name')
                     ->label('User')
-                    ->formatStateUsing(fn ($record): string => $record->causer?->displayName() ?? '-')
+                    ->formatStateUsing(fn (string $state, Activity $record): string => $record->causer instanceof User ? $record->causer->displayName() : $state)
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHasMorph(
+                        'causer',
+                        [User::class, VendorUser::class],
+                        fn (Builder $query) => $query->withoutGlobalScope(SoftDeletingScope::class)->where('name', 'like', "%{$search}%"),
+                    ))
                     ->sortable(false),
             ])
             ->filters([

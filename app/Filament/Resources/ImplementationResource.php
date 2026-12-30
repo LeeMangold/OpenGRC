@@ -484,10 +484,12 @@ class ImplementationResource extends Resource
                     ->toggleable(),
                 TextColumn::make('created_at')
                     ->dateTime()
+                    ->searchable(['implementations.created_at'])
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
                     ->dateTime()
+                    ->searchable(['implementations.updated_at'])
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

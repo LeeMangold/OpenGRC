@@ -65,6 +65,7 @@ class VendorUsersRelationManager extends RelationManager
                     ->boolean()
                     ->sortable(),
                 TextColumn::make('status')
+                    ->searchable(false)
                     ->sortable(false)
                     ->label('Status')
                     ->badge()

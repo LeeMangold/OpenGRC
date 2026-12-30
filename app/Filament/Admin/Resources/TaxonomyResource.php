@@ -100,6 +100,7 @@ class TaxonomyResource extends Resource
                     ->sortable()
                     ->label('Slug'),
                 TextColumn::make('children_count')
+                    ->searchable(false)
                     ->counts('children')
                     ->label('Terms Count')
                     ->sortable(),

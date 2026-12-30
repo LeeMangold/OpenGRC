@@ -62,6 +62,7 @@ class DataRequestResource extends Resource
             ->deferLoading()
             ->columns([
                 TextColumn::make('user_id')
+                    ->searchable(false)
                     ->numeric()
                     ->sortable(false),
                 TextColumn::make('audit_item_id')

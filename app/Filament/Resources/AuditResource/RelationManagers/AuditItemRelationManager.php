@@ -189,6 +189,7 @@ class AuditItemRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['auditable', 'audit']))
             ->columns([
                 TextColumn::make('auditable.type')
+                    ->searchable(false)
                     ->getStateUsing(function ($record) {
                         return class_basename($record->auditable);
                     })

@@ -38,6 +38,7 @@ class ChecklistsRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST))
             ->columns([
                 TextColumn::make('display_title')
+                    ->searchable(['title'])
                     ->label(__('checklist.checklist.table.columns.title'))
                     ->sortable(['title']),
                 TextColumn::make('assignedTo.name')
@@ -49,10 +50,12 @@ class ChecklistsRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label(__('checklist.checklist.table.columns.progress'))
                     ->suffix('%')
                     ->sortable(false),
                 IconColumn::make('approved_at')
+                    ->searchable(false)
                     ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))
                     ->boolean()

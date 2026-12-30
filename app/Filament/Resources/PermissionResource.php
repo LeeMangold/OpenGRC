@@ -11,6 +11,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Spatie\Permission\Models\Permission;
 
 class PermissionResource extends Resource
@@ -65,7 +66,7 @@ class PermissionResource extends Resource
                     ->state(function (Permission $record) {
                         return $record->roles->pluck('name')->join(', ');
                     })
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('roles', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
                     ->sortable(false),
             ])
             ->filters([

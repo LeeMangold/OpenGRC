@@ -75,6 +75,7 @@ class SurveyResource extends Resource
                     ->sortable()
                     ->color(fn (?Survey $record) => $record?->due_date?->isPast() && $record?->status !== SurveyStatus::COMPLETED ? 'danger' : null),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label('Progress')
                     ->suffix('%')
                     ->sortable(false),

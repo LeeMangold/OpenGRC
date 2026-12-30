@@ -73,6 +73,7 @@ class TaxonomyChildrenRelationManager extends RelationManager
                     ->sortable()
                     ->label('Slug'),
                 TextColumn::make('children_count')
+                    ->searchable(false)
                     ->counts('children')
                     ->label('Sub-Terms')
                     ->sortable()

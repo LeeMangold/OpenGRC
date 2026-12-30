@@ -40,9 +40,11 @@ class SurveyTemplatesTableWidget extends BaseWidget
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.questions_count'))
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
                     ->sortable(),
                 IconColumn::make('is_public')

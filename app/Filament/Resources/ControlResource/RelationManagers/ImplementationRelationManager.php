@@ -55,6 +55,7 @@ class ImplementationRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('last_assessed')
+                    ->searchable(false)
                     ->label('Last Audit')
                     ->getStateUsing(fn ($record) => $record->getEffectivenessDate() ? $record->getEffectivenessDate() : 'Not yet audited')
                     ->sortable(false)

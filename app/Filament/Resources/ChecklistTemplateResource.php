@@ -267,10 +267,12 @@ class ChecklistTemplateResource extends Resource
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('checklist.template.table.columns.items_count'))
                     ->counts('questions')
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('checklist.template.table.columns.checklists_count'))
                     ->counts('surveys')
                     ->sortable(),

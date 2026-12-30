@@ -71,12 +71,14 @@ class SurveysRelationManager extends RelationManager
             }))
             ->columns([
                 TextColumn::make('display_title')
+                    ->searchable(['title'])
                     ->label(__('survey.survey.table.columns.title'))
                     ->sortable(['title']),
                 TextColumn::make('template.title')
                     ->label(__('survey.survey.table.columns.template'))
                     ->sortable(),
                 TextColumn::make('respondent_display')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => SurveyResource::searchRespondent($query, $search))
                     ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
@@ -85,6 +87,7 @@ class SurveysRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
                     ->sortable(false),

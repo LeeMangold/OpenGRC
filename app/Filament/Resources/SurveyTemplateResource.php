@@ -233,10 +233,12 @@ class SurveyTemplateResource extends Resource
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.questions_count'))
                     ->counts('questions')
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
                     ->counts('surveys')
                     ->sortable(),

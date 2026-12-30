@@ -42,6 +42,7 @@ class ImplementationsRelationManager extends RelationManager
                     }),
 
                 TextColumn::make('controls_count')
+                    ->searchable(false)
                     ->label('Controls')
                     ->counts('controls')
                     ->badge()
