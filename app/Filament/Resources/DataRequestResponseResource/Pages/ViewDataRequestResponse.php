@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\DataRequestResponseResource\Pages;
 
+use App\Filament\Resources\DataRequestResource;
 use App\Filament\Resources\DataRequestResponseResource;
 use App\Models\Control;
 use App\Models\DataRequestResponse;
@@ -31,10 +32,7 @@ class ViewDataRequestResponse extends ViewRecord
         $record = $this->record;
 
         return [
-            Action::make('back')
-                ->label('Back to Assessment')
-                ->icon('heroicon-m-arrow-left')
-                ->url(route('filament.app.resources.audit-items.edit', $record->dataRequest->auditItem->audit_id)),
+            DataRequestResource::getBackAction($record->dataRequest),
         ];
     }
 

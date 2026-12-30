@@ -345,6 +345,23 @@ class DataRequestResource extends Resource
 
     }
 
+    /**
+     * The button that leads from a request, or from a response to it, back to its audit item. A
+     * request without an item, or with more than one, leads to the audit.
+     */
+    public static function getBackAction(DataRequest $record): Action
+    {
+        $items = $record->auditItems;
+        $itemId = $record->audit_item_id ?? ($items->count() === 1 ? $items->first()->getKey() : null);
+
+        return Action::make('back')
+            ->label($itemId === null ? 'Back to Audit' : 'Back to Audit Item')
+            ->icon('heroicon-m-arrow-left')
+            ->url($itemId === null
+                ? route('filament.app.resources.audits.view', $record->audit_id)
+                : route('filament.app.resources.audit-items.edit', $itemId));
+    }
+
     public static function getViewFormActions(): array
     {
         return [

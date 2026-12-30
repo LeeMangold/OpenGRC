@@ -281,8 +281,9 @@ class AuditResource extends Resource
                 $updateData['applicability'] = $auditItem->applicability->value;
             }
 
+            // A control or implementation in the trash stays as it is.
             if (! empty($updateData)) {
-                $auditItem->auditable->update($updateData);
+                $auditItem->auditable?->update($updateData);
             }
 
         }

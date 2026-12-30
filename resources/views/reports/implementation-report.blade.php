@@ -71,7 +71,7 @@
             <tbody>
             @foreach($auditItems as $item)
                 <tr>
-                    <td>{{$item->auditable->code}}</td>
+                    <td>{{ $item->subject()->code ?? 'N/A' }}</td>
                     <td class="{{ strtolower(str_replace(' ', '', $item->status->value)) }}">{{$item->status->value }}</td>
                     <td class="{{ strtolower(str_replace(' ', '', $item->effectiveness->value)) }}">{{ $item->effectiveness->value }}</td>
                 </tr>
@@ -84,10 +84,11 @@
         <center><h2>Audit Controls Details</h2></center>
 
         @foreach($auditItems as $item)
+            @php $subject = $item->subject(); @endphp
 
             <table border="1" width="100%">
                 <tr>
-                    <td style="width:25%;">{{ $item->auditable->code }}</td>
+                    <td style="width:25%;">{{ $subject->code ?? 'N/A' }}</td>
                     <td style="width:25%;"
                         class="{{ strtolower(str_replace(' ', '', $item->status->value)) }}">{{$item->status->value}}</td>
                     <td style="width:25%;"
@@ -95,8 +96,8 @@
                 </tr>
                 <tr>
                     <td>Implementation Title</td>
-                    <td colspan="2">{{ $item->auditable->code }} {{ $item->auditable->title }}
-                        <br>@safePdfHtml($item->auditable->details)</td>
+                    <td colspan="2">{{ $subject?->code }} {{ $subject?->title }}
+                        <br>@safePdfHtml($subject->details ?? $subject?->description)</td>
                 </tr>
                 <tr>
                     <td>Auditor Notes</td>

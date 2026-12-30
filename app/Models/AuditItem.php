@@ -99,6 +99,19 @@ class AuditItem extends Model
     }
 
     /**
+     * The control or implementation of this item, also when it is in the trash: a report still has
+     * to say what was audited.
+     */
+    public function subject(): ?Model
+    {
+        if ($this->auditable_type === null || $this->auditable_id === null) {
+            return null;
+        }
+
+        return $this->auditable ?? $this->auditable()->withTrashed()->first();
+    }
+
+    /**
      * Whether a data request asks for evidence of this item, in either of the two places that link them.
      */
     public function hasDataRequests(): bool
