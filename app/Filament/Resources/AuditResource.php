@@ -118,7 +118,7 @@ class AuditResource extends Resource
 
                         return self::getTaxonomyTerm($record, 'department')?->name ?? 'Not assigned';
                     })
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('scope')
                     ->label('Scope')
@@ -135,7 +135,7 @@ class AuditResource extends Resource
 
                         return self::getTaxonomyTerm($record, 'scope')?->name ?? 'Not assigned';
                     })
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label(__('audit.table.columns.created_at'))

@@ -8,6 +8,7 @@ use App\Filament\Resources\DataRequestResource;
 use App\Http\Controllers\QueueController;
 use App\Jobs\ExportAuditEvidenceJob;
 use App\Models\DataRequest;
+use App\Models\DataRequestResponse;
 use App\Models\User;
 use App\Support\ColumnRange;
 use Exception;
@@ -28,6 +29,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -71,6 +73,7 @@ class DataRequestsRelationManager extends RelationManager
                     ->toggledHiddenByDefault()
                     ->label('ID'),
                 TextColumn::make('auditItems')
+                    ->sortable(false)
                     ->label('Audit Item(s)')
                     ->wrap()
                     ->state(function (DataRequest $record) {
@@ -103,16 +106,16 @@ class DataRequestsRelationManager extends RelationManager
                     ->wrap(),
                 TextColumn::make('responses.status')
                     ->label('Responses')
-                    ->sortable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(self::firstResponse('status'), $direction))
                     ->badge(),
                 TextColumn::make('responses.requestee.name')
                     ->label('Assigned To')
-                    ->sortable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(self::firstResponse('users.name')->join('users', 'users.id', '=', 'requestee_id'), $direction))
                     ->default('-'),
                 TextColumn::make('responses.due_at')
                     ->label('Due Date')
                     ->date()
-                    ->sortable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(self::firstResponse('due_at'), $direction))
                     ->placeholder('-'),
             ])
             ->filters([
@@ -510,5 +513,19 @@ class DataRequestsRelationManager extends RelationManager
                         }),
                 ]),
             ]);
+    }
+
+    /**
+     * A column of the first response to a request, to sort the requests by. Nearly every request has one response.
+     *
+     * @return Builder<DataRequestResponse>
+     */
+    private static function firstResponse(string $column): Builder
+    {
+        return DataRequestResponse::query()
+            ->select($column)
+            ->whereColumn('data_request_id', 'data_requests.id')
+            ->oldest('data_request_responses.id')
+            ->limit(1);
     }
 }

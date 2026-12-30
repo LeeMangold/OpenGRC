@@ -104,7 +104,7 @@ class UserResource extends Resource
                     ->searchable()
                     ->label('Roles')
                     ->badge()
-                    ->sortable()
+                    ->sortable(false)
                     ->state(fn ($record) => $record->roles->pluck('name')->join(', ')),
                 TextColumn::make('created_at')
                     ->dateTime()

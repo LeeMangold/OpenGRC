@@ -63,7 +63,7 @@ class DataRequestResource extends Resource
             ->columns([
                 TextColumn::make('user_id')
                     ->numeric()
-                    ->sortable(),
+                    ->sortable(false),
                 TextColumn::make('audit_item_id')
                     ->numeric()
                     ->sortable(),

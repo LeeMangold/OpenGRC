@@ -47,7 +47,7 @@ class ImplementationsRelationManager extends RelationManager
                     ->badge()
                     ->color('info'),
 
-                TextColumn::make('owner.name')
+                TextColumn::make('implementationOwner.name')
                     ->label('Owner')
                     ->formatStateUsing(fn ($record): string => $record->implementationOwner?->displayName() ?? '')
                     ->sortable()

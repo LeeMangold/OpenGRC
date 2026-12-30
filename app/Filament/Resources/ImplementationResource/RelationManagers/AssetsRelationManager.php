@@ -38,25 +38,25 @@ class AssetsRelationManager extends RelationManager
                 TextColumn::make('asset_type')
                     ->label('Type')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(false),
 
                 TextColumn::make('status')
                     ->badge()
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(false),
 
                 TextColumn::make('owner')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(false),
 
                 TextColumn::make('location')
                     ->searchable()
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(),
 
                 TextColumn::make('value')
                     ->money('USD')
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(),
 
                 TextColumn::make('serial_number')

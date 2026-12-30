@@ -77,6 +77,7 @@ class SurveysRelationManager extends RelationManager
                     ->label(__('survey.survey.table.columns.template'))
                     ->sortable(),
                 TextColumn::make('respondent_display')
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
                 TextColumn::make('status')
@@ -86,7 +87,7 @@ class SurveysRelationManager extends RelationManager
                 TextColumn::make('progress')
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
-                    ->sortable(),
+                    ->sortable(false),
                 TextColumn::make('due_date')
                     ->label(__('survey.survey.table.columns.due_date'))
                     ->date()

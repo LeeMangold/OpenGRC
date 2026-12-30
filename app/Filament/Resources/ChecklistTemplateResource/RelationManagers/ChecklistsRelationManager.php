@@ -51,8 +51,9 @@ class ChecklistsRelationManager extends RelationManager
                 TextColumn::make('progress')
                     ->label(__('checklist.checklist.table.columns.progress'))
                     ->suffix('%')
-                    ->sortable(),
+                    ->sortable(false),
                 IconColumn::make('approved_at')
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))
                     ->boolean()
                     ->trueIcon('heroicon-o-check-badge')

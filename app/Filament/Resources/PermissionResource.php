@@ -66,7 +66,7 @@ class PermissionResource extends Resource
                         return $record->roles->pluck('name')->join(', ');
                     })
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(false),
             ])
             ->filters([
                 //

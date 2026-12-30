@@ -293,6 +293,7 @@ class TrustCenterDocumentResource extends Resource
                     ->badge()
                     ->color(fn (TrustCenterDocument $record) => $record->trust_level->getColor()),
                 TextColumn::make('certifications.name')
+                    ->sortable(false)
                     ->label(__('Certifications'))
                     ->badge()
                     ->separator(', ')

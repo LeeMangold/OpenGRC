@@ -227,7 +227,7 @@ class ImplementationResource extends Resource
                     ->label(__('implementation.table.columns.last_assessed'))
                     ->getStateUsing(fn ($record) => $record->getEffectivenessDate() ? $record->getEffectivenessDate() : 'Not yet audited')
                     ->searchable(false)
-                    ->sortable()
+                    ->sortable(false)
                     ->badge(),
                 TextColumn::make('status')
                     ->label(__('implementation.table.columns.status'))
@@ -467,6 +467,7 @@ class ImplementationResource extends Resource
                     ->searchable(false)
                     ->badge(),
                 TextColumn::make('last_assessed')
+                    ->sortable(false)
                     ->label('Last Audit')
                     ->getStateUsing(fn ($record) => $record->getEffectivenessDate() ? $record->getEffectivenessDate() : 'Not yet audited')
                     ->searchable(false)

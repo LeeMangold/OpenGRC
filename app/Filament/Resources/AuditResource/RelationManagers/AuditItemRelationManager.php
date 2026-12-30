@@ -191,7 +191,8 @@ class AuditItemRelationManager extends RelationManager
                 TextColumn::make('auditable.type')
                     ->getStateUsing(function ($record) {
                         return class_basename($record->auditable);
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('auditable_type', $direction)),
                 TextColumn::make('code')
                     ->getStateUsing(function ($record) {
                         return class_basename($record->auditable?->code);
@@ -201,7 +202,8 @@ class AuditItemRelationManager extends RelationManager
                         return $query->whereHasMorph('auditable', ['App\Models\Control', 'App\Models\Implementation'], function (Builder $query, string $type) use ($search) {
                             $query->where('code', 'like', "%{$search}%");
                         });
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::orderBySubject($query, 'code', $direction)),
                 TextColumn::make('title')
                     ->wrap()
                     ->getStateUsing(function ($record) {
@@ -211,7 +213,8 @@ class AuditItemRelationManager extends RelationManager
                         return $query->whereHasMorph('auditable', ['App\Models\Control', 'App\Models\Implementation'], function (Builder $query, string $type) use ($search) {
                             $query->where('title', 'like', "%{$search}%");
                         });
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::orderBySubject($query, 'title', $direction)),
                 TextColumn::make('status')->sortable()->searchable(),
                 TextColumn::make('applicability')->sortable()->searchable(),
                 TextColumn::make('effectiveness')->sortable()->searchable(),
@@ -410,5 +413,26 @@ class AuditItemRelationManager extends RelationManager
             ->where('auditable_type', $query->getModel()->getMorphClass())
             ->whereNotNull('auditable_id')
             ->select('auditable_id'));
+    }
+
+    /**
+     * Sort audit items by a column of their control or implementation, one kind after the other.
+     *
+     * @param  Builder<AuditItem>  $query
+     * @return Builder<AuditItem>
+     */
+    private static function orderBySubject(Builder $query, string $column, string $direction): Builder
+    {
+        foreach ([new Control, new Implementation] as $subject) {
+            $query->orderBy(
+                $subject->newQuery()
+                    ->select($column)
+                    ->whereColumn($subject->getQualifiedKeyName(), 'audit_items.auditable_id')
+                    ->where('audit_items.auditable_type', $subject->getMorphClass()),
+                $direction,
+            );
+        }
+
+        return $query;
     }
 }

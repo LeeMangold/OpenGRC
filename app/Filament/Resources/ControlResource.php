@@ -194,6 +194,7 @@ class ControlResource extends Resource
                 TextColumn::make('enforcement')
                     ->label(__('control.table.columns.enforcement')),
                 TextColumn::make('LatestAuditEffectiveness')
+                    ->sortable(false)
                     ->label(__('control.table.columns.effectiveness'))
                     ->badge()
                     ->searchable(false)
@@ -204,6 +205,7 @@ class ControlResource extends Resource
                     ->label(__('control.table.columns.applicability'))
                     ->badge(),
                 TextColumn::make('LatestAuditDate')
+                    ->sortable(false)
                     ->label(__('control.table.columns.assessed'))
                     ->searchable(false)
                     ->default(function (Control $record) {

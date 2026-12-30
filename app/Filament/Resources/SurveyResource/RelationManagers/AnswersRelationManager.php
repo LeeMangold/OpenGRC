@@ -44,6 +44,7 @@ class AnswersRelationManager extends RelationManager
                     ->label(__('survey.survey.answers.columns.type'))
                     ->badge(),
                 TextColumn::make('display_value')
+                    ->sortable(false)
                     ->label(__('survey.survey.answers.columns.answer'))
                     ->wrap()
                     ->formatStateUsing(function ($state, $record) {

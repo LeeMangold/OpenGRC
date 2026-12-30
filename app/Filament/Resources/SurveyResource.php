@@ -194,6 +194,7 @@ class SurveyResource extends Resource
                     ->placeholder('-')
                     ->url(fn (Survey $record) => $record->vendor_id ? VendorResource::getUrl('view', ['record' => $record->vendor_id]) : null),
                 TextColumn::make('respondent_display')
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
                 TextColumn::make('status')
@@ -206,6 +207,7 @@ class SurveyResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('progress')
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
                     ->color(fn (Survey $record): string => match (true) {

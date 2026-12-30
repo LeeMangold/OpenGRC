@@ -190,6 +190,7 @@ class ChecklistResource extends Resource
                         return null;
                     }),
                 TextColumn::make('progress')
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.progress'))
                     ->suffix('%')
                     ->color(fn (Survey $record): string => match (true) {
@@ -198,6 +199,7 @@ class ChecklistResource extends Resource
                         default => 'gray',
                     }),
                 TextColumn::make('approval_status')
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))
                     ->state(fn (Survey $record): string => $record->isApproved() ? __('Yes') : __('No'))
                     ->icon(fn (Survey $record): string => $record->isApproved() ? 'heroicon-o-check-badge' : 'heroicon-o-x-circle')
