@@ -48,6 +48,7 @@ class ExceptionTextRatchetTest extends TestCase
         'app/Filament/Admin/Pages/Settings/Schemas/MailSchema.php: body' => 'A connection test: the administrator needs the reason.',
         'app/Filament/Admin/Pages/Settings/StorageSettings.php: body' => 'A connection test: the administrator needs the reason.',
         'app/Http/Controllers/BundleController.php: return' => 'Only the console command that generates bundles reads it.',
+        'Modules/DataManager/app/Services/UserMessage.php: return' => 'It picks the errors whose text the import writes for its users and reports the others (DataImportErrorsTest).',
     ];
 
     /**
