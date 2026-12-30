@@ -93,6 +93,7 @@ class CertificationResource extends Resource
                     ->schema([
                         TextInput::make('icon')
                             ->label(__('Icon'))
+                            ->maxLength(255)
                             ->placeholder('heroicon-o-shield-check')
                             ->helperText(__('Heroicon name for display (e.g., heroicon-o-shield-check)')),
                         TextInput::make('sort_order')

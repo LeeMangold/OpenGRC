@@ -61,6 +61,7 @@ class VendorAssessmentService
                 ->helperText(__('The email address to send the survey to')),
             TextInput::make('respondent_name')
                 ->label(__('Respondent Name'))
+                ->maxLength(255)
                 ->visible(fn (Get $get) => $get('assessment_type') === 'external')
                 ->helperText(__('Name of the person completing the survey')),
             DatePicker::make('due_date')

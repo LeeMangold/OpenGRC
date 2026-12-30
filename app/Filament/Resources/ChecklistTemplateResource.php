@@ -206,7 +206,7 @@ class ChecklistTemplateResource extends Resource
                                     ->disabled(fn ($livewire): bool => $livewire->getRecord()?->isLocked() ?? false),
                                 TextInput::make('help_text')
                                     ->label(__('checklist.template.form.help_text.label'))
-                                    ->maxLength(500)
+                                    ->maxLength(255)
                                     ->columnSpanFull()
                                     ->disabled(fn ($livewire): bool => $livewire->getRecord()?->isLocked() ?? false),
                                 Repeater::make('options')

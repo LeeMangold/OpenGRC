@@ -138,7 +138,7 @@ class SurveyTemplateResource extends Resource
                                     ->default(true),
                                 TextInput::make('help_text')
                                     ->label(__('survey.template.form.questions.help_text'))
-                                    ->maxLength(500)
+                                    ->maxLength(255)
                                     ->columnSpanFull(),
                                 Repeater::make('options')
                                     ->label(__('survey.template.form.questions.options'))

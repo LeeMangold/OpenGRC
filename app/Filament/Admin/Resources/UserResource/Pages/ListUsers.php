@@ -27,6 +27,7 @@ class ListUsers extends ListRecords
                 ->schema([
                     TextInput::make('name')
                         ->label('Name')
+                        ->maxLength(255)
                         ->required(),
                     TextInput::make('email')
                         ->label('Email')

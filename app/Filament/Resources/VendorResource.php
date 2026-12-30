@@ -15,6 +15,7 @@ use App\Filament\Resources\VendorResource\RelationManagers\ImplementationsRelati
 use App\Filament\Resources\VendorResource\RelationManagers\SurveysRelationManager;
 use App\Filament\Resources\VendorResource\RelationManagers\VendorDocumentsRelationManager;
 use App\Filament\Resources\VendorResource\RelationManagers\VendorUsersRelationManager;
+use App\Http\Responses\StoredFileResponse;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
@@ -157,7 +158,7 @@ class VendorResource extends Resource
                             ->label(__('Logo'))
                             ->disk(config('filesystems.default'))
                             ->directory('vendor-logos')
-                            ->storeFileNamesIn('logo')
+                            ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                             ->visibility('private')
                             ->maxSize(1024)
                             ->deletable(),
@@ -332,6 +333,7 @@ class VendorResource extends Resource
                             ->helperText(__('The email address to send the survey to')),
                         TextInput::make('respondent_name')
                             ->label(__('Respondent Name'))
+                            ->maxLength(255)
                             ->helperText(__('Name of the person completing the survey')),
                         DatePicker::make('due_date')
                             ->label(__('Due Date'))

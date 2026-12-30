@@ -97,6 +97,7 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
                             ->label(__('checklist.checklist.form.approval_signature.label'))
                             ->helperText(__('checklist.checklist.form.approval_signature.helper'))
                             ->required()
+                            ->maxLength(255)
                             ->placeholder(__('checklist.checklist.form.approval_signature.placeholder')),
                         Textarea::make('approval_notes')
                             ->label(__('checklist.checklist.form.approval_notes.label'))

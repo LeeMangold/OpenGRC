@@ -7,19 +7,28 @@ use App\Console\Commands\GenerateRecurringChecklists;
 use App\Enums\QuestionType;
 use App\Enums\RecurrenceFrequency;
 use App\Enums\RiskImpact;
+use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Enums\TrustLevel;
 use App\Enums\WorkflowStatus;
+use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\AssetResource\Pages\CreateAsset;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
 use App\Filament\Resources\CertificationResource\Pages\CreateCertification;
 use App\Filament\Resources\CertificationResource\Pages\EditCertification;
+use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
+use App\Filament\Resources\ChecklistTemplateResource\Pages\CreateChecklistTemplate;
 use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
+use App\Filament\Resources\RiskResource\Pages\CreateRisk;
+use App\Filament\Resources\RiskResource\Pages\ViewRisk;
+use App\Filament\Resources\SurveyTemplateResource\Pages\CreateSurveyTemplate;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\CreateTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\EditTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\CreateTrustCenterDocument;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\EditTrustCenterDocument;
+use App\Filament\Resources\VendorResource\Pages\ListVendors;
+use App\Filament\Resources\VendorResource\Pages\ViewVendor;
 use App\Models\Asset;
 use App\Models\Audit;
 use App\Models\AuditItem;
@@ -27,26 +36,33 @@ use App\Models\Certification;
 use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\Risk;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\TrustCenterContentBlock;
 use App\Models\TrustCenterDocument;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Services\VendorRiskScoringService;
+use Closure;
 use Database\Seeders\AssetTaxonomySeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -157,6 +173,135 @@ class FieldLimitsTest extends TestCase
         $this->assertSame('-12.50', (string) $asset->current_value);
         $this->assertSame('1955-05-05', $asset->purchase_date->toDateString());
         $this->assertSame('2038-01-10 08:00', $asset->next_maintenance_date->format('Y-m-d H:i'));
+    }
+
+    /**
+     * A page or action with a text field, and the field.
+     *
+     * @return array<string, array{Closure(): Testable, string, string}>
+     */
+    public static function textFieldsOfAStringColumn(): array
+    {
+        $respondent = fn (): array => [
+            'survey_template_id' => self::surveyTemplate(SurveyType::VENDOR_ASSESSMENT)->id,
+            'respondent_name' => 'Vendor',
+            'respondent_email' => 'vendor@example.com',
+        ];
+        $editRisk = function (self $test): Testable {
+            $test->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+            $risk = Risk::factory()->create(['code' => 'OLD-1']);
+
+            return Livewire::test(ViewRisk::class, ['record' => $risk->id])->assertOk()->mountAction('Update Risk');
+        };
+        $inviteUser = function (self $test): Testable {
+            $test->actAsUserWith('Manage Users');
+            Role::findOrCreate('Regular User', 'web');
+            Filament::setCurrentPanel('admin');
+
+            return Livewire::test(ListUsers::class)->assertOk()->mountAction('create')->fillForm(['name' => 'New', 'email' => 'new@example.com', 'role' => 'Regular User']);
+        };
+        $sendSurvey = function (self $test) use ($respondent): Testable {
+            $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+            return Livewire::test(ListVendors::class)->assertOk()
+                ->mountAction(TestAction::make('send_survey')->table(Vendor::factory()->create()))->fillForm($respondent());
+        };
+        $assessRisk = function (self $test) use ($respondent): Testable {
+            $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+            return Livewire::test(ViewVendor::class, ['record' => Vendor::factory()->create()->id])->assertOk()
+                ->mountAction('assess_risk')->fillForm(['assessment_type' => 'external'])->fillForm($respondent());
+        };
+        $trustCenter = fn (string $page, array $values): Closure => function (self $test) use ($page, $values): Testable {
+            $test->actAsUserWith('Manage Trust Center');
+
+            return Livewire::test($page)->assertOk()->fillForm($values);
+        };
+        $template = fn (string $page): Closure => function (self $test) use ($page): Testable {
+            $test->actAsUserWith('List SurveyTemplates', 'Read SurveyTemplates', 'Create SurveyTemplates');
+
+            return Livewire::test($page)->assertOk()->fillForm(['title' => 'Template', 'questions' => ['first' => ['question_text' => 'Why?', 'question_type' => QuestionType::TEXT->value, 'risk_weight' => 0, 'risk_impact' => RiskImpact::NEUTRAL->value]]]);
+        };
+        $approve = function (self $test): Testable {
+            $test->actAsUserWith('List Surveys', 'Read Surveys', 'Update Checklists');
+            $checklist = Survey::create([
+                'survey_template_id' => self::surveyTemplate(SurveyType::INTERNAL_CHECKLIST)->id,
+                'title' => 'Checklist',
+                'status' => SurveyStatus::COMPLETED,
+                'type' => SurveyType::INTERNAL_CHECKLIST,
+                'approver_id' => auth()->id(),
+                'created_by_id' => auth()->id(),
+            ]);
+
+            return Livewire::test(ApproveChecklist::class, ['record' => $checklist->id])->assertOk();
+        };
+
+        return [
+            'risk code' => [$editRisk, 'code', 'callMountedAction'],
+            'risk name' => [$editRisk, 'name', 'callMountedAction'],
+            'invited user name' => [$inviteUser, 'name', 'callMountedAction'],
+            'survey respondent name' => [$sendSurvey, 'respondent_name', 'callMountedAction'],
+            'assessment respondent name' => [$assessRisk, 'respondent_name', 'callMountedAction'],
+            'certification icon' => [$trustCenter(CreateCertification::class, ['name' => 'One', 'code' => 'one']), 'icon', 'create'],
+            'content block icon' => [$trustCenter(CreateTrustCenterContentBlock::class, ['title' => 'One', 'slug' => 'one', 'content' => 'Text']), 'icon', 'create'],
+            'survey question help' => [$template(CreateSurveyTemplate::class), 'questions.first.help_text', 'create'],
+            'checklist question help' => [$template(CreateChecklistTemplate::class), 'questions.first.help_text', 'create'],
+            'checklist signature' => [$approve, 'approval_signature', 'approve'],
+        ];
+    }
+
+    /**
+     * SQLite stores text of any length, so only the form error shows that MySQL would refuse it.
+     * Email fields are not listed: the email rule allows at most 254 characters.
+     */
+    #[Test]
+    #[DataProvider('textFieldsOfAStringColumn')]
+    public function text_has_to_fit_its_column(Closure $open, string $field, string $submit): void
+    {
+        Mail::fake();
+        setting(['general.url' => 'https://grc.example.com']);
+        $page = $open($this);
+        $page->fillForm([$field => str_repeat('a', 256)])->call($submit)->assertHasFormErrors([$field => 'max']);
+        $page->fillForm([$field => str_repeat('a', 255)])->call($submit)->assertHasNoFormErrors();
+    }
+
+    #[Test]
+    public function a_risk_keeps_a_code_that_is_not_a_number(): void
+    {
+        $this->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+        $risk = Risk::factory()->create(['code' => 'OLD-1']);
+
+        Livewire::test(ViewRisk::class, ['record' => $risk->id])->assertOk()
+            ->mountAction('Update Risk')->fillForm(['name' => 'Renamed'])->callMountedAction()->assertHasNoFormErrors();
+
+        $this->assertSame(['OLD-1', 'Renamed'], [$risk->fresh()->code, $risk->fresh()->name]);
+    }
+
+    #[Test]
+    public function a_new_risk_code_has_to_fit(): void
+    {
+        $this->actAsUserWith('List Risks', 'Read Risks', 'Create Risks');
+        $create = fn (string $code): Testable => Livewire::test(CreateRisk::class)->assertOk()
+            ->fillForm(['code' => $code, 'name' => 'Fire'])->call('create');
+
+        foreach ([str_repeat('9', 256), str_repeat('9', 400), '1e300', str_repeat('0', 300).'7'] as $code) {
+            $create($code)->assertHasFormErrors(['code' => 'integer']);
+        }
+        $this->assertSame(0, Risk::count());
+
+        // Saved as a number, so without the spaces.
+        $create(str_repeat(' ', 300).'7')->assertHasNoFormErrors();
+        $this->assertSame('7', (string) Risk::sole()->code);
+    }
+
+    private static function surveyTemplate(SurveyType $type): SurveyTemplate
+    {
+        return SurveyTemplate::create([
+            'title' => 'Template',
+            'status' => SurveyTemplateStatus::ACTIVE,
+            'type' => $type,
+            'created_by_id' => User::factory()->create()->id,
+        ]);
     }
 
     /** @return array<string, array{class-string}> */

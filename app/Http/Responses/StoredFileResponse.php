@@ -13,9 +13,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class StoredFileResponse
 {
     /**
-     * MIME types safe to render inline. SVG is excluded because it can carry script.
+     * MIME types safe to render inline, and the only ones a logo may have. SVG is
+     * excluded because it can carry script.
      */
-    private const INLINE_MIME_TYPES = [
+    public const INLINE_MIME_TYPES = [
         'image/png',
         'image/jpeg',
         'image/gif',

@@ -826,7 +826,6 @@ View request
 ### Data Request Responses: /app/data-request-responses
 ```
 Run LIST PAGE checklist
-Create response
 View response
 ```
 

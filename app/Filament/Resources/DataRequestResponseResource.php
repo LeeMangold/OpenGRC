@@ -4,7 +4,6 @@ namespace App\Filament\Resources;
 
 use App\Enums\ResponseStatus;
 use App\Filament\Forms\Components\ShownRecordsRepeater;
-use App\Filament\Resources\DataRequestResponseResource\Pages\CreateDataRequestResponse;
 use App\Filament\Resources\DataRequestResponseResource\Pages\EditDataRequestResponse;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ListDataRequestResponses;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ViewDataRequestResponse;
@@ -368,7 +367,6 @@ class DataRequestResponseResource extends Resource
     {
         return [
             'index' => ListDataRequestResponses::route('/'),
-            'create' => CreateDataRequestResponse::route('/create'),
             'edit' => EditDataRequestResponse::route('/{record}/edit'),
             'view' => ViewDataRequestResponse::route('/{record}'),
         ];

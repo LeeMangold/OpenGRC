@@ -73,6 +73,7 @@ class TrustCenterContentBlockResource extends Resource
                             ->helperText(__('The slug is used to identify this block and cannot be changed after creation.')),
                         TextInput::make('icon')
                             ->label(__('Icon'))
+                            ->maxLength(255)
                             ->placeholder('heroicon-o-information-circle')
                             ->helperText(__('Heroicon name for display')),
                         TextInput::make('sort_order')

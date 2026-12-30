@@ -5,6 +5,7 @@ namespace App\Filament\Resources\VendorResource\Pages;
 use App\Enums\VendorRiskRating;
 use App\Enums\VendorStatus;
 use App\Filament\Resources\VendorResource;
+use App\Http\Responses\StoredFileResponse;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -77,7 +78,7 @@ class CreateVendor extends CreateRecord
                                 ->label(__('Vendor Logo'))
                                 ->disk(config('filesystems.default'))
                                 ->directory('vendor-logos')
-                                ->image()
+                                ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                                 ->imageResizeMode('cover')
                                 ->imageCropAspectRatio('1:1')
                                 ->imageResizeTargetWidth('200')

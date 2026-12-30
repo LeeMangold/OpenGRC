@@ -50,7 +50,8 @@ class SurveysRelationManager extends RelationManager
                     ->email()
                     ->required(),
                 TextInput::make('respondent_name')
-                    ->label(__('Respondent Name')),
+                    ->label(__('Respondent Name'))
+                    ->maxLength(255),
                 DatePicker::make('due_date')
                     ->label(__('Due Date'))
                     ->native(false),

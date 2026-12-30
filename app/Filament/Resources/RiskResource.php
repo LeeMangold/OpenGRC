@@ -63,11 +63,13 @@ class RiskResource extends Resource
                 TextInput::make('code')
                     ->label('Code')
                     ->unique('risks', 'code', ignoreRecord: true)
+                    ->maxLength(255)
                     ->columnSpanFull()
                     ->required(),
                 TextInput::make('name')
                     ->label('Name')
                     ->columnSpanFull()
+                    ->maxLength(255)
                     ->required(),
                 Textarea::make('description')
                     ->columnSpanFull()
