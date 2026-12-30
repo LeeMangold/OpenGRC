@@ -21,11 +21,13 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
 class AuditItemRelationManager extends RelationManager
@@ -236,35 +238,14 @@ class AuditItemRelationManager extends RelationManager
                             ])
                             ->required()
                             ->live()
+                            ->afterStateUpdated(fn (Set $set): mixed => $set('auditable_id', null))
                             ->default('control'),
                         Select::make('auditable_id')
                             ->label('Control/Implementation')
-                            ->options(function (Get $get, RelationManager $livewire) {
-                                $type = $get('auditable_type');
-                                $audit = $livewire->ownerRecord;
-
-                                // Get already associated auditable IDs for this type
-                                $existingIds = $audit->auditItems()
-                                    ->where('auditable_type', $type === 'control' ? Control::class : Implementation::class)
-                                    ->pluck('auditable_id')
-                                    ->toArray();
-
-                                if ($type === 'control') {
-                                    return Control::whereNotIn('id', $existingIds)
-                                        ->get()
-                                        ->mapWithKeys(function ($control) {
-                                            return [$control->id => $control->code.' - '.$control->title];
-                                        });
-                                } elseif ($type === 'implementation') {
-                                    return Implementation::whereNotIn('id', $existingIds)
-                                        ->get()
-                                        ->mapWithKeys(function ($implementation) {
-                                            return [$implementation->id => $implementation->code.' - '.$implementation->title];
-                                        });
-                                }
-
-                                return [];
-                            })
+                            ->options(fn (Get $get): array => $this->associableSubjects($get('auditable_type'))
+                                ?->get(['id', 'code', 'title'])
+                                ->mapWithKeys(fn (Model $subject): array => [$subject->getKey() => $subject->getAttribute('code').' - '.$subject->getAttribute('title')])
+                                ->all() ?? [])
                             ->searchable()
                             ->required(),
                     ])
@@ -279,12 +260,7 @@ class AuditItemRelationManager extends RelationManager
                             'user_id' => $audit->manager_id,
                         ]);
 
-                        if ($data['auditable_type'] === 'control') {
-                            $auditItem->auditable()->associate(Control::find($data['auditable_id']));
-                        } elseif ($data['auditable_type'] === 'implementation') {
-                            $auditItem->auditable()->associate(Implementation::find($data['auditable_id']));
-                        }
-
+                        $auditItem->auditable()->associate($this->associableSubjects($data['auditable_type'])->findOrFail($data['auditable_id']));
                         $auditItem->save();
                     }),
             ])
@@ -414,5 +390,25 @@ class AuditItemRelationManager extends RelationManager
                 ]),
             ]);
 
+    }
+
+    /**
+     * What can still become an item of this audit, or null for a type that is not offered.
+     *
+     * @return Builder<Control>|Builder<Implementation>|null
+     */
+    private function associableSubjects(mixed $type): ?Builder
+    {
+        $query = match ($type) {
+            'control' => Control::query(),
+            'implementation' => Implementation::query(),
+            default => null,
+        };
+
+        return $query?->whereNotIn('id', AuditItem::query()
+            ->where('audit_id', $this->getOwnerRecord()->getKey())
+            ->where('auditable_type', $query->getModel()->getMorphClass())
+            ->whereNotNull('auditable_id')
+            ->select('auditable_id'));
     }
 }

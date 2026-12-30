@@ -14,6 +14,7 @@ use App\Models\Asset;
 use App\Models\User;
 use App\Services\StoredPath;
 use App\Support\ColumnRange;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -223,6 +224,8 @@ class AssetResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('purchase_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Purchase Date'),
 
                         TextInput::make('purchase_price')
@@ -289,9 +292,13 @@ class AssetResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('warranty_start_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Warranty Start'),
 
                         DatePicker::make('warranty_end_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Warranty End')
                             ->after('warranty_start_date'),
 
@@ -307,6 +314,8 @@ class AssetResource extends Resource
                             ->label('Support Contract #'),
 
                         DatePicker::make('support_expiry_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Support Expiry'),
                     ])
                     ->columns(2)
@@ -317,21 +326,33 @@ class AssetResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('received_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Received Date'),
 
                         DatePicker::make('deployment_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Deployment Date'),
 
                         DatePicker::make('last_audit_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Last Audit'),
 
                         DatePicker::make('next_audit_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Next Audit'),
 
                         DatePicker::make('retirement_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Retirement Date'),
 
                         DatePicker::make('disposal_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Disposal Date'),
 
                         TextInput::make('disposal_method')
@@ -370,6 +391,8 @@ class AssetResource extends Resource
 
                         Textarea::make('maintenance_notes')
                             ->rows(3)
+                            ->maxLength(ColumnRange::TEXT_BYTES)
+                            ->rule(fn (): Closure => ColumnRange::fitsText(...))
                             ->columnSpanFull(),
                     ])
                     ->columns(2)
@@ -381,6 +404,8 @@ class AssetResource extends Resource
                     ->schema([
                         TextInput::make('license_key')
                             ->label('License Key')
+                            // Stored encrypted, which makes it about twice as long.
+                            ->maxLength(8000)
                             ->password()
                             ->revealable()
                             ->columnSpanFull(),
@@ -397,6 +422,8 @@ class AssetResource extends Resource
                             ->label('Number of Seats'),
 
                         DatePicker::make('license_expiry_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('License Expiry'),
                     ])
                     ->columns(2)
@@ -464,6 +491,8 @@ class AssetResource extends Resource
 
                         Textarea::make('notes')
                             ->rows(3)
+                            ->maxLength(ColumnRange::TEXT_BYTES)
+                            ->rule(fn (): Closure => ColumnRange::fitsText(...))
                             ->columnSpanFull(),
 
                         TagsInput::make('tags')

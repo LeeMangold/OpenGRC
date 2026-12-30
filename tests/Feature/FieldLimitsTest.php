@@ -17,6 +17,7 @@ use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\AssetResource\Pages\CreateAsset;
+use App\Filament\Resources\AssetResource\Pages\EditAsset;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
 use App\Filament\Resources\CertificationResource\Pages\CreateCertification;
 use App\Filament\Resources\CertificationResource\Pages\EditCertification;
@@ -49,6 +50,7 @@ use App\Models\Vendor;
 use App\Services\VendorRiskScoringService;
 use Closure;
 use Database\Seeders\AssetTaxonomySeeder;
+use DateTimeInterface;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -56,6 +58,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Features\SupportTesting\Testable;
@@ -76,6 +79,11 @@ class FieldLimitsTest extends TestCase
     use RefreshDatabase;
 
     private const TOO_LONG = 'IRL-0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789';
+
+    private const ASSET_DATES = [
+        'purchase_date', 'warranty_start_date', 'warranty_end_date', 'support_expiry_date', 'received_date', 'deployment_date',
+        'last_audit_date', 'next_audit_date', 'retirement_date', 'disposal_date', 'license_expiry_date',
+    ];
 
     protected function setUp(): void
     {
@@ -101,7 +109,10 @@ class FieldLimitsTest extends TestCase
         $this->seed(AssetTaxonomySeeder::class);
         $term = fn (string $slug) => Taxonomy::where('slug', $slug)->first()->children()->first()->id;
 
-        return ['asset_tag' => 'LAP-1', 'name' => 'Laptop', 'asset_type_id' => $term('asset-type'), 'status_id' => $term('asset-status'), ...$values];
+        // Only an asset of this type shows the fields of a license.
+        $type = Taxonomy::where('slug', 'asset-type')->first()->children()->where('name', 'Software License')->sole()->id;
+
+        return ['asset_tag' => 'LAP-1', 'name' => 'Laptop', 'asset_type_id' => $type, 'status_id' => $term('asset-status'), ...$values];
     }
 
     /** @return array<string, array{string, mixed}> */
@@ -123,9 +134,14 @@ class FieldLimitsTest extends TestCase
             'last_maintenance_date' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
             'next_maintenance_date' => ['0999-12-31 23:59:00', '2038-06-01 00:00:00'],
             'last_security_scan' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
+            'license_seats' => ['-1', '2147483648', '1.5'],
+            ...array_fill_keys(self::ASSET_DATES, ['0999-12-31', '0001-01-01']),
+            'maintenance_notes' => [str_repeat('a', 65536), str_repeat('é', 32768)],
+            'notes' => [str_repeat('a', 65536), str_repeat('é', 32768)],
+            'license_key' => [str_repeat('a', 8001)],
         ] as $field => $values) {
             foreach ($values as $value) {
-                $cases["{$field} {$value}"] = [$field, $value];
+                $cases["{$field} ".mb_strimwidth($value, 0, 22).' '.strlen($value)] = [$field, $value];
             }
         }
 
@@ -144,6 +160,127 @@ class FieldLimitsTest extends TestCase
             ->assertHasFormErrors([$field]);
 
         $this->assertSame(0, Asset::count());
+
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+
+        Livewire::test(EditAsset::class, ['record' => $asset->id])
+            ->assertOk()
+            ->fillForm([$field => $value])
+            ->call('save')
+            ->assertHasFormErrors([$field]);
+
+        $this->assertNull($asset->fresh()->getRawOriginal($field));
+    }
+
+    #[Test]
+    public function every_text_field_of_an_asset_has_to_fit_its_column(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+        $page = Livewire::test(CreateAsset::class)->fillForm($this->asset([]));
+        $columns = array_keys(array_filter(self::assetColumns(), fn (string $type): bool => $type === 'varchar'));
+        // Set by the application, a list of files, and not on the form.
+        $fields = array_values(array_diff($columns, ['image_url', 'qr_code']));
+        $this->assertCount(27, $fields);
+
+        $page->fillForm(array_fill_keys($fields, str_repeat('é', 256)))->call('create')
+            ->assertHasFormErrors(array_fill_keys($fields, 'max'));
+        $this->assertSame(0, Asset::count());
+
+        $page->fillForm(array_fill_keys($fields, str_repeat('é', 255)))->call('create')->assertHasNoFormErrors();
+        $this->assertSame(array_fill_keys($fields, str_repeat('é', 255)), Asset::sole()->only($fields));
+    }
+
+    #[Test]
+    public function the_asset_form_stores_every_field(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+        $parent = Asset::create($this->asset(['asset_tag' => 'PARENT']));
+        $term = fn (string $slug): int => (Taxonomy::where('slug', $slug)->first()
+            ?? Taxonomy::create(['name' => $slug, 'slug' => $slug, 'type' => $slug]))->children()->firstOrCreate(['name' => "{$slug} term", 'type' => $slug])->id;
+        $values = [
+            ...array_fill_keys(self::ASSET_DATES, '1000-01-01'),
+            'warranty_end_date' => '9999-12-31',
+            'category_id' => $term('asset-category'),
+            'location_id' => $term('asset-location'),
+            'department_id' => $term('department'),
+            'supplier_id' => $term('asset-supplier'),
+            'condition_id' => $term('asset-condition'),
+            'compliance_status_id' => $term('compliance-status'),
+            'data_classification_id' => $term('data-classification'),
+            'asset_exposure_id' => $term('asset-exposure'),
+            'asset_criticality_id' => $term('asset-criticality'),
+            'parent_asset_id' => $parent->id,
+            'assigned_to_user_id' => auth()->id(),
+            'license_key' => str_repeat('😀', 8000),
+            'license_seats' => 0,
+            'maintenance_notes' => str_repeat('a', 65535),
+            'notes' => str_repeat('é', 32767),
+            'encryption_enabled' => true,
+            'antivirus_installed' => true,
+            'is_active' => false,
+            'tags' => ['laptop', 'loan'],
+        ];
+
+        Livewire::test(CreateAsset::class)
+            ->fillForm($this->asset($values))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $asset = Asset::where('asset_tag', 'LAP-1')->sole();
+        foreach ($values as $field => $value) {
+            $stored = $asset->getAttribute($field);
+            $this->assertSame($value, $stored instanceof DateTimeInterface ? $stored->format('Y-m-d') : $stored, $field);
+        }
+        $this->assertLessThanOrEqual(65535, strlen($asset->getRawOriginal('license_key')));
+    }
+
+    #[Test]
+    public function the_asset_form_refuses_what_is_missing_taken_or_not_offered(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets', 'Update Assets');
+        $taken = Asset::create($this->asset(['asset_tag' => 'TAKEN']));
+        $deleted = Asset::create($this->asset(['asset_tag' => 'DELETED']));
+        $deleted->delete();
+        $edited = Asset::create($this->asset(['asset_tag' => 'EDITED']))->fresh();
+        $user = User::factory()->create();
+        $user->delete();
+        $term = Taxonomy::where('slug', 'department')->first()->children()->first();
+        $deletedTerm = Taxonomy::where('slug', 'asset-type')->first()->children()->create(['name' => 'Gone', 'type' => 'asset-type']);
+        $deletedTerm->delete();
+
+        foreach ([
+            ['asset_tag', null, 'required'], ['name', null, 'required'], ['asset_type_id', null, 'required'], ['status_id', null, 'required'],
+            ['asset_tag', $taken->asset_tag, 'unique'], ['asset_tag', $deleted->asset_tag, 'unique'],
+            ['parent_asset_id', $deleted->id, 'in'], ['parent_asset_id', 999999, 'in'],
+            ['asset_type_id', $deletedTerm->id, 'in'], ['asset_type_id', $term->id, 'in'], ['asset_type_id', 999999, 'in'],
+            ...array_map(fn (string $field): array => [$field, $taken->status_id, 'in'], [
+                'category_id', 'location_id', 'department_id', 'supplier_id', 'condition_id', 'compliance_status_id',
+                'data_classification_id', 'asset_exposure_id', 'asset_criticality_id',
+            ]),
+            ['assigned_to_user_id', 999999, 'in'],
+        ] as [$field, $value, $rule]) {
+            Livewire::test(CreateAsset::class)->fillForm($this->asset(['asset_tag' => 'NEW', $field => $value]))->call('create')->assertHasFormErrors([$field => $rule]);
+            Livewire::test(EditAsset::class, ['record' => $edited->id])->fillForm([$field => $value])->call('save')->assertHasFormErrors([$field => $rule]);
+        }
+        Livewire::test(CreateAsset::class)->fillForm($this->asset(['assigned_to_user_id' => $user->id]))->call('create')->assertHasFormErrors(['assigned_to_user_id' => 'in']);
+
+        $this->assertSame([$taken->id, $edited->id], Asset::pluck('id')->all());
+        $this->assertSame($edited->getAttributes(), $edited->fresh()->getAttributes());
+    }
+
+    /** @return array<string, string> The type of every column of an asset. */
+    private static function assetColumns(): array
+    {
+        return array_column(Schema::getColumns('assets'), 'type_name', 'name');
+    }
+
+    #[Test]
+    public function every_date_of_an_asset_is_tested(): void
+    {
+        $dates = array_keys(array_filter(self::assetColumns(), fn (string $type): bool => $type === 'date'));
+
+        $this->assertEqualsCanonicalizing(self::ASSET_DATES, $dates);
     }
 
     #[Test]
