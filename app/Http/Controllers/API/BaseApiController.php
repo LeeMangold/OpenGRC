@@ -222,7 +222,7 @@ abstract class BaseApiController extends Controller
         $changed->setRawAttributes([...$resource->getAttributes(), ...$validatedData]);
         $this->authorizeUpdate($changed);
 
-        $resource->update($validatedData);
+        $this->saveChanges($resource, $validatedData);
 
         // Refresh and load relationships
         $resource->refresh();
@@ -297,6 +297,18 @@ abstract class BaseApiController extends Controller
     protected function createRecord(Request $request, array $validatedData): Model
     {
         return $this->modelClass::create($validatedData);
+    }
+
+    /**
+     * Save a change, by the rules of the model if it has them.
+     *
+     * @param  array<string, mixed>  $validatedData
+     */
+    private function saveChanges(Model $resource, array $validatedData): void
+    {
+        $rules = RecordRules::of($this->modelClass);
+
+        $rules === null ? $resource->update($validatedData) : $rules->save($resource, $validatedData);
     }
 
     /**

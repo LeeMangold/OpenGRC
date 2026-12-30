@@ -5,6 +5,7 @@ namespace App\Validation;
 use App\Enums\WorkflowStatus;
 use App\Models\Audit;
 use App\Models\User;
+use App\Services\AuditWorkflow;
 use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -41,20 +42,42 @@ class AuditRules extends RecordRules
     }
 
     /**
-     * Another status than the audit has takes the ability that the web interface asks for. A new
-     * audit has not started.
+     * Completing an audit is more than a status.
+     */
+    public function save(Model $record, array $validated): void
+    {
+        if (($validated['status'] ?? null) === WorkflowStatus::COMPLETED->value && $record->status !== WorkflowStatus::COMPLETED) {
+            AuditWorkflow::complete($record, $validated);
+
+            return;
+        }
+
+        parent::save($record, $validated);
+    }
+
+    /**
+     * Another status than the audit has follows the rules of the web interface. A new audit has not
+     * started, and its manager may create it with any status.
      */
     protected function authorize(array $validated, ?User $user, ?Model $record): void
     {
+        $status = WorkflowStatus::tryFrom($validated['status'] ?? '');
+
+        if ($status === null || $status === ($record->status ?? WorkflowStatus::NOTSTARTED)) {
+            return;
+        }
+
+        if ($record !== null) {
+            AuditWorkflow::authorize($record, $status, $user);
+
+            return;
+        }
+
         $managerId = $validated['manager_id'] ?? null;
-        $audit = $record ?? (new Audit)->forceFill([
+        Gate::forUser($user)->authorize('transition', (new Audit)->forceFill([
             'status' => WorkflowStatus::NOTSTARTED,
             'manager_id' => $managerId === null ? null : (int) $managerId,
-        ]);
-
-        if (isset($validated['status']) && $validated['status'] !== $audit->status->value) {
-            Gate::forUser($user)->authorize('transition', $audit);
-        }
+        ]));
     }
 
     protected function complete(array $validated, ?Model $record): array

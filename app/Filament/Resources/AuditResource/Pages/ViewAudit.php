@@ -6,6 +6,7 @@ use App\Enums\WorkflowStatus;
 use App\Filament\Resources\AuditResource;
 use App\Filament\Resources\AuditResource\Widgets\TextWidget;
 use App\Models\Audit;
+use App\Services\AuditWorkflow;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -13,7 +14,9 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\Size;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ViewAudit extends ViewRecord
@@ -52,6 +55,26 @@ class ViewAudit extends ViewRecord
         ];
     }
 
+    /**
+     * The buttons go by the audit as this request has read it. Somebody else can be faster.
+     */
+    private function changeStatus(Audit $record, WorkflowStatus $status): void
+    {
+        try {
+            AuditWorkflow::transition($record, $status, auth()->user());
+        } catch (AuthorizationException|ValidationException $exception) {
+            Notification::make()
+                ->title('The status was not changed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->redirectRoute('filament.app.resources.audits.view', $record);
+    }
+
     protected function getHeaderActions(): array
     {
         $record = $this->record;
@@ -83,25 +106,9 @@ class ViewAudit extends ViewRecord
                             return true; // Disable if already in progress
                         }
 
-                        if (auth()->user()->hasRole('Super Admin')) {
-                            return false; // Enable for Super Admin
-                        }
-
-                        if ($record->manager_id == auth()->id() && $record->status != WorkflowStatus::COMPLETED) {
-                            return false; // Enable for Audit Manager
-                        }
-
-                        if ($record->status == WorkflowStatus::COMPLETED && auth()->user()->hasRole('Super Admin')) {
-                            return false; // Enable for super admin when status is COMPLETED
-                        }
-
-                        return true; // Disable for everyone else
-
+                        return AuditWorkflow::refusal($record, WorkflowStatus::INPROGRESS, auth()->user()) !== null;
                     })
-                    ->action(function (Audit $record, $livewire) {
-                        $record->update(['status' => WorkflowStatus::INPROGRESS]);
-                        $livewire->redirectRoute('filament.app.resources.audits.view', $record);
-                    }),
+                    ->action(fn (Audit $record) => $this->changeStatus($record, WorkflowStatus::INPROGRESS)),
                 Action::make('complete_audit')
                     ->authorize('transition')
                     ->label('Transition to Complete')
@@ -116,23 +123,11 @@ class ViewAudit extends ViewRecord
                             return true; // Disable if not the audit manager
                         }
 
-                        if (auth()->user()->hasRole('Super Admin')) {
-                            return false; // Enable for Super Admin
-                        }
-
-                        if ($record->manager_id != auth()->id()) {
-                            return true; // Disable if not the audit manager
-                        }
-
-                        if ($record->status == WorkflowStatus::INPROGRESS) {
-                            return false; // Disable if already in progress
-                        }
-
-                        return true;
+                        return AuditWorkflow::refusal($record, WorkflowStatus::COMPLETED, auth()->user()) !== null;
                     })
-                    ->action(function (Audit $record, $livewire) {
+                    ->action(function (Audit $record) {
                         try {
-                            AuditResource::completeAudit($record);
+                            $this->changeStatus($record, WorkflowStatus::COMPLETED);
                         } catch (Throwable $exception) {
                             report($exception);
 
@@ -142,11 +137,7 @@ class ViewAudit extends ViewRecord
                                 ->danger()
                                 ->persistent()
                                 ->send();
-
-                            return;
                         }
-
-                        $livewire->redirectRoute('filament.app.resources.audits.view', $record);
                     }),
                 Action::make('take_ownership')
                     ->authorize(fn (): bool => auth()->user()->hasRole('Super Admin'))

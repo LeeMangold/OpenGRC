@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -40,6 +41,8 @@ class ApiWritableFieldsTest extends TestCase
     {
         parent::setUp();
 
+        // Completing an audit stores its report.
+        Storage::fake(config('filesystems.default'));
         // A test sends more requests than one user may in a minute.
         $this->withoutMiddleware(ThrottleRequests::class);
     }

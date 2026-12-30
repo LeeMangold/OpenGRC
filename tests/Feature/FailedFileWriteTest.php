@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 use League\Flysystem\Config;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
@@ -104,6 +105,25 @@ class FailedFileWriteTest extends TestCase
         $this->assertSame(WorkflowStatus::INPROGRESS, $audit->fresh()->status);
         $this->assertSame(WorkflowStatus::INPROGRESS, $item->fresh()->status);
         $this->assertSame(Effectiveness::UNKNOWN, $control->fresh()->effectiveness);
+    }
+
+    #[Test]
+    public function an_audit_is_not_completed_through_the_api_without_its_report(): void
+    {
+        Exceptions::fake();
+        $manager = User::factory()->create()->givePermissionTo(Permission::findOrCreate('Update Audits', 'web'));
+        Sanctum::actingAs($manager);
+        $audit = Audit::factory()->inProgress()->create(['title' => 'Audit', 'manager_id' => $manager->id]);
+        $item = AuditItem::factory()->for($audit)->inProgress()->create();
+
+        $this->putJson("/api/audits/{$audit->id}", ['title' => 'Renamed', 'status' => 'Completed'])
+            ->assertStatus(500)
+            ->assertExactJson(['message' => 'The final audit report could not be made or saved, so the audit was not changed. Please try again, or ask an administrator to check the file storage.']);
+
+        Exceptions::assertReported(UnableToWriteFile::class);
+        Exceptions::assertReportedCount(1);
+        $this->assertSame([WorkflowStatus::INPROGRESS, 'Audit'], [$audit->refresh()->status, $audit->title]);
+        $this->assertSame(WorkflowStatus::INPROGRESS, $item->fresh()->status);
     }
 
     #[Test]

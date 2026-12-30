@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources;
 
-use App\Enums\Effectiveness;
 use App\Enums\WorkflowStatus;
 use App\Filament\Concerns\HasTaxonomyFields;
 use App\Filament\Exports\AuditExporter;
@@ -17,10 +16,8 @@ use App\Filament\Resources\AuditResource\RelationManagers\AuditItemRelationManag
 use App\Filament\Resources\AuditResource\RelationManagers\DataRequestsRelationManager;
 use App\Filament\Resources\AuditResource\Widgets\AuditStatsWidget;
 use App\Models\Audit;
-use App\Models\Control;
 use App\Models\User;
-use App\Services\StoredFile;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\AuditWorkflow;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ExportAction;
@@ -38,7 +35,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Support\Facades\DB;
 
 class AuditResource extends Resource
 {
@@ -268,42 +264,7 @@ class AuditResource extends Resource
 
     public static function completeAudit(Audit $audit): void
     {
-        // All or nothing: an error halfway, such as in the report, must not leave some items completed.
-        DB::transaction(function () use ($audit): void {
-            foreach ($audit->auditItems as $auditItem) {
-                // If the audit item is not completed, mark it as completed
-                $auditItem->update(['status' => WorkflowStatus::COMPLETED]);
-
-                // We don't want to overwrite the effectiveness if it's already set AND we're not assessing
-                $updateData = [];
-                if ($auditItem->effectiveness !== Effectiveness::UNKNOWN) {
-
-                    $updateData['effectiveness'] = $auditItem->effectiveness->value;
-                }
-                if ($auditItem->auditable_type == Control::class) {
-                    $updateData['applicability'] = $auditItem->applicability->value;
-                }
-
-                // A control or implementation in the trash stays as it is.
-                if (! empty($updateData)) {
-                    $auditItem->auditable?->update($updateData);
-                }
-
-            }
-
-            // Save the final audit report
-            $auditItems = $audit->auditItems;
-            $reportTemplate = 'reports.audit';
-            if ($audit->audit_type == 'implementations') {
-                $reportTemplate = 'reports.implementation-report';
-            }
-            $filepath = "audit_reports/AuditReport-{$audit->id}.pdf";
-            $pdf = Pdf::loadView($reportTemplate, ['audit' => $audit, 'auditItems' => $auditItems]);
-            StoredFile::write(config('filesystems.default'), $filepath, $pdf->output());
-
-            // Mark the audit as completed
-            $audit->update(['status' => WorkflowStatus::COMPLETED]);
-        });
+        AuditWorkflow::complete($audit);
     }
 
     /**

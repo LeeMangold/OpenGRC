@@ -83,6 +83,17 @@ abstract class RecordRules
     }
 
     /**
+     * Save the values that validate() gave for a change to this record.
+     *
+     * @param  TRecord  $record
+     * @param  array<string, mixed>  $validated
+     */
+    public function save(Model $record, array $validated): void
+    {
+        $record->update($validated);
+    }
+
+    /**
      * The fields a caller may write, and whether a new record needs them.
      *
      * @return array<string, bool>

@@ -468,7 +468,7 @@ abstract class BaseManageEntityTool extends Tool
             $changed->setRawAttributes([...$entity->getAttributes(), ...$values]);
             $this->authorizeRecord($user, 'update', $changed);
 
-            $entity->update($values);
+            $this->rules($modelClass)->save($entity, $values);
 
             // Reload with relations
             $relations->loadOnto($entity, $config['detail_relations']);

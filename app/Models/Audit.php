@@ -124,6 +124,8 @@ class Audit extends Model
 
     /**
      * Get the audit items for the audit.
+     *
+     * @return HasMany<AuditItem, $this>
      */
     public function auditItems(): HasMany
     {

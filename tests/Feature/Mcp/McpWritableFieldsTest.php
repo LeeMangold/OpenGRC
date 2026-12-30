@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -56,6 +57,8 @@ class McpWritableFieldsTest extends TestCase
         parent::setUp();
 
         $this->setUpMcp(seeded: false);
+        // Completing an audit stores its report.
+        Storage::fake(config('filesystems.default'));
         // A test sends more requests than one user may in a minute.
         $this->withoutMiddleware(ThrottleRequests::class);
     }

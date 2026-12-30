@@ -9,6 +9,7 @@ use App\Models\Control;
 use App\Models\Standard;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,6 +22,13 @@ class AuditApiTest extends TestCase
     use RefreshDatabase;
 
     private const NEW_AUDIT = ['title' => 'Audit', 'audit_type' => 'standards', 'start_date' => '2025-01-01', 'end_date' => '2025-06-01'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake(config('filesystems.default'));
+    }
 
     #[Test]
     public function an_audit_comes_with_its_standard_for_a_caller_who_may_list_standards(): void
@@ -70,7 +78,7 @@ class AuditApiTest extends TestCase
     #[Test]
     #[TestWith([WorkflowStatus::NOTSTARTED, 'In Progress'])]
     #[TestWith([WorkflowStatus::INPROGRESS, 'Completed'])]
-    #[TestWith([WorkflowStatus::COMPLETED, 'In Progress'])]
+    #[TestWith([WorkflowStatus::INPROGRESS, 'Not Started'])]
     public function only_the_manager_changes_the_status_of_an_audit(WorkflowStatus $current, string $status): void
     {
         $user = $this->actAsUserWith('Read Audits', 'Update Audits');
