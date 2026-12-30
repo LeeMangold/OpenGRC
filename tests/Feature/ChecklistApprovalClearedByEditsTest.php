@@ -302,7 +302,7 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
     public function a_change_is_not_saved_when_the_approval_cannot_be_cleared(): void
     {
         Event::listen(function (QueryExecuted $query): void {
-            throw_if(str_starts_with($query->sql, 'update "approvals"'), new RuntimeException('No'));
+            throw_if(preg_match('/^update .approvals./', $query->sql) === 1, new RuntimeException('No'));
         });
         $answer = SurveyAnswer::where('survey_question_id', $this->questions['text']->id)->sole();
 

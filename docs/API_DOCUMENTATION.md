@@ -520,7 +520,7 @@ The approval is in `latest_approval`, with its `signature`, `notes`, `approved_a
 - `PUT /api/checklist-templates/{id}` - Update a checklist template
 - `DELETE /api/checklist-templates/{id}` - Delete a checklist template
 
-These endpoints check the permissions for survey templates, such as `List SurveyTemplates`.
+These endpoints check the permissions for survey templates, such as `List SurveyTemplates`. A template that has checklists cannot be deleted: the request gets a `409 Conflict` response.
 
 **Searchable Fields:** `title`, `description`
 

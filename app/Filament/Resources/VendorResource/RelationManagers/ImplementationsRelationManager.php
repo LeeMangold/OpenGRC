@@ -67,7 +67,7 @@ class ImplementationsRelationManager extends RelationManager
                     ->searchable(['implementations.created_at'])
                     ->label(__('Created'))
                     ->dateTime()
-                    ->sortable()
+                    ->sortable(['implementations.created_at'])
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

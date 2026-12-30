@@ -91,6 +91,7 @@ class AnswersRelationManager extends RelationManager
                     ->toggleable(),
                 TextColumn::make('calculated_score')
                     ->searchable(false)
+                    ->sortable(false)
                     ->label(__('Assessment'))
                     ->badge()
                     ->state(function (SurveyAnswer $record): ?int {

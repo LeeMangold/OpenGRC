@@ -179,7 +179,8 @@ class Survey extends Model
 
     public function template(): BelongsTo
     {
-        return $this->belongsTo(SurveyTemplate::class, 'survey_template_id');
+        // A survey keeps the questions of a template that was deleted later.
+        return $this->belongsTo(SurveyTemplate::class, 'survey_template_id')->withTrashed();
     }
 
     public function answers(): HasMany

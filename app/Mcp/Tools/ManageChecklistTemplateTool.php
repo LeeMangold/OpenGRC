@@ -375,7 +375,7 @@ class ManageChecklistTemplateTool extends Tool
         ];
 
         if ($relations->permitted(['surveys']) !== []) {
-            $output['checklists_count'] = $item->surveys_count ?? 0;
+            $output['checklists_count'] = $item->surveys_count ?? $item->surveys()->count();
         }
 
         return $output;

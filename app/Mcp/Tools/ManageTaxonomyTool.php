@@ -378,14 +378,6 @@ class ManageTaxonomyTool extends Tool
             return $this->errorResponse("Taxonomy term with ID {$validated['id']} not found.");
         }
 
-        // Prevent updating protected root taxonomy types
-        if (TaxonomyService::isProtected($term)) {
-            return $this->errorResponse(
-                "Cannot update protected system taxonomy type '{$term->name}'.",
-                ['is_protected' => true]
-            );
-        }
-
         $data = $validated['data'];
         $allowedFields = ['name', 'description', 'sort_order'];
         $updateData = array_intersect_key($data, array_flip($allowedFields));

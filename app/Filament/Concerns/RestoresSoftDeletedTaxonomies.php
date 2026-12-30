@@ -62,6 +62,7 @@ trait RestoresSoftDeletedTaxonomies
         // Find and restore soft-deleted children
         Taxonomy::onlyTrashed()
             ->where('parent_id', $taxonomy->id)
+            ->get()
             ->each(function (Taxonomy $child) {
                 $child->restore();
                 // Recursively restore this child's children

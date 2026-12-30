@@ -540,7 +540,7 @@ class SurveyResource extends Resource
             ->orWhere(fn (Builder $query) => $query
                 ->where($isEmpty('respondent_name'))
                 ->where($isEmpty('respondent_email'))
-                ->whereHas('assignedTo', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")));
+                ->whereHas('assignedTo', fn (Builder $query) => $query->withoutGlobalScope(SoftDeletingScope::class)->where('name', 'like', "%{$search}%")));
     }
 
     public static function getEloquentQuery(): Builder

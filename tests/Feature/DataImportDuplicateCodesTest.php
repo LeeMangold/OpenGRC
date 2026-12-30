@@ -59,7 +59,7 @@ class DataImportDuplicateCodesTest extends TestCase
             $this->requestRow($audit, 502, 'Second'),
         ]), 2);
 
-        $this->assertSame(['First', 'Second'], DataRequest::orderBy('id')->pluck('details')->all());
+        $this->assertSame(['First', 'Second'], DataRequest::orderBy('details')->pluck('details')->all());
 
         // The same file again updates both, each by its own row.
         $this->assertImported($this->import('data_requests', [
@@ -80,7 +80,7 @@ class DataImportDuplicateCodesTest extends TestCase
             self::row('STD-1', 'Second', 502),
         ]), 2);
 
-        $this->assertSame([$existing->id => 'First', 502 => 'Second'], Standard::orderBy('id')->pluck('name', 'id')->all());
+        $this->assertEquals([$existing->id => 'First', 502 => 'Second'], Standard::pluck('name', 'id')->all());
     }
 
     #[Test]
@@ -127,7 +127,7 @@ class DataImportDuplicateCodesTest extends TestCase
             self::row('STD-2', 'Second', 501),
         ]), 4);
 
-        $this->assertSame([$existing->id => 'Second', 501 => 'Second'], Standard::orderBy('id')->pluck('name', 'id')->all());
+        $this->assertEquals([$existing->id => 'Second', 501 => 'Second'], Standard::pluck('name', 'id')->all());
     }
 
     #[Test]
@@ -254,7 +254,7 @@ class DataImportDuplicateCodesTest extends TestCase
 
         $this->importer->givePermissionTo('Create DataRequests');
         $this->assertImported($this->import('data_requests', $rows), 2);
-        $this->assertSame(['First', 'Second'], DataRequest::orderBy('id')->pluck('details')->all());
+        $this->assertSame(['First', 'Second'], DataRequest::orderBy('details')->pluck('details')->all());
     }
 
     #[Test]

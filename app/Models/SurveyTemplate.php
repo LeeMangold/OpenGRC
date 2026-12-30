@@ -58,6 +58,12 @@ class SurveyTemplate extends Model
         'description' => SanitizedHtml::class,
     ];
 
+    protected static function booted(): void
+    {
+        // Deleting it would take the questions away from its checklists, also from the signed ones.
+        static::deleting(fn (SurveyTemplate $template): ?bool => $template->isLocked() ? false : null);
+    }
+
     public function questions(): HasMany
     {
         return $this->hasMany(SurveyQuestion::class)->orderBy('sort_order');

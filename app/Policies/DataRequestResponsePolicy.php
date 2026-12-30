@@ -18,7 +18,7 @@ class DataRequestResponsePolicy
 
     public function view(User $user, DataRequestResponse $dataRequestResponse): bool
     {
-        if ($user->hasRole('Super Admin')) {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 

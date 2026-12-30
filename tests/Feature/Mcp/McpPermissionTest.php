@@ -491,4 +491,15 @@ class McpPermissionTest extends TestCase
 }
 
 /** Refuses every ability, because it has none. */
-class RefusesEverythingPolicy {}
+class RefusesEverythingPolicy
+{
+    #[Test]
+    public function a_role_named_super_admin_for_another_guard_gives_nothing(): void
+    {
+        $user = User::factory()->create(['password_reset_required' => false]);
+        $user->roles()->attach(Role::create(['name' => 'Super Admin', 'guard_name' => 'api']));
+
+        $this->assertFalse($user->fresh()->isSuperAdmin());
+        $this->assertFalse($user->fresh()->can('List Risks'));
+    }
+}

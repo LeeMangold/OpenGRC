@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ChecklistTemplateResource\RelationManagers;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
+use App\Models\Survey;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteBulkAction;
@@ -35,7 +36,7 @@ class ChecklistsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('title')
-            ->modifyQueryUsing(fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST))
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST)->with('latestApproval'))
             ->columns([
                 TextColumn::make('display_title')
                     ->searchable(['title'])
@@ -55,6 +56,7 @@ class ChecklistsRelationManager extends RelationManager
                     ->suffix('%')
                     ->sortable(false),
                 IconColumn::make('approved_at')
+                    ->state(fn (Survey $record): bool => $record->isApproved())
                     ->searchable(false)
                     ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))

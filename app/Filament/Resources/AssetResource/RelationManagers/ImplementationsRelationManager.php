@@ -60,7 +60,7 @@ class ImplementationsRelationManager extends RelationManager
                 TextColumn::make('created_at')
                     ->searchable(['implementations.created_at'])
                     ->dateTime()
-                    ->sortable()
+                    ->sortable(['implementations.created_at'])
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

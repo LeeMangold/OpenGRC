@@ -3,6 +3,7 @@
 namespace Tests\Feature\Mcp;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Enums\SurveyType;
 use App\Mcp\EntityConfig;
 use App\Models\Application;
 use App\Models\Asset;
@@ -11,6 +12,8 @@ use App\Models\AuditItem;
 use App\Models\Control;
 use App\Models\Policy;
 use App\Models\Risk;
+use App\Models\Survey;
+use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Validation\RecordRules;
@@ -318,7 +321,7 @@ class McpWritableFieldsTest extends TestCase
     #[Test]
     public function a_policy_gets_the_next_code_and_the_draft_status(): void
     {
-        $draft = Taxonomy::create(['name' => 'Draft', 'slug' => 'draft', 'type' => 'policy-status']);
+        $draft = Taxonomy::where('slug', 'policy-status')->sole()->children()->where('name', 'Draft')->sole();
         Policy::factory()->create(['code' => 'POL-007'])->delete();
         $user = $this->userWithPermissions(['Create Policies']);
 
@@ -374,6 +377,18 @@ class McpWritableFieldsTest extends TestCase
     }
 
     #[Test]
+    public function a_changed_checklist_template_says_how_many_checklists_it_has(): void
+    {
+        $user = $this->userWithPermissions(['Update ChecklistTemplates', 'Update SurveyTemplates', 'Read ChecklistTemplates', 'Read SurveyTemplates', 'List Surveys', 'Read Surveys', 'List Checklists', 'Read Checklists']);
+        $template = SurveyTemplate::create(['title' => 'Doors', 'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => $user->id]);
+        Survey::create(['survey_template_id' => $template->id, 'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => $user->id]);
+
+        $result = $this->callTool($user, 'ManageChecklistTemplate', ['action' => 'update', 'id' => $template->id, 'data' => ['title' => 'Windows']]);
+
+        $this->assertSame(1, $result['checklist_template']['checklists_count']);
+    }
+
+    #[Test]
     #[TestWith(['asset-supplier'])]
     #[TestWith(['department'])]
     public function a_taxonomy_that_the_application_needs_is_kept(string $slug): void
@@ -382,8 +397,9 @@ class McpWritableFieldsTest extends TestCase
         $type = Taxonomy::where('slug', $slug)->first() ?? Taxonomy::create(['name' => $slug, 'slug' => $slug, 'type' => 'test']);
 
         $this->assertTrue($this->callTool($user, 'ManageTaxonomy', ['action' => 'delete', 'id' => $type->id, 'confirm' => true], false)['is_protected']);
-        $this->assertTrue($this->callTool($user, 'ManageTaxonomy', ['action' => 'update', 'id' => $type->id, 'data' => ['name' => 'x']], false)['is_protected']);
-        $this->assertNotNull($type->fresh());
+        // As on the web page, it can have another name and keeps its slug.
+        $this->callTool($user, 'ManageTaxonomy', ['action' => 'update', 'id' => $type->id, 'data' => ['name' => 'Other name']]);
+        $this->assertSame(['Other name', $slug], [$type->fresh()?->name, $type->fresh()?->slug]);
     }
 
     #[Test]

@@ -243,7 +243,12 @@ abstract class BaseApiController extends Controller
 
         $this->authorize('delete', $resource);
 
-        $resource->delete();
+        // The model refuses to delete a record that others still need.
+        if ($resource->delete() === false) {
+            return response()->json([
+                'message' => 'This record cannot be deleted, because other records still use it',
+            ], JsonResponse::HTTP_CONFLICT);
+        }
 
         return response()->json([
             'message' => $this->resourceName.' deleted successfully',

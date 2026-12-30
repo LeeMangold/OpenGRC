@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SurveyTemplateResource\Pages;
 
 use App\Filament\Concerns\RemembersShownRecords;
 use App\Filament\Resources\SurveyTemplateResource;
+use App\Models\SurveyTemplate;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
@@ -25,8 +26,10 @@ class EditSurveyTemplate extends EditRecord
     {
         return [
             ViewAction::make(),
-            DeleteAction::make(),
-            ForceDeleteAction::make(),
+            DeleteAction::make()
+                ->hidden(fn (SurveyTemplate $record): bool => $record->isLocked()),
+            ForceDeleteAction::make()
+                ->hidden(fn (SurveyTemplate $record): bool => $record->isLocked()),
             RestoreAction::make(),
         ];
     }
