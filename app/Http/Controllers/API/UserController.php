@@ -4,8 +4,9 @@ namespace App\Http\Controllers\API;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -48,68 +49,28 @@ class UserController extends BaseApiController
     }
 
     /**
-     * Override the store method to handle password hashing and role assignment
+     * Save a new user together with its roles, or neither.
      */
-    public function store(Request $request): JsonResponse
+    protected function createRecord(Request $request, array $validatedData): Model
     {
-        $this->authorize('Create '.$this->resourceName);
+        return DB::transaction(function () use ($validatedData): User {
+            $user = User::create(Arr::except($validatedData, 'roles'));
+            $user->assignRole($validatedData['roles'] ?? []);
 
-        $validatedData = $this->validateStore($request);
-
-        // Extract roles before creating user
-        $roles = $validatedData['roles'] ?? [];
-        unset($validatedData['roles']);
-
-        $resource = $this->modelClass::create($validatedData);
-
-        // Assign roles if provided
-        if (! empty($roles)) {
-            $resource->assignRole($roles);
-        }
-
-        // Load relationships
-        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
-
-        return response()->json([
-            'message' => $this->resourceName.' created successfully',
-            'data' => $resource,
-        ], 201);
+            return $user;
+        });
     }
 
     /**
-     * Override the update method to handle password hashing and role assignment
+     * Save a change together with the roles, if they are sent. An empty password keeps the old one.
      */
-    public function update(Request $request, int $id): JsonResponse
+    protected function saveChanges(Model $resource, array $validatedData): void
     {
-        $this->authorize('Update '.$this->resourceName);
+        $ignored = empty($validatedData['password']) ? ['roles', 'password'] : ['roles'];
+        $resource->update(Arr::except($validatedData, $ignored));
 
-        $resource = $this->modelClass::findOrFail($id);
-
-        $validatedData = $this->validateUpdate($request, $resource);
-
-        // Extract roles before updating user
-        $roles = $validatedData['roles'] ?? null;
-        unset($validatedData['roles']);
-
-        // Remove password if not provided
-        if (empty($validatedData['password'])) {
-            unset($validatedData['password']);
+        if ($resource instanceof User && isset($validatedData['roles'])) {
+            $resource->syncRoles($validatedData['roles']);
         }
-
-        $resource->update($validatedData);
-
-        // Sync roles if provided
-        if ($roles !== null) {
-            $resource->syncRoles($roles);
-        }
-
-        // Refresh and load relationships
-        $resource->refresh();
-        $this->loadAuthorizedRelations($request, $resource, $this->showRelations);
-
-        return response()->json([
-            'message' => $this->resourceName.' updated successfully',
-            'data' => $resource,
-        ], 200);
     }
 }

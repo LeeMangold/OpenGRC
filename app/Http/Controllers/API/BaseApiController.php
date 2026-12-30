@@ -300,11 +300,12 @@ abstract class BaseApiController extends Controller
     }
 
     /**
-     * Save a change, by the rules of the model if it has them.
+     * Save a change, by the rules of the model if it has them. Runs in the transaction of the update.
+     * Override it if more than the validated data is needed.
      *
      * @param  array<string, mixed>  $validatedData
      */
-    private function saveChanges(Model $resource, array $validatedData): void
+    protected function saveChanges(Model $resource, array $validatedData): void
     {
         $rules = RecordRules::of($this->modelClass);
 

@@ -292,7 +292,7 @@ class ApiWritableFieldsTest extends TestCase
     #[Test]
     public function a_user_only_takes_a_role_that_users_can_have(): void
     {
-        $this->actAsUserWith('Create Users', 'Update Users');
+        $this->actAsUserWith('Manage Users');
         $user = User::factory()->create();
         Role::create(['name' => 'Portal role', 'guard_name' => 'portal']);
         Role::create(['name' => 'Reader', 'guard_name' => 'web']);

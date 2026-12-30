@@ -136,8 +136,7 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 **Relations:** `roles`, `permissions`, `managedPrograms`
 
 **Required Permissions:**
-- Listing, reading, deleting and restoring users takes the `Manage Users` permission
-- Creating a user takes the `Create Users` permission, and updating one takes `Update Users`. `Manage Users` is not enough. OpenGRC does not create these two permissions itself, so by default only a Super Admin can create and update users with the API
+- All user operations, including assigning roles, take the `Manage Users` permission
 - Password must meet security requirements: minimum 12 characters, mixed case, not previously compromised
 
 **Create User Request:**
