@@ -64,10 +64,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/standards/{id}/restore', [StandardController::class, 'restore']);
     Route::post('/controls/{id}/restore', [ControlController::class, 'restore']);
     Route::post('/implementations/{id}/restore', [ImplementationController::class, 'restore']);
-    Route::post('/audits/{id}/restore', [AuditController::class, 'restore']);
-    Route::post('/audit-items/{id}/restore', [AuditItemController::class, 'restore']);
-    Route::post('/programs/{id}/restore', [ProgramController::class, 'restore']);
-    Route::post('/risks/{id}/restore', [RiskController::class, 'restore']);
     Route::post('/vendors/{id}/restore', [VendorController::class, 'restore']);
     Route::post('/applications/{id}/restore', [ApplicationController::class, 'restore']);
     Route::post('/assets/{id}/restore', [AssetController::class, 'restore']);
