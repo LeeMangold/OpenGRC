@@ -67,11 +67,7 @@ class SurveyAttachmentSync
             // removes the file and every later copy, so no copy inherits access.
             // Removing a copy removes only the copy.
             if ($attachment->isOriginalForPath()) {
-                SurveyAttachment::query()
-                    ->where('file_path', $attachment->file_path)
-                    ->whereKeyNot($attachment->id)
-                    ->get()
-                    ->each->delete();
+                SurveyAttachment::namingPath($attachment->file_path)->except([$attachment->id])->each->delete();
 
                 if (self::isInDirectory($attachment->file_path, $directory)) {
                     $unusedFiles[] = $attachment->file_path;
