@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * The rules for the taxonomies that the application itself uses, on every surface that changes one.
@@ -43,7 +44,7 @@ class TaxonomyService
     /**
      * Delete a taxonomy or term together with the terms below it.
      *
-     * @return bool False for a protected taxonomy, which stays as it is.
+     * @return bool False if it is protected or a listener refuses, and then it stays as it is.
      */
     public static function delete(Taxonomy $taxonomy): bool
     {
@@ -51,18 +52,29 @@ class TaxonomyService
             return false;
         }
 
-        DB::transaction(function () use ($taxonomy): void {
+        return DB::transaction(function () use ($taxonomy): bool {
             // The package moves the terms of a deleted taxonomy one level up, so they go first.
             $children = $taxonomy->children()->get();
-            $children->each(fn (Taxonomy $child): bool => self::delete($child));
+            foreach ($children as $child) {
+                if (! self::delete($child)) {
+                    throw new RuntimeException("Term {$child->id} cannot be deleted, so neither can taxonomy {$taxonomy->id}.");
+                }
+            }
 
-            $taxonomy->delete();
+            if ($taxonomy->delete() === false) {
+                // Undo the deletion of its terms.
+                if ($children->isNotEmpty()) {
+                    throw new RuntimeException("Taxonomy {$taxonomy->id} cannot be deleted.");
+                }
+
+                return false;
+            }
 
             // It moves deleted terms too. They have to be found again when the taxonomy is restored.
             Taxonomy::onlyTrashed()->whereKey($children->modelKeys())->toBase()->update(['parent_id' => $taxonomy->id]);
-        });
 
-        return true;
+            return true;
+        });
     }
 
     /**
