@@ -161,10 +161,11 @@ class ApiDateLimitsTest extends TestCase
     #[Test]
     public function responses_can_be_searched_and_sorted_by_due_date(): void
     {
-        $this->actAsUserWith('List DataRequestResponses');
-        $later = DataRequestResponse::factory()->create(['response' => 'Firewall export', 'due_at' => '2032-01-15']);
-        $sooner = DataRequestResponse::factory()->create(['response' => 'Firewall rules', 'due_at' => '2031-01-15']);
-        DataRequestResponse::factory()->create(['response' => 'Payroll', 'due_at' => '2030-01-15']);
+        // The list holds the responses that the caller may read, such as their own.
+        $mine = ['requestee_id' => $this->actAsUserWith('List DataRequestResponses', 'Read DataRequestResponses')->id];
+        $later = DataRequestResponse::factory()->create([...$mine, 'response' => 'Firewall export', 'due_at' => '2032-01-15']);
+        $sooner = DataRequestResponse::factory()->create([...$mine, 'response' => 'Firewall rules', 'due_at' => '2031-01-15']);
+        DataRequestResponse::factory()->create([...$mine, 'response' => 'Payroll', 'due_at' => '2030-01-15']);
 
         $ids = $this->getJson('/api/data-request-responses?search=Firewall&sort=due_at&direction=asc')->assertOk()->json('data.*.id');
         $this->assertSame([$sooner->id, $later->id], $ids);
