@@ -131,6 +131,35 @@ class ExceptionTextTest extends TestCase
         $this->assertTrue(User::where('email', 'new@example.com')->sole()->hasRole('Regular User'));
     }
 
+    /**
+     * @return array<string, array{string, bool, string}>
+     */
+    public static function newPasswords(): array
+    {
+        return [
+            'forced reset' => ['reset_password', true, 'Please use "Force Password Reset" to try again'],
+            'new invitation' => ['reinvite', false, 'Please use "Re-invite User" to try again'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('newPasswords')]
+    public function a_new_password_that_could_not_be_emailed_is_explained(string $action, bool $wasActive, string $next): void
+    {
+        // Without the address in the settings, the emails link to the configured one.
+        setting(['general.url' => null]);
+        $user = User::factory()->create();
+        $user->forceFill(['last_activity' => $wasActive ? now() : null, 'password_reset_required' => false])->save();
+        $page = $this->openPage(ListUsers::class, ['Manage Users'], 'admin');
+        $this->breakMail();
+
+        $page->callAction(TestAction::make($action)->table($user));
+
+        $this->assertMailFailureExplained('The old password no longer works. The email was not sent. '.$next);
+        $this->assertNotSame($user->password, $user->fresh()->password);
+        $this->assertTrue((bool) $user->fresh()->password_reset_required);
+    }
+
     #[Test]
     public function invitations_that_were_not_sent_are_not_counted_as_sent(): void
     {
