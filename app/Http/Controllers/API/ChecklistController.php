@@ -118,7 +118,7 @@ class ChecklistController extends BaseApiController
     {
         return response()->json(['message' => $refusal->message()], match ($refusal) {
             ChecklistApprovalRefusal::NO_PERMISSION, ChecklistApprovalRefusal::NOT_THE_APPROVER => JsonResponse::HTTP_FORBIDDEN,
-            ChecklistApprovalRefusal::NOT_COMPLETED, ChecklistApprovalRefusal::ALREADY_APPROVED => JsonResponse::HTTP_BAD_REQUEST,
+            ChecklistApprovalRefusal::NOT_COMPLETED, ChecklistApprovalRefusal::ALREADY_APPROVED, ChecklistApprovalRefusal::CHANGED => JsonResponse::HTTP_BAD_REQUEST,
         });
     }
 }

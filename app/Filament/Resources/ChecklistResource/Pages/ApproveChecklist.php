@@ -20,6 +20,7 @@ use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Attributes\Locked;
 
 class ApproveChecklist extends Page implements HasForms, HasInfolists
 {
@@ -33,6 +34,10 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
     public Survey|Model|int|string|null $record = null;
 
     public ?array $data = [];
+
+    /** What the approver was shown, see Survey::contentFingerprint(). */
+    #[Locked]
+    public ?string $reviewed = null;
 
     public function mount(int|string $record): void
     {
@@ -84,6 +89,8 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
 
             return;
         }
+
+        $this->reviewed = $this->record->contentFingerprint();
 
         /** @phpstan-ignore-next-line */
         $this->form->fill();
@@ -172,10 +179,22 @@ class ApproveChecklist extends Page implements HasForms, HasInfolists
             $this->record->approveChecklist(
                 auth()->user(),
                 $data['approval_signature'],
-                $data['approval_notes'] ?? null
+                $data['approval_notes'] ?? null,
+                // A page that was opened before an upgrade does not know what it showed.
+                $this->reviewed ?? '',
             );
-        } catch (ChecklistApprovalRefusedException) {
-            abort(403);
+        } catch (ChecklistApprovalRefusedException $exception) {
+            abort_unless($exception->reason === ChecklistApprovalRefusal::CHANGED, 403);
+
+            Notification::make()
+                ->title(__('checklist.checklist.notifications.cannot_approve'))
+                ->body(__('checklist.checklist.notifications.changed_since_opened'))
+                ->warning()
+                ->send();
+
+            $this->redirect(ChecklistResource::getUrl('view', ['record' => $this->record]));
+
+            return;
         }
 
         Notification::make()

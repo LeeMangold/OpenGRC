@@ -6,6 +6,7 @@ use App\Enums\AccessRequestStatus;
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
+use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Filament\Resources\ChecklistResource\Pages\EditChecklist;
 use App\Filament\Resources\ChecklistResource\Pages\ListChecklists;
 use App\Filament\Resources\ChecklistResource\Pages\RespondToChecklist;
@@ -296,6 +297,38 @@ class ChecklistApprovalClearedByEditsTest extends TestCase
 
         $this->assertTrue($saving);
         $this->assertClearedApprovalIsOnRecord();
+    }
+
+    #[Test]
+    #[TestWith(['title'])]
+    #[TestWith(['answer'])]
+    #[TestWith(['attachment'])]
+    #[TestWith([null])]
+    public function the_approver_signs_what_the_page_showed(?string $change): void
+    {
+        Approval::query()->delete();
+        $this->approver->givePermissionTo('List Surveys');
+        $this->actingAs($this->approver->fresh());
+        $page = Livewire::test(ApproveChecklist::class, ['record' => $this->checklist->id])->assertOk();
+
+        match ($change) {
+            'title' => $this->checklist->fresh()->update(['title' => 'Other']),
+            'answer' => SurveyAnswer::where('survey_question_id', $this->questions['text']->id)->sole()->update(['answer_value' => 'Other']),
+            'attachment' => SurveyAttachment::sole()->delete(),
+            null => null,
+        };
+        $page->fillForm(['approval_signature' => 'Ann Approver'])->call('approve')->assertHasNoFormErrors();
+
+        $this->assertSame($change === null, $this->checklist->fresh()->isApproved());
+
+        if ($change === null) {
+            return;
+        }
+
+        Livewire::test(ApproveChecklist::class, ['record' => $this->checklist->id])
+            ->fillForm(['approval_signature' => 'Ann Approver'])
+            ->call('approve');
+        $this->assertTrue($this->checklist->fresh()->isApproved());
     }
 
     #[Test]

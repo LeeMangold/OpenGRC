@@ -177,6 +177,24 @@ class Survey extends Model
         });
     }
 
+    /**
+     * Tells whether what is approved about this checklist, as saved now, is still the same later.
+     */
+    public function contentFingerprint(): string
+    {
+        $answers = $this->answers()->with('attachments')->orderBy('survey_question_id')->orderBy('id')->get();
+
+        return hash('sha256', serialize([
+            static::withTrashed()->toBase()->where('id', $this->getKey())->first(self::APPROVED_ATTRIBUTES),
+            $answers->map(fn (SurveyAnswer $answer): array => [
+                $answer->survey_question_id,
+                $answer->getRawOriginal('answer_value'),
+                $answer->comment,
+                $answer->attachments->sortBy('id')->map->only(['id', 'file_name', 'file_path'])->values()->all(),
+            ])->all(),
+        ]));
+    }
+
     public function template(): BelongsTo
     {
         // A survey keeps the questions of a template that was deleted later.
@@ -244,13 +262,19 @@ class Survey extends Model
      * Approve this checklist, once. The checklist is locked and checked again, because it may
      * have changed or been approved since it was loaded.
      *
+     * @param  string|null  $reviewed  the contentFingerprint() of what the approver was shown, if it is known
+     *
      * @throws ChecklistApprovalRefusedException
      */
-    public function approveChecklist(User $user, string $signature, ?string $notes = null): Approval
+    public function approveChecklist(User $user, string $signature, ?string $notes = null, ?string $reviewed = null): Approval
     {
-        return DB::transaction(function () use ($user, $signature, $notes): Approval {
+        return DB::transaction(function () use ($user, $signature, $notes, $reviewed): Approval {
             $checklist = static::query()->lockForUpdate()->findOrFail($this->getKey());
             $refusal = $checklist->approvalRefusal($user);
+
+            if ($refusal === null && $reviewed !== null && $reviewed !== $checklist->contentFingerprint()) {
+                $refusal = ChecklistApprovalRefusal::CHANGED;
+            }
 
             if ($refusal !== null) {
                 throw new ChecklistApprovalRefusedException($refusal);

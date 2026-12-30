@@ -11,6 +11,7 @@ enum ChecklistApprovalRefusal
     case NOT_THE_APPROVER;
     case NOT_COMPLETED;
     case ALREADY_APPROVED;
+    case CHANGED;
 
     /**
      * The message for the API and MCP. The web page has translated ones.
@@ -22,6 +23,7 @@ enum ChecklistApprovalRefusal
             self::NOT_THE_APPROVER => 'Only the designated approver can approve this checklist',
             self::NOT_COMPLETED => 'Checklist must be completed before approval',
             self::ALREADY_APPROVED => 'Checklist is already approved',
+            self::CHANGED => 'Checklist was changed after you opened it',
         };
     }
 }
