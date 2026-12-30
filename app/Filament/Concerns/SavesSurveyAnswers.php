@@ -180,7 +180,8 @@ trait SavesSurveyAnswers
                         [
                             // Files are in the attachments table.
                             'answer_value' => $isFile ? null : ($data[$fieldName] ?? null),
-                            'comment' => $data["comment_{$question->id}"] ?? null,
+                            // Without a comment field, the one that the answer already has stays.
+                            ...($question->allow_comments ? ['comment' => $data["comment_{$question->id}"] ?? null] : []),
                         ],
                     );
 

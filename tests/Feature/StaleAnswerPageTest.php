@@ -41,7 +41,7 @@ use Tests\TestCase;
 
 /**
  * The three pages that answer a survey or checklist: one that was opened before someone else finished
- * the record must not change it, and a save happens as a whole or not at all.
+ * the record must not change it, a save happens as a whole or not at all, and only what the form asks for is saved.
  */
 class StaleAnswerPageTest extends TestCase
 {
@@ -347,6 +347,26 @@ class StaleAnswerPageTest extends TestCase
         $this->assertSame([SurveyAttachment::sole()->file_path], Storage::disk('private')->allFiles());
         $this->assertNotSame($this->oldFile, SurveyAttachment::sole()->file_path);
         $this->assertSame($kind === 'vendor' ? null : auth()->id(), SurveyAttachment::sole()->uploaded_by);
+    }
+
+    /**
+     * The form has no field for it, but the client can send one.
+     */
+    #[Test]
+    #[DataProvider('actions')]
+    public function a_comment_on_a_question_without_comments_is_ignored(string $kind, string $action): void
+    {
+        $page = $this->openPage($kind);
+        SurveyQuestion::query()->update(['allow_comments' => false]);
+
+        foreach ($this->questions as $question) {
+            $page->set("data.comment_{$question->id}", 'Sent anyway');
+        }
+
+        $page->call($action)->assertHasNoErrors();
+
+        // One that was written when the question still had comments stays.
+        $this->assertSame(['Seen', null, null], array_map(fn (string $name): ?string => $this->answer($name, [])->comment, ['text', 'file', 'last']));
     }
 
     /**
