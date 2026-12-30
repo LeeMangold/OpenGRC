@@ -28,6 +28,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\HtmlString;
 
 class AuditItemRelationManager extends RelationManager
@@ -417,23 +418,25 @@ class AuditItemRelationManager extends RelationManager
     }
 
     /**
-     * Sort audit items by a column of their control or implementation, one kind after the other.
+     * Sort audit items by a column of their control or implementation, both kinds together.
      *
      * @param  Builder<AuditItem>  $query
      * @return Builder<AuditItem>
      */
     private static function orderBySubject(Builder $query, string $column, string $direction): Builder
     {
-        foreach ([new Control, new Implementation] as $subject) {
-            $query->orderBy(
-                $subject->newQuery()
-                    ->select($column)
-                    ->whereColumn($subject->getQualifiedKeyName(), 'audit_items.auditable_id')
-                    ->where('audit_items.auditable_type', $subject->getMorphClass()),
-                $direction,
-            );
-        }
+        [$control, $implementation] = array_map(
+            fn (Model $subject): QueryBuilder => $subject->newQuery()
+                ->select($column)
+                ->whereColumn($subject->getQualifiedKeyName(), 'audit_items.auditable_id')
+                ->where('audit_items.auditable_type', $subject->getMorphClass())
+                ->toBase(),
+            [new Control, new Implementation],
+        );
 
-        return $query;
+        return $query->orderByRaw(
+            "coalesce(({$control->toSql()}), ({$implementation->toSql()})) ".($direction === 'desc' ? 'desc' : 'asc'),
+            [...$control->getBindings(), ...$implementation->getBindings()],
+        );
     }
 }

@@ -88,17 +88,18 @@ class TableSortingTest extends TestCase
         $this->openPanel('app');
         $audit = Audit::factory()->inProgress()->create();
         $item = fn (Model $subject): AuditItem => AuditItem::factory()->for($audit)->create(['auditable_type' => $subject::class, 'auditable_id' => $subject->getKey()]);
-        // The ids of the subjects say the opposite of their codes and titles.
-        $controlB = $item(Control::factory()->create(['code' => 'C-2', 'title' => 'Alarm']));
-        $controlA = $item(Control::factory()->create(['code' => 'C-1', 'title' => 'Badge']));
-        $implementationB = $item(Implementation::factory()->create(['code' => 'I-2', 'title' => 'Camera']));
-        $implementationA = $item(Implementation::factory()->create(['code' => 'I-1', 'title' => 'Door']));
+        // The ids of the subjects say the opposite of their codes, and the two kinds alternate.
+        $fourth = $item(Control::factory()->create(['code' => 'A-4', 'title' => 'Alarm']));
+        $second = $item(Control::factory()->create(['code' => 'A-2', 'title' => 'Camera']));
+        $third = $item(Implementation::factory()->create(['code' => 'A-3', 'title' => 'Badge']));
+        $first = $item(Implementation::factory()->create(['code' => 'A-1', 'title' => 'Door']));
 
         $page = Livewire::test(AuditItemRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class])->assertOk();
 
-        $page->sortTable('code')->assertCanSeeTableRecords([$implementationA, $implementationB, $controlA, $controlB], inOrder: true);
-        $page->sortTable('code', 'desc')->assertCanSeeTableRecords([$controlB, $controlA, $implementationB, $implementationA], inOrder: true);
-        $page->sortTable('title')->assertCanSeeTableRecords([$implementationB, $implementationA, $controlB, $controlA], inOrder: true);
+        $page->sortTable('code')->assertCanSeeTableRecords([$first, $second, $third, $fourth], inOrder: true);
+        $page->sortTable('code', 'desc')->assertCanSeeTableRecords([$fourth, $third, $second, $first], inOrder: true);
+        $page->sortTable('title')->assertCanSeeTableRecords([$fourth, $third, $second, $first], inOrder: true);
+        $page->sortTable('title', 'desc')->assertCanSeeTableRecords([$first, $second, $third, $fourth], inOrder: true);
 
         $kinds = fn (): array => $page->instance()->getTableRecords()->pluck('auditable_type')->unique()->values()->all();
         $page->sortTable('auditable.type');
