@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\Pages\ListTaxonomies;
 use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
 use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -21,6 +22,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class TaxonomyResource extends Resource
 {
@@ -54,10 +57,8 @@ class TaxonomyResource extends Resource
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required()
+                self::nameInput()
                     ->unique('taxonomies', 'name', ignoreRecord: true, modifyRuleUsing: fn ($rule) => $rule->whereNull('deleted_at'))
-                    ->maxLength(255)
                     ->label('Taxonomy Name')
                     ->helperText('e.g., Department, Scope, Risk Level'),
                 Textarea::make('description')
@@ -66,6 +67,24 @@ class TaxonomyResource extends Resource
                     ->label('Description')
                     ->helperText('Optional description of this taxonomy'),
             ]);
+    }
+
+    /**
+     * The name of a taxonomy or term. Its slug is made from the name, can be longer ("ß" becomes
+     * "ss") and gets a number when it is taken, and has to fit its column of 255 characters too.
+     */
+    public static function nameInput(): TextInput
+    {
+        return TextInput::make('name')
+            ->required()
+            ->maxLength(255)
+            ->rule(fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                $isNew = ! $record instanceof Taxonomy || $record->name !== $value;
+
+                if ($isNew && is_string($value) && strlen(Str::slug($value)) > 250) {
+                    $fail('This name is too long.');
+                }
+            });
     }
 
     public static function table(Table $table): Table

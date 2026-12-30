@@ -12,7 +12,6 @@ use App\Filament\Resources\SurveyTemplateResource\Pages\EditSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ViewSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\RelationManagers\SurveysRelationManager;
-use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -281,22 +280,7 @@ class SurveyTemplateResource extends Resource
                         ->label(__('survey.template.actions.duplicate'))
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
-                        ->action(function (SurveyTemplate $record) {
-                            $newTemplate = $record->replicate();
-                            $newTemplate->title = $record->title.' (Copy)';
-                            $newTemplate->status = SurveyTemplateStatus::DRAFT;
-                            $newTemplate->created_by_id = auth()->id();
-                            $newTemplate->save();
-
-                            foreach ($record->questions as $question) {
-                                /** @var SurveyQuestion $question */
-                                $newQuestion = $question->replicate();
-                                $newQuestion->survey_template_id = $newTemplate->id;
-                                $newQuestion->save();
-                            }
-
-                            return redirect(SurveyTemplateResource::getUrl('edit', ['record' => $newTemplate]));
-                        }),
+                        ->action(fn (SurveyTemplate $record) => redirect(SurveyTemplateResource::getUrl('edit', ['record' => $record->duplicate(auth()->id())]))),
                     DeleteAction::make(),
                     ForceDeleteAction::make(),
                     RestoreAction::make(),

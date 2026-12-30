@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\TaxonomyResource\RelationManagers;
 
+use App\Filament\Admin\Resources\TaxonomyResource;
 use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -11,7 +12,6 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -47,9 +47,7 @@ class TaxonomyChildrenRelationManager extends RelationManager
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required()
-                    ->maxLength(255)
+                TaxonomyResource::nameInput()
                     ->label('Term Name'),
                 Hidden::make('slug'),
                 Textarea::make('description')

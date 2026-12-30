@@ -12,6 +12,9 @@ use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Enums\TrustLevel;
 use App\Enums\WorkflowStatus;
+use App\Filament\Admin\Resources\TaxonomyResource\Pages\CreateTaxonomy;
+use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
+use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\AssetResource\Pages\CreateAsset;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
@@ -302,6 +305,49 @@ class FieldLimitsTest extends TestCase
             'type' => $type,
             'created_by_id' => User::factory()->create()->id,
         ]);
+    }
+
+    /**
+     * The slug is made from the name. It can be longer, and gets a number when it is taken.
+     */
+    #[Test]
+    public function a_taxonomy_name_has_to_leave_room_for_its_slug(): void
+    {
+        $this->actAsUserWith('List Taxonomy', 'Read Taxonomy', 'Create Taxonomy', 'Update Taxonomy');
+        Filament::setCurrentPanel('admin');
+        $tooLong = [str_repeat('ß', 130), str_repeat('a', 251), str_repeat('a', 256)];
+        $create = fn (string $name): Testable => Livewire::test(CreateTaxonomy::class)->assertOk()->fillForm(['name' => $name])->call('create');
+
+        foreach ($tooLong as $name) {
+            $create($name)->assertHasFormErrors(['name']);
+        }
+        $this->assertFalse(Taxonomy::where('name', 'like', 'aaa%')->orWhere('name', 'like', 'ß%')->exists());
+
+        $create(str_repeat('ß', 125))->assertHasNoFormErrors();
+        $parent = Taxonomy::where('name', str_repeat('ß', 125))->sole();
+        $this->assertSame(str_repeat('ss', 125), $parent->slug);
+
+        $terms = Livewire::test(TaxonomyChildrenRelationManager::class, ['ownerRecord' => $parent, 'pageClass' => EditTaxonomy::class])->assertOk();
+        $new = TestAction::make('create')->table();
+
+        foreach ($tooLong as $name) {
+            $terms->mountAction($new)->fillForm(['name' => $name])->callMountedAction()->assertHasFormErrors(['name'])->unmountAction();
+        }
+        $this->assertSame(0, $parent->children()->count());
+
+        foreach ([1, 2] as $_) {
+            $terms->callAction($new, ['name' => str_repeat('a', 250)])->assertHasNoFormErrors();
+        }
+        $this->assertSame([str_repeat('a', 250), str_repeat('a', 250).'-1'], $parent->children()->orderBy('id')->pluck('slug')->all());
+
+        // The same limit on renaming. A longer name that is there already can stay.
+        $term = $parent->children()->firstOrFail();
+        $edit = TestAction::make('edit')->table($term);
+        $terms->callAction($edit, ['name' => str_repeat('ß', 130)])->assertHasFormErrors(['name'])->unmountAction();
+        $this->assertSame(str_repeat('a', 250), $term->fresh()->name);
+        Taxonomy::whereKey($term->id)->update(['name' => str_repeat('b', 255), 'slug' => str_repeat('b', 255)]);
+        $terms->callAction($edit, ['description' => 'Kept'])->assertHasNoFormErrors();
+        $this->assertSame([str_repeat('b', 255), 'Kept'], [$term->fresh()->name, $term->fresh()->description]);
     }
 
     /** @return array<string, array{class-string}> */

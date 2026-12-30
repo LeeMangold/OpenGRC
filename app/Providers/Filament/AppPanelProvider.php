@@ -4,6 +4,8 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
 use App\Http\Middleware\CheckPasswordReset;
+use App\Livewire\ProfileApiTokens;
+use App\Livewire\ProfilePersonalInfo;
 use DB;
 use DutchCodingCompany\FilamentSocialite\FilamentSocialitePlugin;
 use DutchCodingCompany\FilamentSocialite\Provider;
@@ -126,6 +128,10 @@ class AppPanelProvider extends PanelProvider
                         slug: 'me',
                         navigationGroup: 'Settings',
                     )
+                    ->myProfileComponents([
+                        'personal_info' => ProfilePersonalInfo::class,
+                        'sanctum_tokens' => ProfileApiTokens::class,
+                    ])
                     ->enableTwoFactorAuthentication(
                         force: false,
                     )
