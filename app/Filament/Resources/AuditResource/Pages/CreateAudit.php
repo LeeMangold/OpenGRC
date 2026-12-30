@@ -11,7 +11,6 @@ use App\Models\Program;
 use App\Models\Standard;
 use App\Models\User;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -200,8 +199,6 @@ class CreateAudit extends CreateRecord
                     DatePicker::make('end_date')
                         ->default(now()->addDays(30))
                         ->required(),
-                    Hidden::make('status')
-                        ->default(WorkflowStatus::NOTSTARTED),
                     AuditResource::taxonomySelect('Department', 'department')
                         ->nullable()
                         ->columnSpan(1),
@@ -271,6 +268,12 @@ class CreateAudit extends CreateRecord
                 ]),
 
         ];
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        // A new audit has not started, whatever the browser sent.
+        return [...$data, 'status' => WorkflowStatus::NOTSTARTED];
     }
 
     protected function afterCreate(): void

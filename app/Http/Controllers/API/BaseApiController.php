@@ -147,7 +147,7 @@ abstract class BaseApiController extends Controller
         }
 
         // Pagination
-        $perPage = min($request->input('per_page', 15), 100);
+        $perPage = max(1, min((int) $request->input('per_page', 15), 100));
 
         if ($request->boolean('no_pagination')) {
             $resources = $query->get();

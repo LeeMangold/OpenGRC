@@ -208,6 +208,16 @@ class ApiSearchAndSortTest extends TestCase
     }
 
     #[Test]
+    #[TestWith(['-5', 1])]
+    #[TestWith(['0', 1])]
+    #[TestWith(['2', 2])]
+    #[TestWith(['1000', 100])]
+    public function a_page_has_between_one_and_a_hundred_records(string $asked, int $perPage): void
+    {
+        $this->list($this->tokenOfAUserWith('List Standards'), 'standards', ['per_page' => $asked])->assertJsonPath('per_page', $perPage);
+    }
+
+    #[Test]
     public function a_caller_who_may_not_see_the_list_is_refused_before_the_parameters_are_looked_at(): void
     {
         $this->withToken($this->tokenOfAUserWith('List Assets'))->getJson('/api/standards?search[]=id')->assertForbidden();

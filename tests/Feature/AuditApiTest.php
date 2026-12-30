@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\WorkflowStatus;
+use App\Filament\Resources\AuditResource\Pages\CreateAudit;
 use App\Models\Audit;
+use App\Models\Control;
 use App\Models\Standard;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
@@ -123,6 +126,25 @@ class AuditApiTest extends TestCase
         );
     }
 
+    #[Test]
+    public function an_audit_from_the_web_form_has_not_started(): void
+    {
+        $user = $this->userWith('List Audits', 'Read Audits', 'Create Audits');
+        $control = Control::factory()->for(Standard::factory()->create(['status' => 'In Scope']))->create();
+        $form = [...self::NEW_AUDIT, 'sid' => $control->standard_id, 'manager_id' => User::factory()->create()->id, 'controls' => [$control->id]];
+
+        Livewire::actingAs($user)
+            ->test(CreateAudit::class)
+            ->fillForm(['audit_type' => 'standards'])
+            ->fillForm($form)
+            ->set('data.status', 'Completed')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $audit = Audit::sole();
+        $this->assertSame([WorkflowStatus::NOTSTARTED, 1], [$audit->status, $audit->auditItems()->count()]);
+    }
+
     private function auditOf(Standard $standard): Audit
     {
         return Audit::factory()->create(['sid' => $standard->id]);
@@ -130,13 +152,18 @@ class AuditApiTest extends TestCase
 
     private function actAsUserWith(string ...$permissions): User
     {
+        Sanctum::actingAs($user = $this->userWith(...$permissions));
+
+        return $user;
+    }
+
+    private function userWith(string ...$permissions): User
+    {
         $user = User::factory()->create();
 
         foreach ($permissions as $permission) {
             $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
         }
-
-        Sanctum::actingAs($user);
 
         return $user;
     }
