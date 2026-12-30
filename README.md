@@ -96,11 +96,13 @@ Full installation, upgrade and configuration guides live at
 
 The **Community Edition** in this repository is the complete self-hosted platform. No seat
 limits, no data caps, no crippled trial. It covers the core program: risk, controls and
-implementations, vendor management, project management and incident response.
+implementations, vendor management, project management and incident response. An
+[MCP server](docs/mcp-server.md) lets AI clients work with it, within the permissions of the
+user who connects them.
 
 **[Enterprise](https://opengrc.com/enterprise)** is the hosted, supported edition. It adds
 the AI and premium modules — AI risk assessments, AI gap assessments, automated vendor
-survey responses — along with an **MCP server** that connects OpenGRC directly to Claude
+survey responses — along with a hosted **MCP server** that connects OpenGRC directly to Claude
 and ChatGPT, so you can ask your assistant which controls lack evidence and have it
 actually read your program. It comes with an uptime commitment, SOC 2 Type II attestation
 and support. See [pricing](https://opengrc.com/pricing) and
