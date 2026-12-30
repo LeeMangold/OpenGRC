@@ -3,22 +3,24 @@
 namespace App\Filament\Resources;
 
 use App\Enums\ResponseStatus;
-use App\Filament\Resources\DataRequestResponseResource\Pages\CreateDataRequestResponse;
+use App\Filament\Forms\Components\ShownRecordsRepeater;
 use App\Filament\Resources\DataRequestResponseResource\Pages\EditDataRequestResponse;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ListDataRequestResponses;
 use App\Filament\Resources\DataRequestResponseResource\Pages\ViewDataRequestResponse;
 use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\DataRequestResponsePolicy;
 use App\Models\Policy;
 use App\Services\HtmlSanitizerService;
+use App\Services\StoredFile;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -29,6 +31,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -218,6 +222,7 @@ class DataRequestResponseResource extends Resource
                     ->schema([
                         RichEditor::make('response')
                             ->maxLength(65535)
+                            ->rule(ColumnRange::textRule(...))
                             ->disableToolbarButtons([
                                 'image',
                                 'attachFiles',
@@ -232,7 +237,7 @@ class DataRequestResponseResource extends Resource
                                 return $currentUserId !== $auditManagerId;
                             }),
 
-                        Repeater::make('attachments')
+                        ShownRecordsRepeater::make('attachments')
                             ->relationship('attachments')
                             // These decide who may read the file, so they never come from the browser.
                             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): array => [
@@ -252,7 +257,7 @@ class DataRequestResponseResource extends Resource
                                     // field earlier in the same request.
                                     ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => in_array($file, request()->attributes->get(self::STORED_UPLOADS, []), true))
                                     ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): ?string {
-                                        $path = $component->saveUploadedFile($file);
+                                        $path = StoredFile::saveUpload($component, $file);
 
                                         if ($path !== null) {
                                             request()->attributes->set(self::STORED_UPLOADS, [...request()->attributes->get(self::STORED_UPLOADS, []), $path]);
@@ -281,18 +286,22 @@ class DataRequestResponseResource extends Resource
                                     }),
                             ]),
 
-                        Repeater::make('policyAttachments')
+                        ShownRecordsRepeater::make('policyAttachments')
                             ->relationship('policyAttachments')
+                            // Someone else may have attached the policy after the page was opened.
+                            ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): ?array => $record->policyAttachments()->where('policy_id', $data['policy_id'])->exists() ? null : $data)
+                            ->mutateRelationshipDataBeforeSaveUsing(fn (array $data, DataRequestResponsePolicy $record): ?array => DataRequestResponsePolicy::query()
+                                ->whereKeyNot($record->getKey())
+                                ->where('data_request_response_id', $record->data_request_response_id)
+                                ->where('policy_id', $data['policy_id'])
+                                ->exists() ? null : $data)
                             ->label('Policy Evidence')
                             ->columnSpanFull()
                             ->columns()
                             ->schema([
                                 Select::make('policy_id')
                                     ->label('Policy')
-                                    ->options(fn () => Policy::query()
-                                        ->select(['id', 'code', 'name'])
-                                        ->get()
-                                        ->mapWithKeys(fn ($p) => [$p->id => "({$p->code}) {$p->name}"]))
+                                    ->options(fn (?Model $record): array => self::policyOptions($record instanceof DataRequestResponsePolicy ? $record : null))
                                     ->searchable()
                                     ->required()
                                     ->preload(),
@@ -316,6 +325,22 @@ class DataRequestResponseResource extends Resource
                             ->dehydrated(false),
                     ]),
             ]);
+    }
+
+    /**
+     * The policies that can be attached. An attachment also offers the policy it already has when
+     * that one is in the trash, so that the rest of the response can still be saved.
+     *
+     * @return array<int, string>
+     */
+    private static function policyOptions(?DataRequestResponsePolicy $attachment): array
+    {
+        return Policy::withTrashed()
+            ->select(['id', 'code', 'name', 'deleted_at'])
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhere('id', $attachment?->getOriginal('policy_id')))
+            ->get()
+            ->mapWithKeys(fn (Policy $policy): array => [$policy->id => "({$policy->code}) {$policy->name}".($policy->trashed() ? ' (Deleted)' : '')])
+            ->all();
     }
 
     /**
@@ -360,7 +385,6 @@ class DataRequestResponseResource extends Resource
     {
         return [
             'index' => ListDataRequestResponses::route('/'),
-            'create' => CreateDataRequestResponse::route('/create'),
             'edit' => EditDataRequestResponse::route('/{record}/edit'),
             'view' => ViewDataRequestResponse::route('/{record}'),
         ];

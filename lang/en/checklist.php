@@ -148,7 +148,7 @@ return [
             ],
             'approver' => [
                 'label' => 'Approver',
-                'helper' => 'Only this user can approve the checklist. Leave blank to allow anyone with permission.',
+                'helper' => 'Only this user can approve the checklist. Without an approver nobody can approve it.',
             ],
             'approval_signature' => [
                 'label' => 'Digital Signature',
@@ -198,7 +198,6 @@ return [
             'approved_at' => 'Approved At',
             'approval_notes' => 'Approval Notes',
             'digital_signature' => 'Digital Signature',
-            'anyone_can_approve' => 'Anyone with permission',
             'no_approver_assigned' => 'No approver assigned',
         ],
         'actions' => [
@@ -247,6 +246,8 @@ return [
             'approved_body' => 'The checklist has been approved and signed.',
             'cannot_approve' => 'Cannot Approve',
             'cannot_approve_incomplete' => 'The checklist must be completed before it can be approved.',
+            'changes_clear_approval' => 'This checklist is approved. Saving changes clears the approval, and it has to be approved again.',
+            'changed_since_opened' => 'The checklist was changed after you opened this page. Review it again before you approve it.',
             'already_approved' => 'Already Approved',
             'already_approved_body' => 'This checklist has already been approved.',
             'signature_required' => 'Signature Required',

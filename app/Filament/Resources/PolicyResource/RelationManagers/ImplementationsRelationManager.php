@@ -42,12 +42,13 @@ class ImplementationsRelationManager extends RelationManager
                     }),
 
                 TextColumn::make('controls_count')
+                    ->searchable(false)
                     ->label('Controls')
                     ->counts('controls')
                     ->badge()
                     ->color('info'),
 
-                TextColumn::make('owner.name')
+                TextColumn::make('implementationOwner.name')
                     ->label('Owner')
                     ->formatStateUsing(fn ($record): string => $record->implementationOwner?->displayName() ?? '')
                     ->sortable()

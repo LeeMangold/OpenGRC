@@ -30,6 +30,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Role;
+use Tests\Support\IgnoresCaseLikeMySql;
 use Tests\TestCase;
 
 /**
@@ -39,6 +40,7 @@ use Tests\TestCase;
  */
 class SurveyAttachmentPathTamperingTest extends TestCase
 {
+    use IgnoresCaseLikeMySql;
     use RefreshDatabase;
 
     private const SECRET = 'policies/secret.pdf';
@@ -199,6 +201,25 @@ class SurveyAttachmentPathTamperingTest extends TestCase
         $this->assertFalse(SurveyAttachment::whereKey($copy->id)->exists());
         $this->assertSame(0, SurveyAttachment::where('file_path', $path)->count());
         Storage::disk('private')->assertMissing($path);
+    }
+
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function removing_a_file_keeps_the_rows_and_files_that_differ_only_by_case(string $kind): void
+    {
+        $this->ignoreCaseOf('survey_attachments', 'file_path');
+        [$page, $field, $attachment] = $this->pageWithAttachment($kind);
+        $otherPath = str_replace('01HXYZold.pdf', '01hxyzOLD.pdf', $attachment->file_path);
+        Storage::disk('private')->put($otherPath, 'other evidence');
+        [$otherSurvey, $otherQuestion] = $this->surveyWithFileQuestion();
+        $otherAnswer = SurveyAnswer::create(['survey_id' => $otherSurvey->id, 'survey_question_id' => $otherQuestion->id]);
+        $other = SurveyAttachment::create(['survey_answer_id' => $otherAnswer->id, 'file_name' => 'other.pdf', 'file_path' => $otherPath]);
+
+        $page->set($field, [])->call('save')->assertHasNoErrors();
+
+        $this->assertSame([$other->id], SurveyAttachment::pluck('id')->all());
+        Storage::disk('private')->assertMissing($attachment->file_path);
+        Storage::disk('private')->assertExists($otherPath);
     }
 
     #[Test]
@@ -472,6 +493,24 @@ class SurveyAttachmentPathTamperingTest extends TestCase
 
         $this->assertFalse(SurveyAttachment::where('survey_answer_id', $answer->id)->exists());
         Storage::disk('private')->assertMissing($old->file_path);
+    }
+
+    /**
+     * A draft is saved without the form's own validation, but its comment still has to fit.
+     */
+    #[Test]
+    #[DataProvider('responsePages')]
+    public function saving_progress_refuses_a_comment_that_is_too_long(string $kind): void
+    {
+        [$page, $field, $old, $answer] = $this->pageWithAttachment($kind);
+        $comment = str_replace('question_', 'comment_', $field);
+
+        $page->set($comment, str_repeat('a', 65536))->set($field, [])->call('save')->assertHasErrors([$comment => 'max']);
+        $this->assertNull($answer->fresh()->comment);
+        Storage::disk('private')->assertExists($old->file_path);
+
+        $page->set($comment, 'Fits')->call('save')->assertHasNoErrors();
+        $this->assertSame('Fits', $answer->fresh()->comment);
     }
 
     #[Test]

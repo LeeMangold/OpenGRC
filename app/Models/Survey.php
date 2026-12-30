@@ -3,16 +3,22 @@
 namespace App\Models;
 
 use App\Casts\SanitizedHtml;
+use App\Enums\ChecklistApprovalRefusal;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
+use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Models\Concerns\Approvable;
+use App\Services\HtmlSanitizerService;
 use App\Services\VendorSurveyAccess;
+use Closure;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -23,12 +29,19 @@ class Survey extends Model
     use Approvable, HasFactory, LogsActivity, SoftDeletes;
 
     /**
-     * Relations that are part of a checklist itself: its template, questions and answers.
+     * Relations that are part of a checklist itself: its template, questions, answers and approval.
      * Anyone who may view the checklist may see them.
      *
      * @var list<string>
      */
-    public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers'];
+    public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers', 'latestApproval'];
+
+    /**
+     * What a person decides about a checklist. An approval is for these values and the answers.
+     *
+     * @var list<string>
+     */
+    private const APPROVED_ATTRIBUTES = ['type', 'survey_template_id', 'title', 'description', 'status', 'assigned_to_id', 'approver_id', 'due_date'];
 
     protected $fillable = [
         'survey_template_id',
@@ -50,6 +63,13 @@ class Survey extends Model
         'risk_score_calculated_at',
     ];
 
+    /**
+     * Kept out of API responses, form state, exports and imports.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['access_token'];
+
     protected $casts = [
         'status' => SurveyStatus::class,
         'type' => SurveyType::class,
@@ -69,6 +89,17 @@ class Survey extends Model
             }
         });
 
+        // Every way to complete a survey says when, also one that only changes the status. A new
+        // record that comes with an empty time, such as an imported one, keeps it empty.
+        static::saving(function (Survey $survey) {
+            $timeIsGivenEmpty = ! $survey->exists && array_key_exists('completed_at', $survey->getAttributes());
+
+            if ($survey->isDirty('status') && $survey->status === SurveyStatus::COMPLETED
+                && $survey->completed_at === null && ! $timeIsGivenEmpty) {
+                $survey->completed_at = now();
+            }
+        });
+
         // The token link always leads to the current respondent, so whoever had it before must lose it
         static::updating(function (Survey $survey) {
             $respondentChanged = VendorSurveyAccess::normalizeEmail($survey->getOriginal('respondent_email'))
@@ -80,9 +111,99 @@ class Survey extends Model
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        if (! $this->exists || ! $this->changesWhatIsApproved()) {
+            return parent::save($options);
+        }
+
+        $saved = self::changeContent($this->getKey(), fn (): bool => parent::save($options));
+        $this->unsetRelation('latestApproval');
+
+        return $saved;
+    }
+
+    private function changesWhatIsApproved(): bool
+    {
+        foreach (array_intersect(self::APPROVED_ATTRIBUTES, array_keys($this->getDirty())) as $attribute) {
+            $old = $this->getRawOriginal($attribute);
+            $new = $this->getAttributes()[$attribute];
+            $isTheSame = (blank($old) && blank($new))
+                || ($attribute === 'description' && $new === self::descriptionAsEdited($old));
+
+            if (! $isTheSame) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What the edit page saves for this description if nobody touches it. The editor puts plain text
+     * in a paragraph, for example. It does so when the page opens and again when it is saved.
+     */
+    private static function descriptionAsEdited(?string $html): string
+    {
+        foreach (range(1, 2) as $time) {
+            $html = blank($html) ? '<p></p>' : RichContentRenderer::make($html)->getEditor()->getHTML();
+        }
+
+        return app(HtmlSanitizerService::class)->sanitize($html);
+    }
+
+    /**
+     * Make a change to what is approved about a checklist: the checklist itself, an answer or
+     * an attachment. The approval it had stays on record, but no longer counts. The checklist is
+     * locked first, as in approveChecklist(), so it is approved either before or after the change.
+     * Other surveys are changed without that.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $change
+     * @return TResult
+     */
+    public static function changeContent(?int $surveyId, Closure $change): mixed
+    {
+        return DB::transaction(function () use ($surveyId, $change): mixed {
+            $checklist = static::withTrashed()->where('type', SurveyType::INTERNAL_CHECKLIST)->lockForUpdate()->find($surveyId);
+            $result = $change();
+            $checklist?->approvals()->whereNull('cleared_at')->update(['cleared_at' => now()]);
+
+            return $result;
+        });
+    }
+
+    /**
+     * Tells whether what is approved about this checklist, as saved now, is still the same later.
+     */
+    public function contentFingerprint(): string
+    {
+        $answers = $this->answers()->with('attachments')->orderBy('survey_question_id')->orderBy('id')->get();
+
+        return hash('sha256', serialize([
+            static::withTrashed()->toBase()->where('id', $this->getKey())->first(self::APPROVED_ATTRIBUTES),
+            // A checklist without a title is shown with the one of its template.
+            $this->template()->value('title'),
+            $answers->map(fn (SurveyAnswer $answer): array => [
+                $answer->survey_question_id,
+                $answer->getRawOriginal('answer_value'),
+                $answer->comment,
+                $answer->attachments->sortBy('id')->map->only(['id', 'file_name', 'file_path'])->values()->all(),
+            ])->all(),
+        ]));
+    }
+
+    /**
+     * @return BelongsTo<SurveyTemplate, $this>
+     */
     public function template(): BelongsTo
     {
-        return $this->belongsTo(SurveyTemplate::class, 'survey_template_id');
+        // A survey keeps the questions of a template that was deleted later.
+        return $this->belongsTo(SurveyTemplate::class, 'survey_template_id')->withTrashed();
     }
 
     public function answers(): HasMany
@@ -124,6 +245,48 @@ class Survey extends Model
     public function isChecklist(): bool
     {
         return $this->type === SurveyType::INTERNAL_CHECKLIST;
+    }
+
+    /**
+     * Why this user cannot approve this checklist now, or null if they can. The web page, the
+     * API and MCP all decide with it. A Super Admin has every permission, but is only the
+     * approver of a checklist that names them.
+     */
+    public function approvalRefusal(?User $user): ?ChecklistApprovalRefusal
+    {
+        return match (true) {
+            ! $user?->can('Update Checklists') => ChecklistApprovalRefusal::NO_PERMISSION,
+            ! $this->canBeApprovedBy($user) => ChecklistApprovalRefusal::NOT_THE_APPROVER,
+            $this->status !== SurveyStatus::COMPLETED => ChecklistApprovalRefusal::NOT_COMPLETED,
+            $this->isApproved() => ChecklistApprovalRefusal::ALREADY_APPROVED,
+            default => null,
+        };
+    }
+
+    /**
+     * Approve this checklist, once. The checklist is locked and checked again, because it may
+     * have changed or been approved since it was loaded.
+     *
+     * @param  string|null  $reviewed  the contentFingerprint() of what the approver was shown, if it is known
+     *
+     * @throws ChecklistApprovalRefusedException
+     */
+    public function approveChecklist(User $user, string $signature, ?string $notes = null, ?string $reviewed = null): Approval
+    {
+        return DB::transaction(function () use ($user, $signature, $notes, $reviewed): Approval {
+            $checklist = static::query()->lockForUpdate()->findOrFail($this->getKey());
+            $refusal = $checklist->approvalRefusal($user);
+
+            if ($refusal === null && $reviewed !== null && $reviewed !== $checklist->contentFingerprint()) {
+                $refusal = ChecklistApprovalRefusal::CHANGED;
+            }
+
+            if ($refusal !== null) {
+                throw new ChecklistApprovalRefusedException($refusal);
+            }
+
+            return $checklist->approve($user, $signature, $notes);
+        });
     }
 
     public function getDisplayTitleAttribute(): string

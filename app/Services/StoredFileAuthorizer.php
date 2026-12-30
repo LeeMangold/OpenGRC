@@ -79,13 +79,14 @@ class StoredFileAuthorizer
         if (str_starts_with($path, 'exports/')) {
             // Audit evidence ZIPs. The audit in the path decides, never a row
             // that merely names the ZIP; the export job records every ZIP it
-            // writes for that audit, so an unrecorded one is refused.
+            // writes for that audit, without a response, so an unrecorded one
+            // is refused.
             if (preg_match('#^exports/audit_(\d+)/[^/]+$#', $path, $matches) !== 1) {
                 return false;
             }
 
             return $this->canView($user, Audit::find((int) $matches[1]))
-                && $this->exactMatches(FileAttachment::where('audit_id', (int) $matches[1]), 'file_path', $path)->isNotEmpty();
+                && $this->exactMatches(FileAttachment::where('audit_id', (int) $matches[1])->whereNull('data_request_response_id'), 'file_path', $path)->isNotEmpty();
         }
 
         if (preg_match('#^filament_exports/(\d+)/[^/]+$#', $path, $matches) === 1) {
@@ -124,11 +125,11 @@ class StoredFileAuthorizer
         }
 
         if (StoredPath::isInside($path, StoredPath::APPLICATION_LOGOS)) {
-            return $this->anyViewable($user, $this->logoOwners(Application::withTrashed(), $path));
+            return $this->anyViewable($user, $this->arrayMatches(Application::withTrashed(), 'logo', $path));
         }
 
         if (StoredPath::isInside($path, StoredPath::VENDOR_LOGOS)) {
-            return $this->anyViewable($user, $this->logoOwners(Vendor::withTrashed(), $path));
+            return $this->anyViewable($user, $this->arrayMatches(Vendor::withTrashed(), 'logo', $path));
         }
 
         if (StoredPath::isInside($path, StoredPath::POLICY_DOCUMENTS)) {
@@ -159,7 +160,8 @@ class StoredFileAuthorizer
 
     /**
      * Whether any record but the given one names the file, deleted records
-     * included. Covers every table allows() reads.
+     * included. Covers every table allows() reads, and the files that a data
+     * request lists.
      */
     public function isNamedByAnotherRecord(string $path, ?Model $except): bool
     {
@@ -170,8 +172,9 @@ class StoredFileAuthorizer
             $this->exactMatches(TrustCenterDocument::withTrashed(), 'file_path', $path),
             $this->exactMatches(Policy::withTrashed(), 'document_path', $path),
             $this->exactMatches(Asset::withTrashed(), 'image_url', $path),
-            $this->logoOwners(Application::withTrashed(), $path),
-            $this->logoOwners(Vendor::withTrashed(), $path),
+            $this->arrayMatches(Application::withTrashed(), 'logo', $path),
+            $this->arrayMatches(Vendor::withTrashed(), 'logo', $path),
+            $this->arrayMatches(DataRequest::query(), 'files', $path),
         ];
 
         foreach ($owners as $records) {
@@ -287,15 +290,16 @@ class StoredFileAuthorizer
             return $this->canView($user, $attachment);
         }
 
-        if ($hasAudit && $this->canView($user, Audit::find($attachment->audit_id))) {
-            return true;
-        }
+        $response = $hasResponse ? DataRequestResponse::find($attachment->data_request_response_id) : null;
 
-        if (! $hasResponse) {
+        // Older versions kept the evidence of a deleted response. The audit no longer shows it.
+        if ($hasResponse && $response === null) {
             return false;
         }
 
-        $response = DataRequestResponse::find($attachment->data_request_response_id);
+        if ($hasAudit && $this->canView($user, Audit::find($attachment->audit_id))) {
+            return true;
+        }
 
         return $response !== null && $this->canViewResponse($user, $response);
     }
@@ -337,23 +341,23 @@ class StoredFileAuthorizer
     }
 
     /**
-     * The logo column is cast to an array and may hold the path as a string or
-     * as a key or value of a map, so narrow by file name, written as JSON
-     * writes it, and confirm exactly.
+     * Rows whose column, which is cast to an array, holds the path: as a string
+     * or as a key or value of the array. So narrow by file name, written as
+     * JSON writes it, and confirm exactly.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
      * @return Collection<int, TModel>
      */
-    private function logoOwners(Builder $query, string $path): Collection
+    private function arrayMatches(Builder $query, string $column, string $path): Collection
     {
-        return $query->whereRaw("logo LIKE ? ESCAPE '!'", ['%'.$this->escapeLike(trim((string) json_encode(basename($path)), '"')).'%'])
+        return $query->whereRaw("{$column} LIKE ? ESCAPE '!'", ['%'.$this->escapeLike(trim((string) json_encode(basename($path)), '"')).'%'])
             ->get()
-            ->filter(function (Model $record) use ($path): bool {
-                $logo = Arr::wrap($record->getAttribute('logo'));
+            ->filter(function (Model $record) use ($column, $path): bool {
+                $paths = Arr::wrap($record->getAttribute($column));
 
-                return in_array($path, $logo, true) || array_key_exists($path, $logo);
+                return in_array($path, $paths, true) || array_key_exists($path, $paths);
             })
             ->values();
     }

@@ -1,6 +1,7 @@
 <?php
 
 use Aliziodev\LaravelTaxonomy\Enums\TaxonomyType;
+use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 
 return [
 
@@ -85,7 +86,7 @@ return [
     | - Integrate with other packages or systems
     |
     */
-    'model' => \Aliziodev\LaravelTaxonomy\Models\Taxonomy::class,
+    'model' => Taxonomy::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -116,5 +117,7 @@ return [
     'slugs' => [
         'generate' => true,
         'regenerate_on_update' => true,
+        // The database counts deleted terms too: a slug is unique within its type.
+        'consider_trashed' => true,
     ],
 ];

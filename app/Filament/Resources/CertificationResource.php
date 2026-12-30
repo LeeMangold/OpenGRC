@@ -84,6 +84,7 @@ class CertificationResource extends Resource
                             ->label(__('Description'))
                             ->rows(3)
                             ->maxLength(65535)
+                            ->rule(ColumnRange::textRule(...))
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -93,6 +94,7 @@ class CertificationResource extends Resource
                     ->schema([
                         TextInput::make('icon')
                             ->label(__('Icon'))
+                            ->maxLength(255)
                             ->placeholder('heroicon-o-shield-check')
                             ->helperText(__('Heroicon name for display (e.g., heroicon-o-shield-check)')),
                         TextInput::make('sort_order')
@@ -184,6 +186,7 @@ class CertificationResource extends Resource
                     ->label(__('Active'))
                     ->boolean(),
                 TextColumn::make('documents_count')
+                    ->searchable(false)
                     ->label(__('Documents'))
                     ->counts('documents')
                     ->badge()

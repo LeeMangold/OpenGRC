@@ -5,9 +5,10 @@ namespace App\Filament\Resources\ChecklistResource\Pages;
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
+use App\Filament\Concerns\SavesSurveyAnswers;
+use App\Filament\Concerns\WarnsThatChangesClearApproval;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
-use App\Models\SurveyAnswer;
 use App\Models\SurveyQuestion;
 use App\Services\HtmlSanitizerService;
 use App\Services\SurveyAttachmentSync;
@@ -24,6 +25,7 @@ use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -33,6 +35,8 @@ use Illuminate\Support\HtmlString;
 class RespondToChecklist extends Page implements HasForms
 {
     use InteractsWithForms;
+    use SavesSurveyAnswers;
+    use WarnsThatChangesClearApproval;
 
     protected static string $resource = ChecklistResource::class;
 
@@ -44,28 +48,63 @@ class RespondToChecklist extends Page implements HasForms
 
     public function mount(int|string $record): void
     {
-        $this->record = Survey::where('type', SurveyType::INTERNAL_CHECKLIST)->findOrFail($record);
+        $this->record = $this->surveys()->findOrFail($record);
 
-        // Check if user has permission
-        if (! auth()->user()->can('Update Checklists')) {
-            abort(403);
-        }
-
-        // Check if checklist can be responded to
-        if (! in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])) {
-            Notification::make()
-                ->title(__('checklist.checklist.notifications.cannot_modify'))
-                ->body(__('checklist.checklist.notifications.cannot_modify_body'))
-                ->warning()
-                ->send();
-
-            $this->redirect(ChecklistResource::getUrl('view', ['record' => $this->record]));
-
+        if (! $this->ensureCanRespond()) {
             return;
         }
 
         // Load existing answers
         $this->loadExistingAnswers();
+    }
+
+    /**
+     * @return Builder<Survey>
+     */
+    protected function surveys(): Builder
+    {
+        return Survey::query()->where('type', SurveyType::INTERNAL_CHECKLIST);
+    }
+
+    protected function mayRespond(Survey $survey): bool
+    {
+        return auth()->user()->can('Update Checklists');
+    }
+
+    protected function openStatuses(): array
+    {
+        return [SurveyStatus::DRAFT, SurveyStatus::SENT, SurveyStatus::IN_PROGRESS];
+    }
+
+    protected function statusAfterSubmit(Survey $survey): SurveyStatus
+    {
+        return SurveyStatus::COMPLETED;
+    }
+
+    protected function cannotModifyNotice(): Notification
+    {
+        return Notification::make()
+            ->title(__('checklist.checklist.notifications.cannot_modify'))
+            ->body(__('checklist.checklist.notifications.cannot_modify_body'))
+            ->warning();
+    }
+
+    protected function requiredMissingNotice(): Notification
+    {
+        return Notification::make()
+            ->title(__('checklist.checklist.notifications.required_missing'))
+            ->body(__('checklist.checklist.notifications.required_missing_body'))
+            ->danger();
+    }
+
+    protected function attachmentDirectory(): string
+    {
+        return 'checklist-attachments';
+    }
+
+    protected function attachmentUploader(): ?int
+    {
+        return auth()->id();
     }
 
     protected function loadExistingAnswers(): void
@@ -164,11 +203,12 @@ class RespondToChecklist extends Page implements HasForms
                 ->options($this->getOptionsFromQuestion($question)),
 
             QuestionType::FILE => FileUpload::make($fieldName)
+                ->saveUploadedFileUsing(SurveyAttachmentSync::storeUpload(...))
                 ->label("{$number}. {$question->question_text}")
                 ->helperText($question->help_text)
                 ->required($question->is_required)
                 ->disk(config('filesystems.default'))
-                ->directory('checklist-attachments')
+                ->directory($this->attachmentDirectory())
                 ->visibility('private')
                 ->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $this->record instanceof Survey
                     && SurveyAttachmentSync::isAttached($this->record, $question, $file))
@@ -211,49 +251,8 @@ class RespondToChecklist extends Page implements HasForms
 
     public function save(): void
     {
-        abort_unless(auth()->user()->can('Update Checklists'), 403);
-
-        // Refuse a bad new upload before anything is saved or deleted.
-        SurveyAttachmentSync::validatePendingUploads($this->form);
-
-        $data = $this->form->getRawState();
-
-        if (in_array($this->record->status, [SurveyStatus::DRAFT, SurveyStatus::SENT])) {
-            $this->record->update(['status' => SurveyStatus::IN_PROGRESS]);
-        }
-
-        foreach ($this->record->template->questions as $question) {
-            $fieldName = "question_{$question->id}";
-            $commentName = "comment_{$question->id}";
-
-            $answerValue = $data[$fieldName] ?? null;
-            $comment = $data[$commentName] ?? null;
-
-            if ($question->question_type === QuestionType::FILE) {
-                $answer = SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => null,
-                        'comment' => $comment,
-                    ]
-                );
-
-                SurveyAttachmentSync::syncDraft($answer, $this->form, $fieldName, 'checklist-attachments', auth()->id());
-            } else {
-                SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => $answerValue,
-                        'comment' => $comment,
-                    ]
-                );
-            }
+        if (! $this->saveDraft()) {
+            return;
         }
 
         Notification::make()
@@ -263,92 +262,11 @@ class RespondToChecklist extends Page implements HasForms
             ->send();
     }
 
-    /**
-     * Sync file attachments for a survey answer.
-     *
-     * @param  list<string>  $freshPaths  paths this request stored from new uploads
-     */
-    protected function syncFileAttachments(SurveyAnswer $answer, mixed $filePaths, array $freshPaths): void
-    {
-        SurveyAttachmentSync::sync($answer, $filePaths, $freshPaths, 'checklist-attachments', auth()->id());
-    }
-
     public function submit(): void
     {
-        abort_unless(auth()->user()->can('Update Checklists'), 403);
-
-        // Raw form state (statePath 'data') before getState() stores new uploads,
-        // to tell the stored uploads apart from paths the client submitted.
-        $rawState = $this->data ?? [];
-        $data = $this->form->getState();
-
-        if (! SurveyAttachmentSync::uploadsAreStored($this->record, $this->form, $rawState)) {
+        if (! $this->saveSubmission()) {
             return;
         }
-
-        // Validate required questions
-        $missingRequired = [];
-        foreach ($this->record->template->questions as $question) {
-            if ($question->is_required) {
-                $fieldName = "question_{$question->id}";
-                $value = $data[$fieldName] ?? null;
-
-                if ($value === null || $value === '' || (is_array($value) && empty($value))) {
-                    $missingRequired[] = $question->question_text;
-                }
-            }
-        }
-
-        if (! empty($missingRequired)) {
-            Notification::make()
-                ->title(__('checklist.checklist.notifications.required_missing'))
-                ->body(__('checklist.checklist.notifications.required_missing_body'))
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        // Save all answers
-        foreach ($this->record->template->questions as $question) {
-            $fieldName = "question_{$question->id}";
-            $commentName = "comment_{$question->id}";
-
-            $answerValue = $data[$fieldName] ?? null;
-            $comment = $data[$commentName] ?? null;
-
-            if ($question->question_type === QuestionType::FILE) {
-                $answer = SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => null,
-                        'comment' => $comment,
-                    ]
-                );
-
-                $this->syncFileAttachments($answer, $answerValue, SurveyAttachmentSync::freshPaths($rawState[$fieldName] ?? null, $answerValue));
-            } else {
-                SurveyAnswer::updateOrCreate(
-                    [
-                        'survey_id' => $this->record->id,
-                        'survey_question_id' => $question->id,
-                    ],
-                    [
-                        'answer_value' => $answerValue,
-                        'comment' => $comment,
-                    ]
-                );
-            }
-        }
-
-        // Mark as completed
-        $this->record->update([
-            'status' => SurveyStatus::COMPLETED,
-            'completed_at' => now(),
-        ]);
 
         Notification::make()
             ->title(__('checklist.checklist.notifications.submitted'))
@@ -366,7 +284,7 @@ class RespondToChecklist extends Page implements HasForms
 
     public function getSubheading(): ?string
     {
-        return null;
+        return $this->approvalWarning($this->record);
     }
 
     public function getBreadcrumbs(): array

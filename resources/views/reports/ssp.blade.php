@@ -188,7 +188,7 @@
                 </tr>
                 <tr>
                     <td style="background-color: #f9f9f9;"><strong>Applicability</strong></td>
-                    <td>{{ $control->applicability?->value ?? 'Unknown' }}</td>
+                    <td>{{ $control->applicability ?? 'Unknown' }}</td>
                 </tr>
                 <tr>
                     <td style="background-color: #f9f9f9;"><strong>Effectiveness</strong></td>

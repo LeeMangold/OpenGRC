@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ChecklistTemplateResource\RelationManagers;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
+use App\Models\Survey;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteBulkAction;
@@ -35,9 +36,10 @@ class ChecklistsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('title')
-            ->modifyQueryUsing(fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST))
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST)->with('latestApproval'))
             ->columns([
                 TextColumn::make('display_title')
+                    ->searchable(['title'])
                     ->label(__('checklist.checklist.table.columns.title'))
                     ->sortable(['title']),
                 TextColumn::make('assignedTo.name')
@@ -49,10 +51,14 @@ class ChecklistsRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label(__('checklist.checklist.table.columns.progress'))
                     ->suffix('%')
-                    ->sortable(),
+                    ->sortable(false),
                 IconColumn::make('approved_at')
+                    ->state(fn (Survey $record): bool => $record->isApproved())
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))
                     ->boolean()
                     ->trueIcon('heroicon-o-check-badge')

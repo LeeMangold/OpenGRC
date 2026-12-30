@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\RelationAuthorizer;
+use App\Validation\RecordRules;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -97,6 +98,12 @@ abstract class BaseApiController extends Controller
     {
         $this->authorize('viewAny', $this->modelClass);
 
+        foreach (['search', 'sort', 'direction', 'page', 'per_page', 'no_pagination'] as $parameter) {
+            if (is_array($request->input($parameter))) {
+                $this->rejectParameter($parameter, "The {$parameter} parameter must be a single value.");
+            }
+        }
+
         $query = $this->baseQuery();
 
         // Eager load relationships
@@ -138,7 +145,7 @@ abstract class BaseApiController extends Controller
         }
 
         // Pagination
-        $perPage = min($request->input('per_page', 15), 100);
+        $perPage = max(1, min((int) $request->input('per_page', 15), 100));
 
         if ($request->boolean('no_pagination')) {
             $resources = $query->get();
@@ -215,7 +222,7 @@ abstract class BaseApiController extends Controller
         $changed->setRawAttributes([...$resource->getAttributes(), ...$validatedData]);
         $this->authorizeUpdate($changed);
 
-        $resource->update($validatedData);
+        $this->saveChanges($resource, $validatedData);
 
         // Refresh and load relationships
         $resource->refresh();
@@ -236,7 +243,12 @@ abstract class BaseApiController extends Controller
 
         $this->authorize('delete', $resource);
 
-        $resource->delete();
+        // The model refuses to delete a record that others still need.
+        if ($resource->delete() === false) {
+            return response()->json([
+                'message' => 'This record cannot be deleted, because other records still use it',
+            ], JsonResponse::HTTP_CONFLICT);
+        }
 
         return response()->json([
             'message' => $this->resourceName.' deleted successfully',
@@ -285,6 +297,18 @@ abstract class BaseApiController extends Controller
     protected function createRecord(Request $request, array $validatedData): Model
     {
         return $this->modelClass::create($validatedData);
+    }
+
+    /**
+     * Save a change, by the rules of the model if it has them.
+     *
+     * @param  array<string, mixed>  $validatedData
+     */
+    private function saveChanges(Model $resource, array $validatedData): void
+    {
+        $rules = RecordRules::of($this->modelClass);
+
+        $rules === null ? $resource->update($validatedData) : $rules->save($resource, $validatedData);
     }
 
     /**
@@ -444,9 +468,17 @@ abstract class BaseApiController extends Controller
      */
     private function rejectWith(string $message): never
     {
+        $this->rejectParameter('with', $message);
+    }
+
+    /**
+     * @throws HttpResponseException
+     */
+    private function rejectParameter(string $parameter, string $message): never
+    {
         throw new HttpResponseException(response()->json([
             'message' => $message,
-            'errors' => ['with' => [$message]],
+            'errors' => [$parameter => [$message]],
         ], JsonResponse::HTTP_UNPROCESSABLE_ENTITY));
     }
 
@@ -460,20 +492,20 @@ abstract class BaseApiController extends Controller
     }
 
     /**
-     * Validate data for store operation.
+     * Validate data for store operation, by the rules of the model if it has them.
      * Override this method in child controllers for custom validation.
      */
     protected function validateStore(Request $request): array
     {
-        return $request->all();
+        return RecordRules::of($this->modelClass)?->validate($request->all(), $request->user()) ?? $request->all();
     }
 
     /**
-     * Validate data for update operation.
+     * Validate data for update operation, by the rules of the model if it has them.
      * Override this method in child controllers for custom validation.
      */
     protected function validateUpdate(Request $request, Model $resource): array
     {
-        return $request->all();
+        return RecordRules::of($this->modelClass)?->validate($request->all(), $request->user(), $resource) ?? $request->all();
     }
 }

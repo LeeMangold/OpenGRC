@@ -16,6 +16,7 @@ use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Policies\ChecklistPolicy;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -91,9 +92,11 @@ class ChecklistResource extends Resource
                             ->relationship(
                                 'template',
                                 'title',
-                                fn (Builder $query) => $query
-                                    ->where('status', SurveyTemplateStatus::ACTIVE)
+                                fn (Builder $query, ?Survey $record) => $query
                                     ->where('type', SurveyType::INTERNAL_CHECKLIST)
+                                    ->where(fn (Builder $query) => $query
+                                        ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE))
+                                        ->orWhere('id', $record?->survey_template_id))
                             )
                             ->searchable()
                             ->preload()
@@ -143,6 +146,8 @@ class ChecklistResource extends Resource
                             ->searchable()
                             ->helperText(__('checklist.checklist.form.approver.helper')),
                         DatePicker::make('due_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('checklist.checklist.form.due_date.label'))
                             ->native(false),
                     ]),
@@ -187,6 +192,8 @@ class ChecklistResource extends Resource
                         return null;
                     }),
                 TextColumn::make('progress')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.progress'))
                     ->suffix('%')
                     ->color(fn (Survey $record): string => match (true) {
@@ -195,6 +202,8 @@ class ChecklistResource extends Resource
                         default => 'gray',
                     }),
                 TextColumn::make('approval_status')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('checklist.checklist.table.columns.approved'))
                     ->state(fn (Survey $record): string => $record->isApproved() ? __('Yes') : __('No'))
                     ->icon(fn (Survey $record): string => $record->isApproved() ? 'heroicon-o-check-badge' : 'heroicon-o-x-circle')

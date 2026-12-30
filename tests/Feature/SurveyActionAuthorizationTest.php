@@ -3,18 +3,21 @@
 namespace Tests\Feature;
 
 use App\Enums\QuestionType;
+use App\Enums\RecurrenceFrequency;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Filament\Resources\ChecklistResource\Pages\ListChecklists;
 use App\Filament\Resources\ChecklistResource\Pages\RespondToChecklist;
+use App\Filament\Resources\ChecklistTemplateResource;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ListChecklistTemplates;
 use App\Filament\Resources\SurveyResource\Pages\ListSurveys;
 use App\Filament\Resources\SurveyResource\Pages\RespondToSurveyInternal;
 use App\Filament\Resources\SurveyResource\Pages\ScoreSurvey;
 use App\Filament\Resources\SurveyResource\Pages\ViewSurvey;
 use App\Filament\Resources\SurveyResource\RelationManagers\AnswersRelationManager;
+use App\Filament\Resources\SurveyTemplateResource;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
 use App\Filament\Widgets\SurveysTableWidget;
 use App\Filament\Widgets\SurveyTemplatesTableWidget;
@@ -33,6 +36,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Tests\Support\ActionCase;
 use Tests\Support\CallsFilamentActions;
 use Tests\TestCase;
@@ -168,6 +172,71 @@ class SurveyActionAuthorizationTest extends TestCase
         Livewire::test($component)->assertOk()->assertActionVisible($duplicate);
     }
 
+    #[Test]
+    #[DataProvider('templateLists')]
+    public function duplicating_a_template_copies_it_and_its_questions(string $component, SurveyType $type): void
+    {
+        $user = $this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']);
+        $this->actingAs($user);
+        $template = self::template($type);
+        $template->update([
+            'recurrence_frequency' => RecurrenceFrequency::DAILY,
+            'last_checklist_generated_at' => now()->subDay(),
+            'next_checklist_due_at' => now()->addDay(),
+        ]);
+
+        // The longest title that fits, the longest one that has to be shortened, and one that is short.
+        foreach ([[str_repeat('é', 248), str_repeat('é', 248).' (Copy)'], [str_repeat('é', 255), str_repeat('é', 248).' (Copy)'], ['Template', 'Template (Copy)']] as [$title, $expected]) {
+            $template->update(['title' => $title]);
+            $page = Livewire::test($component)->callAction(TestAction::make('duplicate')->table($template));
+
+            $copy = SurveyTemplate::latest('id')->firstOrFail();
+            $page->assertRedirect(($type === SurveyType::INTERNAL_CHECKLIST ? ChecklistTemplateResource::class : SurveyTemplateResource::class)::getUrl('edit', ['record' => $copy]));
+            $this->assertNotSame($template->id, $copy->id);
+            $this->assertSame($expected, $copy->title);
+            $this->assertSame([SurveyTemplateStatus::DRAFT, $type, $user->id], [$copy->status, $copy->type, $copy->created_by_id]);
+            $this->assertSame(RecurrenceFrequency::DAILY, $copy->recurrence_frequency);
+            $this->assertNull($copy->last_checklist_generated_at);
+            $this->assertNull($copy->next_checklist_due_at);
+            $this->assertSame([['Explain', 50]], $copy->questions->map(fn (SurveyQuestion $question): array => [$question->question_text, $question->risk_weight])->all());
+        }
+
+        $this->assertSame([SurveyTemplateStatus::ACTIVE, 'Template', 1], [$template->fresh()->status, $template->fresh()->title, $template->questions()->count()]);
+        $this->assertNotNull($template->fresh()->next_checklist_due_at);
+    }
+
+    #[Test]
+    public function a_copy_of_a_template_in_the_trash_is_not_in_the_trash(): void
+    {
+        $template = self::template();
+        $template->delete();
+        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']));
+
+        Livewire::test(ListSurveyTemplates::class)
+            ->filterTable('trashed', true)
+            ->callAction(TestAction::make('duplicate')->table($template));
+
+        $this->assertSame(['Template (Copy)'], SurveyTemplate::pluck('title')->all());
+    }
+
+    #[Test]
+    #[DataProvider('templateLists')]
+    public function a_template_is_copied_with_all_its_questions_or_not_at_all(string $component, SurveyType $type): void
+    {
+        $template = self::template($type);
+        $this->actingAs($this->regularUser([...self::READ_CHECKLISTS, 'Create SurveyTemplates']));
+        SurveyQuestion::creating(fn () => throw new RuntimeException('The database went away.'));
+
+        try {
+            Livewire::test($component)->callAction(TestAction::make('duplicate')->table($template));
+            $this->fail('The error was not reported.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('The database went away.', $exception->getMessage());
+        }
+
+        $this->assertSame([$template->id], SurveyTemplate::pluck('id')->all());
+    }
+
     /**
      * @return array<string, array{class-string, SurveyType}>
      */
@@ -230,6 +299,28 @@ class SurveyActionAuthorizationTest extends TestCase
         $page = Livewire::test(ScoreSurvey::class, ['record' => $survey->id])->assertOk();
         $page->set("data.$field", '100')->call($method);
         $this->assertSame(100, $survey->answers()->sole()->manual_score);
+    }
+
+    /**
+     * The page stays open for hours, and the survey can be opened for answers again in the meantime.
+     */
+    #[Test]
+    #[DataProvider('scoringMethods')]
+    public function a_survey_that_was_opened_again_is_not_scored(string $method): void
+    {
+        $survey = self::survey(SurveyStatus::PENDING_SCORING);
+        $field = 'score_'.$survey->answers()->sole()->id;
+        $this->actingAs($this->regularUser([...self::READ_SURVEYS, 'Update Surveys']));
+        $page = Livewire::test(ScoreSurvey::class, ['record' => $survey->id])->assertOk();
+        Survey::whereKey($survey->id)->update(['status' => SurveyStatus::IN_PROGRESS]);
+
+        $page->set("data.$field", '100')->call($method)
+            ->assertNotified('Survey not ready for scoring')
+            ->assertRedirect();
+
+        $this->assertSame(40, $survey->answers()->sole()->manual_score);
+        $this->assertSame(SurveyStatus::IN_PROGRESS, $survey->fresh()->status);
+        $this->assertSame($survey->risk_score, $survey->fresh()->risk_score);
     }
 
     /**

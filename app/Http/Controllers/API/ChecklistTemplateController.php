@@ -41,13 +41,7 @@ class ChecklistTemplateController extends BaseApiController
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'status' => 'nullable|string',
-            'default_assignee_id' => 'nullable|exists:users,id',
-            'recurrence_frequency' => 'nullable|string',
-            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
-            'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
-            'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
+            ...SurveyTemplate::checklistRules(),
         ]);
 
         // Set required fields
@@ -62,13 +56,7 @@ class ChecklistTemplateController extends BaseApiController
     {
         return $request->validate([
             'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
-            'status' => 'sometimes|string',
-            'default_assignee_id' => 'nullable|exists:users,id',
-            'recurrence_frequency' => 'nullable|string',
-            'recurrence_interval' => 'nullable|integer|min:1|max:3650',
-            'recurrence_day_of_week' => 'nullable|integer|min:0|max:6',
-            'recurrence_day_of_month' => 'nullable|integer|min:1|max:31',
+            ...SurveyTemplate::checklistRules($resource->default_assignee_id),
         ]);
     }
 }

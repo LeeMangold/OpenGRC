@@ -5,7 +5,6 @@ namespace App\Filament\Widgets;
 use App\Enums\SurveyTemplateStatus;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\SurveyTemplateResource;
-use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -41,9 +40,11 @@ class SurveyTemplatesTableWidget extends BaseWidget
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.questions_count'))
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
                     ->sortable(),
                 IconColumn::make('is_public')
@@ -89,22 +90,7 @@ class SurveyTemplatesTableWidget extends BaseWidget
                         ->label(__('survey.template.actions.duplicate'))
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
-                        ->action(function (SurveyTemplate $record) {
-                            $newTemplate = $record->replicate();
-                            $newTemplate->title = $record->title.' (Copy)';
-                            $newTemplate->status = SurveyTemplateStatus::DRAFT;
-                            $newTemplate->created_by_id = auth()->id();
-                            $newTemplate->save();
-
-                            foreach ($record->questions as $question) {
-                                /** @var SurveyQuestion $question */
-                                $newQuestion = $question->replicate();
-                                $newQuestion->survey_template_id = $newTemplate->id;
-                                $newQuestion->save();
-                            }
-
-                            return redirect(SurveyTemplateResource::getUrl('edit', ['record' => $newTemplate]));
-                        }),
+                        ->action(fn (SurveyTemplate $record) => redirect(SurveyTemplateResource::getUrl('edit', ['record' => $record->duplicate(auth()->id())]))),
                     DeleteAction::make()
                         ->authorize('delete'),
                 ]),

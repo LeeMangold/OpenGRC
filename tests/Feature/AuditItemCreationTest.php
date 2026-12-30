@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -55,8 +56,7 @@ class AuditItemCreationTest extends TestCase
         $user = User::factory()->create(['password_reset_required' => false]);
 
         foreach ($permissions as $permission) {
-            // The MCP route looks permissions up under its own guard.
-            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'), Permission::findOrCreate($permission, 'api'));
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
         }
 
         return $user;
@@ -281,6 +281,8 @@ class AuditItemCreationTest extends TestCase
     #[TestWith(['effectiveness', 'Unknown'])]
     #[TestWith(['applicability', 'Sometimes'])]
     #[TestWith(['status', null])]
+    #[TestWith(['effectiveness', null])]
+    #[TestWith(['applicability', null])]
     #[TestWith(['user_id', 999999])]
     public function the_form_refuses_a_value_that_is_not_an_option(string $field, mixed $value): void
     {
@@ -296,6 +298,126 @@ class AuditItemCreationTest extends TestCase
             ->assertHasFormErrors([$field]);
 
         $this->assertSame(0, AuditItem::count());
+    }
+
+    #[Test]
+    public function every_field_of_the_form_is_stored(): void
+    {
+        $user = $this->userWith('List AuditItems', 'Create AuditItems');
+        $audit = $this->auditOf($user);
+        $this->actingAs($user);
+        $control = Control::factory()->create();
+
+        $page = Livewire::test(CreateAuditItem::class)->fillForm(['audit_id' => $audit->id])->fillForm([
+            'auditable_id' => $control->id,
+            'user_id' => $user->id,
+            'status' => WorkflowStatus::COMPLETED,
+            'effectiveness' => Effectiveness::PARTIAL,
+            'applicability' => Applicability::NOTAPPLICABLE,
+            'auditor_notes' => '<p>'.str_repeat('a', 65536).'</p>',
+        ]);
+        $page->call('create')->assertHasFormErrors(['auditor_notes']);
+        $page->fillForm(['auditor_notes' => '<p>First look</p>'])->call('create')->assertHasNoFormErrors();
+
+        $item = AuditItem::sole();
+        $this->assertTrue($item->audit->is($audit) && $item->auditable->is($control) && $item->user->is($user));
+        $this->assertSame([WorkflowStatus::COMPLETED, Effectiveness::PARTIAL, Applicability::NOTAPPLICABLE, '<p>First look</p>'], [$item->status, $item->effectiveness, $item->applicability, $item->auditor_notes]);
+    }
+
+    #[Test]
+    public function the_form_refuses_a_deleted_control_or_user(): void
+    {
+        $user = $this->userWith('List AuditItems', 'Create AuditItems');
+        $audit = $this->auditOf($user);
+        $this->actingAs($user);
+        [$control, $deletedControl] = Control::factory()->count(2)->create();
+        $deletedUser = User::factory()->create();
+        $deletedControl->delete();
+        $deletedUser->delete();
+
+        Livewire::test(CreateAuditItem::class)
+            ->fillForm(['audit_id' => $audit->id])
+            ->fillForm(['auditable_id' => $deletedControl->id, 'user_id' => $deletedUser->id])
+            ->call('create')
+            ->assertHasFormErrors(['auditable_id' => 'in', 'user_id' => 'in']);
+        $this->assertSame(0, AuditItem::count());
+
+        Livewire::test(CreateAuditItem::class)
+            ->fillForm(['audit_id' => $audit->id])
+            ->fillForm(['auditable_id' => $control->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertNull(AuditItem::sole()->user_id);
+    }
+
+    #[Test]
+    #[TestWith(['control'])]
+    #[TestWith(['implementation'])]
+    public function an_audit_associates_a_control_or_implementation(string $type): void
+    {
+        [$audit, $page] = $this->associate();
+        [$subject, $deleted, $present] = ($type === 'control' ? Control::class : Implementation::class)::factory()->count(3)->create();
+        $deleted->delete();
+        AuditItem::factory()->for($audit)->create(['auditable_type' => $present::class, 'auditable_id' => $present->id]);
+        $other = ($type === 'control' ? Implementation::class : Control::class)::factory()->create(['id' => 5000]);
+
+        foreach ([999999, $deleted->id, $present->id, $other->id, "{$subject->id}abc"] as $id) {
+            $page->fillForm(['auditable_type' => $type])->fillForm(['auditable_id' => $id])->callMountedAction()->assertHasFormErrors(['auditable_id' => 'in']);
+        }
+        $page->fillForm(['auditable_id' => null])->callMountedAction()->assertHasFormErrors(['auditable_id' => 'required']);
+        $page->fillForm(['auditable_id' => [$subject->id]])->callMountedAction()->assertHasFormErrors(['auditable_id']);
+
+        foreach (['risk' => 'in', $subject::class => 'in', '' => 'required'] as $unknown => $rule) {
+            $page->fillForm(['auditable_type' => $unknown])->fillForm(['auditable_id' => $subject->id])->callMountedAction()->assertHasFormErrors(['auditable_type' => $rule]);
+        }
+        $this->assertSame(1, AuditItem::count());
+
+        $page->fillForm(['auditable_type' => $type])->fillForm(['auditable_id' => $subject->id])->callMountedAction()->assertHasNoFormErrors();
+
+        $item = AuditItem::latest('id')->firstOrFail();
+        $this->assertTrue($item->audit->is($audit) && $item->auditable->is($subject) && $item->user->is($audit->manager));
+        $this->assertSame([WorkflowStatus::NOTSTARTED, Effectiveness::UNKNOWN, Applicability::APPLICABLE], [$item->status, $item->effectiveness, $item->applicability]);
+        $this->assertSame(2, AuditItem::count());
+    }
+
+    #[Test]
+    public function choosing_another_type_clears_what_was_to_be_associated(): void
+    {
+        [, $page] = $this->associate();
+        $control = Control::factory()->create(['id' => 7000]);
+        Implementation::factory()->create(['id' => 7000]);
+
+        $page->fillForm(['auditable_id' => $control->id])
+            ->fillForm(['auditable_type' => 'implementation'])
+            ->callMountedAction()
+            ->assertHasFormErrors(['auditable_id' => 'required']);
+        $this->assertSame(0, AuditItem::count());
+    }
+
+    #[Test]
+    public function an_item_without_a_subject_does_not_hide_what_can_be_associated(): void
+    {
+        [$audit, $page] = $this->associate();
+        AuditItem::factory()->for($audit)->create(['auditable_type' => Control::class, 'auditable_id' => null]);
+
+        $page->fillForm(['auditable_id' => Control::factory()->create()->id])->callMountedAction()->assertHasNoFormErrors();
+        $this->assertSame(2, AuditItem::count());
+    }
+
+    /**
+     * An audit, and its page with the form to associate a control or implementation opened by a member.
+     *
+     * @return array{Audit, Testable}
+     */
+    private function associate(): array
+    {
+        $user = $this->userWith('List Audits', 'Read Audits', 'List AuditItems', 'Read AuditItems', 'Create AuditItems');
+        $audit = $this->auditOf($user);
+        $this->actingAs($user);
+        $page = Livewire::test(AuditItemRelationManager::class, ['ownerRecord' => $audit, 'pageClass' => ViewAudit::class]);
+        $page->assertOk();
+
+        return [$audit, $page->mountAction(TestAction::make('create')->table())];
     }
 
     #[Test]
@@ -527,7 +649,7 @@ class AuditItemCreationTest extends TestCase
 
         // Only a Super Admin gets past the team check without an audit.
         $user->assignRole(Role::findOrCreate('Super Admin', 'web'));
-        $this->callMcp(['action' => 'update', 'id' => $linked->id, 'data' => ['audit_id' => null]])->assertSee('linked to a data request');
+        $this->callMcp(['action' => 'update', 'id' => $linked->id, 'data' => ['audit_id' => null]])->assertSee('data.audit_id');
 
         $this->assertSame([$from->id, 'Same audit', $to->id], [$linked->fresh()->audit_id, $linked->fresh()->auditor_notes, $free->fresh()->audit_id]);
     }
@@ -537,7 +659,12 @@ class AuditItemCreationTest extends TestCase
     {
         setting(['mcp.enabled' => true]);
         $audit = $this->auditOf();
-        $payload = ['audit_id' => $audit->id, 'auditor_notes' => 'Look at the lock'];
+        $payload = [
+            'audit_id' => $audit->id,
+            'auditable_type' => Control::class,
+            'auditable_id' => Control::factory()->create()->id,
+            'auditor_notes' => 'Look at the lock',
+        ];
 
         Passport::actingAs($this->memberOfAnotherAudit(), ['mcp:use']);
         $this->createThroughMcp($payload)->assertSee('You do not have permission to add an item to this audit');

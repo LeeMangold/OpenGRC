@@ -15,12 +15,14 @@ use App\Filament\Resources\VendorResource\RelationManagers\ImplementationsRelati
 use App\Filament\Resources\VendorResource\RelationManagers\SurveysRelationManager;
 use App\Filament\Resources\VendorResource\RelationManagers\VendorDocumentsRelationManager;
 use App\Filament\Resources\VendorResource\RelationManagers\VendorUsersRelationManager;
+use App\Http\Responses\StoredFileResponse;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\VendorAssessmentService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -140,6 +142,7 @@ class VendorResource extends Resource
                             ->tel()
                             ->maxLength(255),
                         Textarea::make('address')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Physical Address'))
                             ->rows(3)
                             ->columnSpanFull(),
@@ -157,7 +160,7 @@ class VendorResource extends Resource
                             ->label(__('Logo'))
                             ->disk(config('filesystems.default'))
                             ->directory('vendor-logos')
-                            ->storeFileNamesIn('logo')
+                            ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                             ->visibility('private')
                             ->maxSize(1024)
                             ->deletable(),
@@ -332,8 +335,11 @@ class VendorResource extends Resource
                             ->helperText(__('The email address to send the survey to')),
                         TextInput::make('respondent_name')
                             ->label(__('Respondent Name'))
+                            ->maxLength(255)
                             ->helperText(__('Name of the person completing the survey')),
                         DatePicker::make('due_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('Due Date'))
                             ->native(false),
                     ])

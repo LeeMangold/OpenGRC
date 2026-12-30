@@ -15,15 +15,14 @@ class ControlExporter extends Exporter
     public static function getColumns(): array
     {
         return [
-            ExportColumn::make('identifier')
-                ->label('Identifier'),
+            ExportColumn::make('code')
+                ->label('Code'),
             ExportColumn::make('title')
                 ->label('Title'),
-            ExportColumn::make('standard.title')
+            ExportColumn::make('standard.name')
                 ->label('Standard'),
-            ExportColumn::make('status')
-                ->label('Status')
-                ->formatStateUsing(fn ($state) => $state?->getLabel() ?? ''),
+            ExportColumn::make('applicability')
+                ->label('Applicability'),
             ExportColumn::make('effectiveness')
                 ->label('Effectiveness')
                 ->formatStateUsing(fn ($state) => $state?->getLabel() ?? ''),

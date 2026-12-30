@@ -101,10 +101,10 @@ class UserResource extends Resource
                     ->sortable(),
                 // Roles
                 TextColumn::make('roles')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('roles', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
                     ->label('Roles')
                     ->badge()
-                    ->sortable()
+                    ->sortable(false)
                     ->state(fn ($record) => $record->roles->pluck('name')->join(', ')),
                 TextColumn::make('created_at')
                     ->dateTime()

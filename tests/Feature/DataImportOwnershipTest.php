@@ -29,17 +29,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Support\Facades\Schema;
 use League\Csv\Reader;
 use League\Csv\Writer;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\DataManager\Filament\Admin\Pages\Import;
 use Modules\DataManager\Services\ExportService;
+use Modules\DataManager\Services\SchemaInspector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -85,7 +86,6 @@ class DataImportOwnershipTest extends TestCase
             'survey respondent' => ['surveys', fn () => self::survey(), 'respondent_email', fn () => 'other@example.com', 'description'],
             'survey respondent removed' => ['surveys', fn () => self::survey(), 'respondent_email', $blank, 'description'],
             'survey respondent added' => ['surveys', fn () => self::survey(['respondent_email' => null]), 'respondent_email', fn () => 'other@example.com', 'description'],
-            'survey link' => ['surveys', fn () => self::survey(), 'access_token', fn () => 'known-to-the-importer', 'description'],
             'survey type' => ['surveys', fn () => self::survey(), 'type', fn () => 'internal_checklist', 'description'],
             'checklist type' => ['surveys', fn () => self::survey(['type' => SurveyType::INTERNAL_CHECKLIST]), 'type', fn () => 'questionnaire', 'description'],
             'checklist approver' => ['surveys', fn () => self::survey(['type' => SurveyType::INTERNAL_CHECKLIST, 'approver_id' => $user()]), 'approver_id', $user, 'description'],
@@ -125,6 +125,7 @@ class DataImportOwnershipTest extends TestCase
         $target = $make();
         $siblings = array_map(fn () => $make(), range(1, 11));
         $before = $target->fresh()->getAttributes();
+        $this->letTheImporterUpdate($target);
 
         $rows = array_map(fn (array $row): array => [...$row, $other => 'Changed'], $this->exported($entity, $target));
         $this->assertImported($this->import($entity, $rows), 12);
@@ -142,6 +143,58 @@ class DataImportOwnershipTest extends TestCase
         $this->assertFalse($result['rolled_back']);
         $this->assertSame($before, $target->fresh()->getAttributes());
         $this->assertSame('Changed again', $siblings[0]->fresh()->getAttribute($other));
+    }
+
+    /**
+     * The token is neither exported nor offered, and a mapping that names it is ignored.
+     */
+    #[Test]
+    public function the_link_of_a_survey_cannot_be_imported(): void
+    {
+        $survey = self::survey();
+        $token = $survey->access_token;
+        [$row] = $this->exported('surveys', $survey);
+        $this->assertArrayNotHasKey('access_token', $row);
+        $new = [...$row, 'id' => '', 'title' => 'New'];
+
+        foreach ([[...$row, 'title' => 'Renamed'], $new] as $values) {
+            $page = $this->upload('surveys', [[...$values, 'access_token' => 'known-to-the-importer']]);
+            $index = array_search('access_token', $page->get('csv_headers'), true);
+            $this->assertNull($page->get('column_mapping')[$index]);
+            $this->assertArrayNotHasKey('access_token', $page->get('db_fields'));
+
+            $page->call('updateMapping', $index, 'access_token');
+            $page->call('save');
+            $this->assertImported($page->get('import_result'));
+        }
+
+        $this->assertSame('Renamed', $survey->fresh()->title);
+        $this->assertSame($token, $survey->fresh()->access_token);
+
+        $created = Survey::where('title', 'New')->sole();
+        $this->assertSame(64, strlen($created->access_token));
+        $this->assertNotSame($token, $created->access_token);
+    }
+
+    /**
+     * Whoever may change a record of an audit still cannot move it, so the refusal in the test is
+     * about the owner and not about the audit team.
+     */
+    private function letTheImporterUpdate(Model $record): void
+    {
+        if (! in_array($record::class, [AuditItem::class, DataRequest::class, FileAttachment::class], true)) {
+            return;
+        }
+
+        if ($record->getAttribute('audit_id') === null) {
+            // An item without an audit has no team, so only a Super Admin changes it.
+            $this->importer->assignRole(Role::findOrCreate('Super Admin', 'web'));
+
+            return;
+        }
+
+        $this->importer->givePermissionTo(Permission::findByName('Update '.class_basename($record).'s', 'web'));
+        Audit::all()->each(fn (Audit $audit) => $audit->members()->attach($this->importer));
     }
 
     #[Test]
@@ -244,8 +297,9 @@ class DataImportOwnershipTest extends TestCase
     #[Test]
     public function two_audits_can_have_a_request_with_the_same_code(): void
     {
+        $this->importer->givePermissionTo(Permission::findByName('Create DataRequests', 'web'));
         $request = DataRequest::factory()->create(['code' => 'DR-1', 'details' => 'First']);
-        $audit = Audit::factory()->create();
+        $audit = Audit::factory()->create(['manager_id' => $this->importer->id]);
 
         $this->assertImported($this->import('data_requests', [[
             'code' => 'DR-1', 'audit_id' => $audit->id, 'details' => 'Second', 'status' => 'Pending',
@@ -478,7 +532,8 @@ class DataImportOwnershipTest extends TestCase
      */
     private function exported(string $entity, Model $record, array $relationships = []): array
     {
-        $csv = app(ExportService::class)->export($entity, Schema::getColumnListing($record->getTable()), $relationships);
+        $columns = array_keys(app(SchemaInspector::class)->getExportableFields($record::class, true));
+        $csv = app(ExportService::class)->export(User::factory()->create()->assignRole(Role::findOrCreate('Super Admin', 'web')), $entity, $columns, $relationships);
         $rows = array_values(iterator_to_array(Reader::createFromString($csv)->setHeaderOffset(0)->getRecords()));
 
         // The other tests of one record look at the last one, which is the record they made last.

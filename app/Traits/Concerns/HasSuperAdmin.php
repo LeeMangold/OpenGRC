@@ -10,6 +10,6 @@ trait HasSuperAdmin
 
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole('Super Admin');
+        return $this->hasRole('Super Admin', 'web');
     }
 }

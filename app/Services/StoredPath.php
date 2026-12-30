@@ -195,7 +195,8 @@ class StoredPath
             return null;
         }
 
-        if (self::isAtDiskRoot($path) && FileAttachment::where('file_path', $path)->exists()) {
+        // Compared in PHP because MySQL collations ignore case.
+        if (self::isAtDiskRoot($path) && in_array($path, FileAttachment::where('file_path', $path)->pluck('file_path')->all(), true)) {
             return null;
         }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TrustCenterAccessRequestResource\Pages;
 use App\Filament\Resources\TrustCenterAccessRequestResource;
 use App\Mail\TrustCenterAccessApprovedMail;
 use App\Mail\TrustCenterAccessRejectedMail;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -28,6 +29,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                 ->requiresConfirmation()
                 ->schema([
                     Textarea::make('review_notes')
+                        ->rule(ColumnRange::textRule(...))
                         ->label(__('Notes (Optional)'))
                         ->rows(3),
                 ])
@@ -61,6 +63,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                 ->requiresConfirmation()
                 ->schema([
                     Textarea::make('review_notes')
+                        ->rule(ColumnRange::textRule(...))
                         ->label(__('Reason for Rejection'))
                         ->rows(3),
                 ])
@@ -96,6 +99,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                 ->modalDescription(__('Are you sure you want to revoke this user\'s access? Their magic link will be invalidated immediately.'))
                 ->schema([
                     Textarea::make('review_notes')
+                        ->rule(ColumnRange::textRule(...))
                         ->label(__('Reason for Revocation (Optional)'))
                         ->rows(3),
                 ])

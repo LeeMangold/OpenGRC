@@ -17,9 +17,10 @@ use InvalidArgumentException;
 /**
  * Keeps an import from handing an existing record to somebody else.
  *
- * The importer needs no permission on the record itself, so the columns that
- * decide who may read it or act on it keep their value. A new record can be
- * given any owner.
+ * Most records can be imported without a permission on the record itself, so the
+ * columns that decide who may read it or act on it keep their value. That also
+ * holds for records of an audit, where AuditImportGuard asks the policy first.
+ * This class does not judge the owner of a new record.
  */
 class RecordOwnerImportGuard
 {

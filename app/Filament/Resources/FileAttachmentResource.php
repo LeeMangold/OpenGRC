@@ -7,6 +7,8 @@ use App\Filament\Resources\FileAttachmentResource\Pages\CreateFileAttachment;
 use App\Filament\Resources\FileAttachmentResource\Pages\EditFileAttachment;
 use App\Filament\Resources\FileAttachmentResource\Pages\ListFileAttachments;
 use App\Models\FileAttachment;
+use App\Services\StoredFileAuthorizer;
+use App\Support\ColumnRange;
 use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -34,6 +36,7 @@ class FileAttachmentResource extends Resource
         return $schema
             ->components([
                 RichEditor::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->disableToolbarButtons([
                         'image',
                         'attachFiles',
@@ -53,6 +56,11 @@ class FileAttachmentResource extends Resource
                     ->downloadable()
                     ->visibility('private')
                     ->openable()
+                    // The link is presigned on S3, so nothing checks it again: use the
+                    // same rule as the private file route.
+                    ->getUploadedFileUsing(static fn (FileUpload $component, string $file, string|array|null $storedFileNames): ?array => app(StoredFileAuthorizer::class)->allows(auth()->user(), $component->getDiskName(), $file)
+                        ? $component->getUploadedFile($file, $storedFileNames)
+                        : null)
                     ->deletable()
                     ->reorderable()
                     ->columnSpanFull()

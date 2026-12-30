@@ -21,11 +21,14 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\HtmlString;
 
 class AuditItemRelationManager extends RelationManager
@@ -187,9 +190,11 @@ class AuditItemRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['auditable', 'audit']))
             ->columns([
                 TextColumn::make('auditable.type')
+                    ->searchable(false)
                     ->getStateUsing(function ($record) {
                         return class_basename($record->auditable);
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('auditable_type', $direction)),
                 TextColumn::make('code')
                     ->getStateUsing(function ($record) {
                         return class_basename($record->auditable?->code);
@@ -199,7 +204,8 @@ class AuditItemRelationManager extends RelationManager
                         return $query->whereHasMorph('auditable', ['App\Models\Control', 'App\Models\Implementation'], function (Builder $query, string $type) use ($search) {
                             $query->where('code', 'like', "%{$search}%");
                         });
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::orderBySubject($query, 'code', $direction)),
                 TextColumn::make('title')
                     ->wrap()
                     ->getStateUsing(function ($record) {
@@ -209,7 +215,8 @@ class AuditItemRelationManager extends RelationManager
                         return $query->whereHasMorph('auditable', ['App\Models\Control', 'App\Models\Implementation'], function (Builder $query, string $type) use ($search) {
                             $query->where('title', 'like', "%{$search}%");
                         });
-                    }),
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::orderBySubject($query, 'title', $direction)),
                 TextColumn::make('status')->sortable()->searchable(),
                 TextColumn::make('applicability')->sortable()->searchable(),
                 TextColumn::make('effectiveness')->sortable()->searchable(),
@@ -236,35 +243,14 @@ class AuditItemRelationManager extends RelationManager
                             ])
                             ->required()
                             ->live()
+                            ->afterStateUpdated(fn (Set $set): mixed => $set('auditable_id', null))
                             ->default('control'),
                         Select::make('auditable_id')
                             ->label('Control/Implementation')
-                            ->options(function (Get $get, RelationManager $livewire) {
-                                $type = $get('auditable_type');
-                                $audit = $livewire->ownerRecord;
-
-                                // Get already associated auditable IDs for this type
-                                $existingIds = $audit->auditItems()
-                                    ->where('auditable_type', $type === 'control' ? Control::class : Implementation::class)
-                                    ->pluck('auditable_id')
-                                    ->toArray();
-
-                                if ($type === 'control') {
-                                    return Control::whereNotIn('id', $existingIds)
-                                        ->get()
-                                        ->mapWithKeys(function ($control) {
-                                            return [$control->id => $control->code.' - '.$control->title];
-                                        });
-                                } elseif ($type === 'implementation') {
-                                    return Implementation::whereNotIn('id', $existingIds)
-                                        ->get()
-                                        ->mapWithKeys(function ($implementation) {
-                                            return [$implementation->id => $implementation->code.' - '.$implementation->title];
-                                        });
-                                }
-
-                                return [];
-                            })
+                            ->options(fn (Get $get): array => $this->associableSubjects($get('auditable_type'))
+                                ?->get(['id', 'code', 'title'])
+                                ->mapWithKeys(fn (Model $subject): array => [$subject->getKey() => $subject->getAttribute('code').' - '.$subject->getAttribute('title')])
+                                ->all() ?? [])
                             ->searchable()
                             ->required(),
                     ])
@@ -279,12 +265,7 @@ class AuditItemRelationManager extends RelationManager
                             'user_id' => $audit->manager_id,
                         ]);
 
-                        if ($data['auditable_type'] === 'control') {
-                            $auditItem->auditable()->associate(Control::find($data['auditable_id']));
-                        } elseif ($data['auditable_type'] === 'implementation') {
-                            $auditItem->auditable()->associate(Implementation::find($data['auditable_id']));
-                        }
-
+                        $auditItem->auditable()->associate($this->associableSubjects($data['auditable_type'])->findOrFail($data['auditable_id']));
                         $auditItem->save();
                     }),
             ])
@@ -400,15 +381,7 @@ class AuditItemRelationManager extends RelationManager
                             $deletedCount = 0;
 
                             foreach ($records as $record) {
-                                // Delete associated data request responses and their attachments first
-                                foreach ($record->dataRequests as $dataRequest) {
-                                    foreach ($dataRequest->responses as $response) {
-                                        $response->attachments()->delete();
-                                        $response->delete();
-                                    }
-                                    $dataRequest->delete();
-                                }
-
+                                // Its data requests go with it, see AuditItem
                                 $record->delete();
                                 $deletedCount++;
                             }
@@ -422,5 +395,48 @@ class AuditItemRelationManager extends RelationManager
                 ]),
             ]);
 
+    }
+
+    /**
+     * What can still become an item of this audit, or null for a type that is not offered.
+     *
+     * @return Builder<Control>|Builder<Implementation>|null
+     */
+    private function associableSubjects(mixed $type): ?Builder
+    {
+        $query = match ($type) {
+            'control' => Control::query(),
+            'implementation' => Implementation::query(),
+            default => null,
+        };
+
+        return $query?->whereNotIn('id', AuditItem::query()
+            ->where('audit_id', $this->getOwnerRecord()->getKey())
+            ->where('auditable_type', $query->getModel()->getMorphClass())
+            ->whereNotNull('auditable_id')
+            ->select('auditable_id'));
+    }
+
+    /**
+     * Sort audit items by a column of their control or implementation, both kinds together.
+     *
+     * @param  Builder<AuditItem>  $query
+     * @return Builder<AuditItem>
+     */
+    private static function orderBySubject(Builder $query, string $column, string $direction): Builder
+    {
+        [$control, $implementation] = array_map(
+            fn (Model $subject): QueryBuilder => $subject->newQuery()
+                ->select($column)
+                ->whereColumn($subject->getQualifiedKeyName(), 'audit_items.auditable_id')
+                ->where('audit_items.auditable_type', $subject->getMorphClass())
+                ->toBase(),
+            [new Control, new Implementation],
+        );
+
+        return $query->orderByRaw(
+            "coalesce(({$control->toSql()}), ({$implementation->toSql()})) ".($direction === 'desc' ? 'desc' : 'asc'),
+            [...$control->getBindings(), ...$implementation->getBindings()],
+        );
     }
 }

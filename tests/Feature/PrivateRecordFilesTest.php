@@ -45,6 +45,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Role;
+use Tests\Support\IgnoresCaseLikeMySql;
 use Tests\TestCase;
 
 /**
@@ -53,6 +54,7 @@ use Tests\TestCase;
  */
 class PrivateRecordFilesTest extends TestCase
 {
+    use IgnoresCaseLikeMySql;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -489,6 +491,18 @@ class PrivateRecordFilesTest extends TestCase
 
         Livewire::test(ViewAsset::class, ['record' => $asset->id])->assertOk()->assertDontSeeHtml('evidence.png?');
         $this->assertSame([null], $this->filesInField(Livewire::test(EditAsset::class, ['record' => $asset->id])->assertOk(), 'form.image_url'));
+    }
+
+    #[Test]
+    public function an_asset_image_is_shown_next_to_an_audit_attachment_that_differs_only_by_case(): void
+    {
+        $this->ignoreCaseOf('file_attachments', 'file_path');
+        Storage::disk('private')->put('laptop.png', $this->png());
+        FileAttachment::create(['file_name' => 'Laptop.png', 'file_path' => 'Laptop.png', 'description' => 'x', 'audit_id' => Audit::factory()->create()->id]);
+        $asset = Asset::create(['name' => 'Laptop', 'asset_tag' => 'A-1', 'image_url' => 'laptop.png']);
+        $this->actingAs($this->userWith(['List Assets', 'Read Assets']));
+
+        Livewire::test(ViewAsset::class, ['record' => $asset->id])->assertOk()->assertSeeHtml('src="'.url(Storage::disk('private')->url('laptop.png')).'"');
     }
 
     // ---------------------------------------------------------------

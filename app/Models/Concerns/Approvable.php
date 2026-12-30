@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\Approval;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 trait Approvable
 {
     /**
-     * Get all approvals for this model.
+     * Get all approvals for this model, also those that were cleared.
      */
     public function approvals(): MorphMany
     {
@@ -26,11 +27,13 @@ trait Approvable
     }
 
     /**
-     * Get the latest/current approval for this model.
+     * Get the approval that counts for this model: the latest that was not cleared.
+     *
+     * @return MorphOne<Approval, $this>
      */
     public function latestApproval(): MorphOne
     {
-        return $this->morphOne(Approval::class, 'approvable')->latestOfMany('approved_at');
+        return $this->morphOne(Approval::class, 'approvable')->ofMany(['approved_at' => 'max'], fn (Builder $query) => $query->whereNull('cleared_at'));
     }
 
     /**
@@ -77,7 +80,8 @@ trait Approvable
     }
 
     /**
-     * Approve this model.
+     * Approve this model. This only checks the approver. Approve a checklist with
+     * Survey::approveChecklist(), which checks the other rules too.
      *
      * @throws \InvalidArgumentException If the user is not authorized to approve
      */

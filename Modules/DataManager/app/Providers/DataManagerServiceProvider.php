@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\DataManager\Services\EntityRegistry;
 use Modules\DataManager\Services\EnumResolver;
+use Modules\DataManager\Services\ExportAccess;
 use Modules\DataManager\Services\ExportService;
 use Modules\DataManager\Services\ImportService;
 use Modules\DataManager\Services\RelationshipResolver;
@@ -53,14 +54,15 @@ class DataManagerServiceProvider extends ServiceProvider
         $this->app->singleton(EntityRegistry::class);
         $this->app->singleton(EnumResolver::class);
         $this->app->singleton(RelationshipResolver::class);
+        $this->app->singleton(ExportAccess::class);
 
         // Register services with dependencies
         $this->app->singleton(ExportService::class, function ($app) {
             return new ExportService(
-                $app->make(EntityRegistry::class),
                 $app->make(SchemaInspector::class),
                 $app->make(EnumResolver::class),
-                $app->make(RelationshipResolver::class)
+                $app->make(RelationshipResolver::class),
+                $app->make(ExportAccess::class)
             );
         });
 
@@ -158,6 +160,7 @@ class DataManagerServiceProvider extends ServiceProvider
             EntityRegistry::class,
             EnumResolver::class,
             RelationshipResolver::class,
+            ExportAccess::class,
             ExportService::class,
             ImportService::class,
         ];

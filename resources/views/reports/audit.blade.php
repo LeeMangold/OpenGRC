@@ -104,7 +104,7 @@
             <tbody>
             @foreach($auditItems as $item)
                 <tr>
-                    <td>{{$item->auditable->code}}</td>
+                    <td>{{ $item->subject()->code ?? 'N/A' }}</td>
                     <td class="{{ strtolower(str_replace(' ', '', $item->status->value)) }}">{{$item->status->value }}</td>
                     <td class="{{ strtolower(str_replace(' ', '', $item->applicability->value)) }}">{{ $item->applicability->value }}</td>
                     <td class="{{ strtolower(str_replace(' ', '', $item->effectiveness->value)) }}">{{ $item->effectiveness->value }}</td>
@@ -118,10 +118,11 @@
         <center><h2>Audit Controls Details</h2></center>
 
         @foreach($auditItems as $item)
+            @php $subject = $item->subject(); @endphp
 
             <table border="1" width="100%">
                 <tr>
-                    <td style="width:25%;">{{ $item->auditable->code }}</td>
+                    <td style="width:25%;">{{ $subject->code ?? 'N/A' }}</td>
                     <td style="width:25%;"
                         class="{{ strtolower(str_replace(' ', '', $item->status->value)) }}">{{$item->status->value}}</td>
                     <td style="width:25%;"
@@ -131,12 +132,12 @@
                 </tr>
                 <tr>
                     <td style="width:25%;">Standard</td>
-                    <td colspan="3">{{ $item->auditable->standard->name }}</td>
+                    <td colspan="3">{{ $subject->standard->name ?? 'N/A' }}</td>
                 </tr>
                 <tr>
                     <td>Control</td>
-                    <td colspan="3">{{ $item->auditable->code }} {{ $item->auditable->title }}
-                        <br>@safePdfHtml($item->auditable->description)</td>
+                    <td colspan="3">{{ $subject?->code }} {{ $subject?->title }}
+                        <br>@safePdfHtml($subject->description ?? $subject?->details)</td>
                 </tr>
                 <tr>
                     <td>Auditor Notes</td>
@@ -145,7 +146,7 @@
                 <tr>
                     <td>Implementations</td>
                     <td colspan="3">
-                        @foreach($item->auditable->implementations as $implementation)
+                        @foreach($subject->implementations ?? [] as $implementation)
                             @safePdfHtml($implementation->details)
                         @endforeach
 

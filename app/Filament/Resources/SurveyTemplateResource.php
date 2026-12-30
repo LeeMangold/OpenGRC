@@ -6,12 +6,12 @@ use App\Enums\QuestionType;
 use App\Enums\RiskImpact;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Filament\Forms\Components\ShownRecordsRepeater;
 use App\Filament\Resources\SurveyTemplateResource\Pages\CreateSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\EditSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ViewSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\RelationManagers\SurveysRelationManager;
-use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -26,6 +26,7 @@ use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\KeyValue;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -98,6 +99,7 @@ class SurveyTemplateResource extends Resource
                         Select::make('type')
                             ->label(__('Survey Type'))
                             ->options(SurveyType::class)
+                            ->disabled(fn (?SurveyTemplate $record): bool => $record?->isLocked() ?? false)
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required()
                             ->helperText(__('The type of survey this template is used for')),
@@ -107,7 +109,13 @@ class SurveyTemplateResource extends Resource
                 Section::make('Questions')
                     ->description(__('survey.template.form.questions.description'))
                     ->schema([
-                        Repeater::make('questions')
+                        Placeholder::make('items_locked_notice')
+                            ->hiddenLabel()
+                            ->content(__('checklist.template.form.items_locked.message'))
+                            ->visible(fn (?SurveyTemplate $record): bool => $record?->isLocked() ?? false),
+                        // Deleting a question deletes its answers, also those of a signed checklist.
+                        ShownRecordsRepeater::make('questions')
+                            ->disabled(fn ($livewire): bool => $livewire->getRecord()?->isLocked() ?? false)
                             ->relationship()
                             ->label('')
                             ->orderColumn('sort_order')
@@ -137,7 +145,7 @@ class SurveyTemplateResource extends Resource
                                     ->default(true),
                                 TextInput::make('help_text')
                                     ->label(__('survey.template.form.questions.help_text'))
-                                    ->maxLength(500)
+                                    ->maxLength(255)
                                     ->columnSpanFull(),
                                 Repeater::make('options')
                                     ->label(__('survey.template.form.questions.options'))
@@ -233,10 +241,12 @@ class SurveyTemplateResource extends Resource
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.questions_count'))
                     ->counts('questions')
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
                     ->counts('surveys')
                     ->sortable(),
@@ -280,24 +290,11 @@ class SurveyTemplateResource extends Resource
                         ->label(__('survey.template.actions.duplicate'))
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
-                        ->action(function (SurveyTemplate $record) {
-                            $newTemplate = $record->replicate();
-                            $newTemplate->title = $record->title.' (Copy)';
-                            $newTemplate->status = SurveyTemplateStatus::DRAFT;
-                            $newTemplate->created_by_id = auth()->id();
-                            $newTemplate->save();
-
-                            foreach ($record->questions as $question) {
-                                /** @var SurveyQuestion $question */
-                                $newQuestion = $question->replicate();
-                                $newQuestion->survey_template_id = $newTemplate->id;
-                                $newQuestion->save();
-                            }
-
-                            return redirect(SurveyTemplateResource::getUrl('edit', ['record' => $newTemplate]));
-                        }),
-                    DeleteAction::make(),
-                    ForceDeleteAction::make(),
+                        ->action(fn (SurveyTemplate $record) => redirect(SurveyTemplateResource::getUrl('edit', ['record' => $record->duplicate(auth()->id())]))),
+                    DeleteAction::make()
+                        ->hidden(fn (SurveyTemplate $record): bool => $record->isLocked()),
+                    ForceDeleteAction::make()
+                        ->hidden(fn (SurveyTemplate $record): bool => $record->isLocked()),
                     RestoreAction::make(),
                 ]),
             ])

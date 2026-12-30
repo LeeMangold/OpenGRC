@@ -18,6 +18,7 @@ use App\Filament\Resources\RiskResource\RelationManagers\ImplementationsRelation
 use App\Filament\Resources\RiskResource\RelationManagers\MitigationsRelationManager;
 use App\Filament\Resources\RiskResource\RelationManagers\PoliciesRelationManager;
 use App\Models\Risk;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -63,13 +64,16 @@ class RiskResource extends Resource
                 TextInput::make('code')
                     ->label('Code')
                     ->unique('risks', 'code', ignoreRecord: true)
+                    ->maxLength(255)
                     ->columnSpanFull()
                     ->required(),
                 TextInput::make('name')
                     ->label('Name')
                     ->columnSpanFull()
+                    ->maxLength(255)
                     ->required(),
                 Textarea::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->columnSpanFull()
                     ->label('Description'),
                 Section::make('inherent')

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,28 @@ class SurveyAttachment extends Model
         'uploaded_by',
     ];
 
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        $save = fn (): bool => parent::save($options);
+
+        return ! $this->exists || $this->isDirty(['file_name', 'file_path'])
+            ? Survey::changeContent($this->surveyId(), $save)
+            : $save();
+    }
+
+    public function delete(): ?bool
+    {
+        return Survey::changeContent($this->surveyId(), fn (): ?bool => parent::delete());
+    }
+
+    private function surveyId(): ?int
+    {
+        return SurveyAnswer::query()->whereKey($this->survey_answer_id)->value('survey_id');
+    }
+
     public function answer(): BelongsTo
     {
         return $this->belongsTo(SurveyAnswer::class, 'survey_answer_id');
@@ -32,17 +55,28 @@ class SurveyAttachment extends Model
     }
 
     /**
-     * The earliest row naming this path. An upload's own row is always created
-     * first, so a later row naming the same file was copied from someone else's
-     * answer. Compared in PHP because MySQL collations ignore case.
+     * The rows naming this path, earliest first. Compared in PHP because MySQL collations ignore case.
+     *
+     * @return Collection<int, self>
      */
-    public static function originalForPath(string $path): ?self
+    public static function namingPath(string $path): Collection
     {
         return self::query()
             ->where('file_path', $path)
             ->orderBy('id')
             ->get()
-            ->first(fn (self $attachment): bool => $attachment->file_path === $path);
+            ->filter(fn (self $attachment): bool => $attachment->file_path === $path)
+            ->values();
+    }
+
+    /**
+     * The earliest row naming this path. An upload's own row is always created
+     * first, so a later row naming the same file was copied from someone else's
+     * answer.
+     */
+    public static function originalForPath(string $path): ?self
+    {
+        return self::namingPath($path)->first();
     }
 
     public function isOriginalForPath(): bool

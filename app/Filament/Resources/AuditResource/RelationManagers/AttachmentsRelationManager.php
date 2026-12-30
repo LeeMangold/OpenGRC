@@ -29,6 +29,7 @@ class AttachmentsRelationManager extends RelationManager
         return $schema
             ->components([
                 Textarea::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->label('Description')
                     ->columnSpanFull()
                     ->required(),
@@ -124,7 +125,9 @@ class AttachmentsRelationManager extends RelationManager
                             $pdf = Pdf::loadView($reportTemplate, ['audit' => $audit, 'auditItems' => $auditItems]);
 
                             return response()->streamDownload(
-                                fn () => print ($pdf->stream()),
+                                function () use ($pdf): void {
+                                    echo $pdf->output();
+                                },
                                 "DRAFT-AuditReport-{$audit->id}.pdf"
                             );
                         }),
@@ -139,7 +142,9 @@ class AttachmentsRelationManager extends RelationManager
 
                             if ($storage->exists($filepath)) {
                                 return response()->streamDownload(
-                                    fn () => $storage->get($filepath),
+                                    function () use ($storage, $filepath): void {
+                                        echo $storage->get($filepath);
+                                    },
                                     "AuditReport-{$audit->id}.pdf"
                                 );
                             } else {

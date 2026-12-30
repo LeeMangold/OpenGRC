@@ -10,6 +10,7 @@ use App\Filament\Resources\VendorDocumentResource\Pages\ListVendorDocuments;
 use App\Filament\Resources\VendorDocumentResource\Pages\ViewVendorDocument;
 use App\Models\VendorDocument;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -99,10 +100,14 @@ class VendorDocumentResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('issue_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Issue Date')
                             ->native(false),
 
                         DatePicker::make('expiration_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Expiration Date')
                             ->native(false),
                     ])
@@ -200,6 +205,7 @@ class VendorDocumentResource extends Resource
                     ->requiresConfirmation()
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Review Notes')
                             ->placeholder('Optional notes about the approval...')
                             ->rows(3),
@@ -229,6 +235,7 @@ class VendorDocumentResource extends Resource
                     ->requiresConfirmation()
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Rejection Reason')
                             ->placeholder('Please explain why this document is being rejected...')
                             ->required()

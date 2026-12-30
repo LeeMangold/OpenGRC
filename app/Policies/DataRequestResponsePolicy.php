@@ -5,7 +5,6 @@ namespace App\Policies;
 use App\Models\DataRequestResponse;
 use App\Models\User;
 use Illuminate\Support\Str;
-use Kirschbaum\Commentions\CommentSubscription;
 
 class DataRequestResponsePolicy
 {
@@ -18,7 +17,7 @@ class DataRequestResponsePolicy
 
     public function view(User $user, DataRequestResponse $dataRequestResponse): bool
     {
-        if ($user->hasRole('Super Admin')) {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 
@@ -26,38 +25,7 @@ class DataRequestResponsePolicy
             return false;
         }
 
-        // User is the requestee
-        if ($dataRequestResponse->requestee_id === $user->id) {
-            return true;
-        }
-
-        // User is subscribed (tagged/following) to this response
-        if ($this->isSubscribed($user, $dataRequestResponse)) {
-            return true;
-        }
-
-        // User was mentioned in a comment on this response
-        if ($this->wasMentioned($user, $dataRequestResponse)) {
-            return true;
-        }
-
-        return false;
-    }
-
-    protected function isSubscribed(User $user, DataRequestResponse $dataRequestResponse): bool
-    {
-        return CommentSubscription::where('subscribable_type', DataRequestResponse::class)
-            ->where('subscribable_id', $dataRequestResponse->id)
-            ->where('subscriber_type', User::class)
-            ->where('subscriber_id', $user->id)
-            ->exists();
-    }
-
-    protected function wasMentioned(User $user, DataRequestResponse $dataRequestResponse): bool
-    {
-        return $dataRequestResponse->comments()
-            ->where('body', 'like', '%data-id="'.$user->id.'"%')
-            ->exists();
+        return DataRequestResponse::query()->visibleTo($user)->whereKey($dataRequestResponse->getKey())->exists();
     }
 
     public function create(User $user): bool

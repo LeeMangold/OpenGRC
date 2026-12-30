@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\DeletesInTransaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class DataRequest extends Model
 {
-    use HasFactory, LogsActivity;
+    use DeletesInTransaction, HasFactory, LogsActivity;
 
     /**
      * The attributes that should be cast.
@@ -44,6 +45,11 @@ class DataRequest extends Model
                 FileAttachment::whereIn('data_request_response_id', $request->responses()->select('id'))
                     ->update(['audit_id' => $request->audit_id]);
             }
+        });
+
+        // The database would delete them without the model events that remove their evidence.
+        static::deleting(function (self $request): void {
+            $request->responses()->get()->each->delete();
         });
     }
 

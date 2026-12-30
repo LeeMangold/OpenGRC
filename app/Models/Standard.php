@@ -93,7 +93,7 @@ class Standard extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['code', 'title', 'status']);
+            ->logOnly(['code', 'name', 'status']);
     }
 
     public function programs(): BelongsToMany

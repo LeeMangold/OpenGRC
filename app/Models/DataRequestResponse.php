@@ -6,13 +6,16 @@ namespace App\Models;
 
 use App\Casts\SanitizedHtml;
 use App\Enums\ResponseStatus;
+use App\Models\Concerns\DeletesInTransaction;
 use App\Services\HtmlSanitizerService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Kirschbaum\Commentions\CommentSubscription;
 use Kirschbaum\Commentions\Contracts\Commentable;
 use Kirschbaum\Commentions\HasComments;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -20,7 +23,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class DataRequestResponse extends Model implements Commentable
 {
-    use HasComments, HasFactory, LogsActivity;
+    use DeletesInTransaction, HasComments, HasFactory, LogsActivity;
 
     protected $casts = [
         'status' => ResponseStatus::class,
@@ -45,12 +48,40 @@ class DataRequestResponse extends Model implements Commentable
                 return;
             }
 
-            // Someone can have accepted the response after this copy of it was read.
-            if ($response->textChanged() && static::query()->whereKey($response->getKey())->value('status') === ResponseStatus::ACCEPTED) {
+            // Someone can have accepted the response after this copy of it was read. Locked, because
+            // a plain read in a transaction can miss that too.
+            if ($response->textChanged() && static::query()->whereKey($response->getKey())->lockForUpdate()->value('status') === ResponseStatus::ACCEPTED) {
                 $response->original['status'] = ResponseStatus::ACCEPTED->value;
                 $response->status = ResponseStatus::RESPONDED;
             }
         });
+
+        // One by one, so that each takes its stored file along. After the response, so that there
+        // is no acceptance left to take back.
+        static::deleted(function (self $response): void {
+            $response->attachments()->get()->each->delete();
+        });
+    }
+
+    /**
+     * The responses that concern this user: the ones they answer, follow or were mentioned in.
+     *
+     * @param  Builder<DataRequestResponse>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $query) => $query
+            ->where('requestee_id', $user->id)
+            ->orWhereIn($query->qualifyColumn('id'), CommentSubscription::query()
+                ->where('subscribable_type', self::class)
+                ->where('subscriber_type', User::class)
+                ->where('subscriber_id', $user->id)
+                ->select('subscribable_id'))
+            ->orWhereHas('comments', fn (Builder $comments) => $comments->where('body', 'like', '%data-id="'.$user->id.'"%')));
     }
 
     private function textChanged(): bool

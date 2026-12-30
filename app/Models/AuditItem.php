@@ -6,6 +6,7 @@ use App\Enums\Applicability;
 use App\Enums\Effectiveness;
 use App\Enums\WorkflowStatus;
 use App\Mcp\Traits\HasMcpSupport;
+use App\Models\Concerns\DeletesInTransaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +17,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class AuditItem extends Model
 {
-    use HasFactory, HasMcpSupport, LogsActivity;
+    use DeletesInTransaction, HasFactory, HasMcpSupport, LogsActivity;
 
     /**
      * The models an audit item can be about ($auditable).
@@ -37,6 +38,14 @@ class AuditItem extends Model
         'effectiveness' => Effectiveness::UNKNOWN->value,
         'applicability' => Applicability::UNKNOWN->value,
     ];
+
+    protected static function booted(): void
+    {
+        // The database would delete them without the model events that remove their evidence.
+        static::deleting(function (self $item): void {
+            $item->dataRequests()->get()->each->delete();
+        });
+    }
 
     /**
      * MCP configuration overrides. A polymorphic relation is only loaded when the models
@@ -87,6 +96,19 @@ class AuditItem extends Model
     public function auditable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The control or implementation of this item, also when it is in the trash: a report still has
+     * to say what was audited.
+     */
+    public function subject(): ?Model
+    {
+        if ($this->auditable_type === null || $this->auditable_id === null) {
+            return null;
+        }
+
+        return $this->auditable ?? $this->auditable()->withTrashed()->first();
     }
 
     /**

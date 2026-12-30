@@ -2,6 +2,7 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Services\AuditImportGuard;
 use App\Services\RecordOwnerImportGuard;
 use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
@@ -9,10 +10,33 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use League\Csv\Reader;
 
 class ImportService
 {
+    /**
+     * The records that rows of the current file have written, by record id, with the id
+     * that the row itself gives. It is null when that row has none.
+     *
+     * @var array<int, int|null>
+     */
+    private array $claims = [];
+
+    /**
+     * The ids of the records that the current file has created.
+     *
+     * @var array<int, true>
+     */
+    private array $created = [];
+
+    /**
+     * The columns of each unique index of the table to import into.
+     *
+     * @var list<list<string>>
+     */
+    private array $uniqueColumns = [];
+
     public function __construct(
         protected EntityRegistry $entityRegistry,
         protected SchemaInspector $schemaInspector,
@@ -140,6 +164,12 @@ class ImportService
         $result = new ImportResult;
         $total = $reader->count();
         $processed = 0;
+        $this->claims = [];
+        $this->created = [];
+        $this->uniqueColumns = array_values(array_map(
+            fn (array $index): array => $index['columns'],
+            array_filter(Schema::getIndexes((new $modelClass)->getTable()), fn (array $index): bool => $index['unique'] && ! $index['primary']),
+        ));
 
         DB::beginTransaction();
 
@@ -379,21 +409,69 @@ class ImportService
     {
         $record = $this->findRecord($modelClass, $data);
 
+        app(AuditImportGuard::class)->check($modelClass, $data, $record);
         app(RecordOwnerImportGuard::class)->check($data, $record);
         app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
+        $this->checkUniqueColumns($modelClass, $data, $record);
 
         // Update the record that was checked, not the result of a second lookup.
         if ($record !== null) {
             $record->fill(Arr::except($data, 'id'))->save();
-
-            return $record;
+        } else {
+            $record = $modelClass::create($data);
+            $this->created[(int) $record->getKey()] = true;
         }
 
-        return $modelClass::create($data);
+        $this->claims[(int) $record->getKey()] = $data['id'] ?? null;
+
+        return $record;
     }
 
     /**
-     * Find the existing record a row is for, or null when it is for a new one.
+     * Whether another row of this file has written this record. Only the same id in both rows
+     * says that they are the same record.
+     */
+    private function isOfAnotherRow(Model $record, ?int $rowId): bool
+    {
+        $recordId = (int) $record->getKey();
+
+        return array_key_exists($recordId, $this->claims)
+            && ($rowId === null || $this->claims[$recordId] !== $rowId);
+    }
+
+    /**
+     * Refuse a value that another record has in a column with a unique index, in words
+     * rather than with the error of the database.
+     *
+     * @param  class-string<Model>  $modelClass
+     * @param  array<string, mixed>  $data
+     */
+    private function checkUniqueColumns(string $modelClass, array $data, ?Model $record): void
+    {
+        foreach ($this->uniqueColumns as $columns) {
+            $values = array_filter(Arr::only($data, $columns), fn (mixed $value): bool => $value !== null);
+
+            // A database allows any number of rows without a value.
+            if (count($values) !== count($columns)) {
+                continue;
+            }
+
+            // A deleted record still has its values.
+            $query = $modelClass::withoutGlobalScopes()->where($values);
+            $other = ($record === null ? $query : $query->whereKeyNot($record->getKey()))->first();
+
+            if ($other !== null) {
+                $names = implode(' and ', $columns);
+                $owner = array_key_exists((int) $other->getKey(), $this->claims) ? 'Another row in this file' : 'Another record, possibly a deleted one,';
+
+                throw new \InvalidArgumentException("{$owner} has the same {$names}. Each record needs its own {$names}.");
+            }
+        }
+    }
+
+    /**
+     * Find the existing record a row is for, or null when it is for a new one. A record that
+     * another row of this file has written is not found, or the row would overwrite that one.
      *
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data
@@ -405,6 +483,12 @@ class ImportService
         $id = $data['id'] ?? null;
         $record = $id === null ? null : $modelClass::find($id);
         $key = $this->getNaturalKey($data);
+        $idIsTaken = $record !== null && isset($this->created[$id]) && $this->isOfAnotherRow($record, $id);
+
+        if ($idIsTaken) {
+            // The other row has no id, and its new record got this one by chance.
+            $record = null;
+        }
 
         if ($key !== null && $record !== null) {
             // An export keeps spaces around a value, which reading the file removed.
@@ -423,13 +507,30 @@ class ImportService
                 $query->where($parentColumn, $data[$parentColumn]);
             }
 
-            $matches = $query->limit(2)->get();
+            $matches = $query->get();
+            [$ofOtherRows, $free] = $matches->partition(fn (Model $match): bool => $this->isOfAnotherRow($match, $id));
 
-            if ($matches->count() > 1) {
+            if ($ofOtherRows->contains(fn (Model $match): bool => $id === null || $this->claims[(int) $match->getKey()] === null)) {
+                $this->refuseSameKey($key);
+            }
+
+            if ($free->isNotEmpty() && $matches->count() > 1) {
                 throw new \InvalidArgumentException("More than one record has this {$key}. Add the id column to say which one the row is for.");
             }
 
-            $record = $matches->first();
+            $record = $free->first();
+        }
+
+        if ($record !== null && $this->isOfAnotherRow($record, $id)) {
+            if ($key !== null && $this->claims[(int) $record->getKey()] === null) {
+                $this->refuseSameKey($key);
+            }
+
+            throw new \InvalidArgumentException('Another row in this file is already for the record with this id.');
+        }
+
+        if ($record === null && $idIsTaken) {
+            throw new \InvalidArgumentException('The id in this row was given to a new record of another row in this file. Give every row an id, or none of them.');
         }
 
         if ($record === null && $id !== null && $modelClass::withoutGlobalScopes()->whereKey($id)->exists()) {
@@ -437,6 +538,11 @@ class ImportService
         }
 
         return $record;
+    }
+
+    private function refuseSameKey(string $key): never
+    {
+        throw new \InvalidArgumentException("Another row in this file has the same {$key}. Add the id column to say which record each row is for.");
     }
 
     /**

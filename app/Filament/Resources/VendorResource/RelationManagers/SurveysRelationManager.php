@@ -9,6 +9,7 @@ use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Services\VendorAssessmentService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -50,8 +51,11 @@ class SurveysRelationManager extends RelationManager
                     ->email()
                     ->required(),
                 TextInput::make('respondent_name')
-                    ->label(__('Respondent Name')),
+                    ->label(__('Respondent Name'))
+                    ->maxLength(255),
                 DatePicker::make('due_date')
+                    ->minDate(ColumnRange::DATE_MIN)
+                    ->maxDate(ColumnRange::DATE_MAX)
                     ->label(__('Due Date'))
                     ->native(false),
             ]);
@@ -67,12 +71,15 @@ class SurveysRelationManager extends RelationManager
             }))
             ->columns([
                 TextColumn::make('display_title')
+                    ->searchable(['title'])
                     ->label(__('survey.survey.table.columns.title'))
                     ->sortable(['title']),
                 TextColumn::make('template.title')
                     ->label(__('survey.survey.table.columns.template'))
                     ->sortable(),
                 TextColumn::make('respondent_display')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => SurveyResource::searchRespondent($query, $search))
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
                 TextColumn::make('status')
@@ -80,9 +87,10 @@ class SurveysRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
-                    ->sortable(),
+                    ->sortable(false),
                 TextColumn::make('due_date')
                     ->label(__('survey.survey.table.columns.due_date'))
                     ->date()

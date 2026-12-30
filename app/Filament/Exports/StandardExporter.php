@@ -16,8 +16,8 @@ class StandardExporter extends Exporter
         return [
             ExportColumn::make('code')
                 ->label('Code'),
-            ExportColumn::make('title')
-                ->label('Title'),
+            ExportColumn::make('name')
+                ->label('Name'),
             ExportColumn::make('status')
                 ->label('Status')
                 ->formatStateUsing(fn ($state) => $state?->getLabel() ?? ''),
@@ -25,8 +25,6 @@ class StandardExporter extends Exporter
                 ->label('Description'),
             ExportColumn::make('authority')
                 ->label('Authority'),
-            ExportColumn::make('version')
-                ->label('Version'),
             ExportColumn::make('created_at')
                 ->label('Created At'),
             ExportColumn::make('updated_at')

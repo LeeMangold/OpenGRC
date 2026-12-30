@@ -10,6 +10,7 @@ use App\Filament\Resources\ApplicationResource\Pages\EditApplication;
 use App\Filament\Resources\ApplicationResource\Pages\ListApplications;
 use App\Filament\Resources\ApplicationResource\Pages\ViewApplication;
 use App\Filament\Resources\ApplicationResource\RelationManagers\ImplementationsRelationManager;
+use App\Http\Responses\StoredFileResponse;
 use App\Models\Application;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -101,7 +102,7 @@ class ApplicationResource extends Resource
                     ->label(__('Logo'))
                     ->disk(config('filesystems.default'))
                     ->directory('application-logos')
-                    ->storeFileNamesIn('logo')
+                    ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                     ->visibility('private')
                     ->maxSize(1024) // 1MB
                     ->deletable(),

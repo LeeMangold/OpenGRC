@@ -16,9 +16,9 @@ class AuditItemExporter extends Exporter
         return [
             ExportColumn::make('audit.title')
                 ->label('Audit'),
-            ExportColumn::make('control.identifier')
+            ExportColumn::make('auditable.code')
                 ->label('Control ID'),
-            ExportColumn::make('control.title')
+            ExportColumn::make('auditable.title')
                 ->label('Control Title'),
             ExportColumn::make('user.name')
                 ->label('Assigned To'),

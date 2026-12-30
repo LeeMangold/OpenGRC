@@ -7,14 +7,18 @@ use App\Models\SurveyAnswer;
 use App\Models\SurveyAttachment;
 use App\Models\SurveyQuestion;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use RuntimeException;
+use Throwable;
 
 /**
  * Keeps a file question's attachment rows in step with the form, for the
@@ -39,6 +43,8 @@ class SurveyAttachmentSync
     }
 
     /**
+     * Files that are no longer used are deleted after the commit: a rollback brings their rows back.
+     *
      * @param  list<string>  $freshPaths  paths this request stored from new uploads
      */
     public static function sync(SurveyAnswer $answer, mixed $state, array $freshPaths, string $directory, ?int $uploadedBy): void
@@ -49,6 +55,7 @@ class SurveyAttachmentSync
         /** @var Collection<int, SurveyAttachment> $attachments */
         $attachments = SurveyAttachment::where('survey_answer_id', $answer->id)->get();
         $attachedPaths = $attachments->pluck('file_path')->all();
+        $unusedFiles = [];
 
         foreach ($attachments as $attachment) {
             if (in_array($attachment->file_path, $submitted, true)) {
@@ -60,18 +67,17 @@ class SurveyAttachmentSync
             // removes the file and every later copy, so no copy inherits access.
             // Removing a copy removes only the copy.
             if ($attachment->isOriginalForPath()) {
-                SurveyAttachment::query()
-                    ->where('file_path', $attachment->file_path)
-                    ->whereKeyNot($attachment->id)
-                    ->delete();
+                SurveyAttachment::namingPath($attachment->file_path)->except([$attachment->id])->each->delete();
 
                 if (self::isInDirectory($attachment->file_path, $directory)) {
-                    Storage::disk($disk)->delete($attachment->file_path);
+                    $unusedFiles[] = $attachment->file_path;
                 }
             }
 
             $attachment->delete();
         }
+
+        DB::afterCommit(fn () => self::deleteUnusedFiles($unusedFiles));
 
         foreach ($submitted as $path) {
             if (in_array($path, $attachedPaths, true)
@@ -126,20 +132,23 @@ class SurveyAttachmentSync
     }
 
     /**
-     * Validate the form's file fields that hold a new upload, with the rules
-     * they have on submit. A draft save skips the form's own validation, so call
-     * this before it changes anything.
+     * Validate the comments and the file fields that hold a new upload, with the
+     * rules they have on submit. A draft save skips the form's own validation, so
+     * call this before it changes anything.
      *
      * @throws ValidationException
      */
-    public static function validatePendingUploads(Schema $form): void
+    public static function validateDraft(Schema $form): void
     {
         $rules = [];
         $messages = [];
         $attributes = [];
 
-        foreach (self::fileFields($form) as $field) {
-            if (self::countPendingUploads($field->getRawState()) === 0) {
+        foreach ($form->getFlatFields() as $field) {
+            $isNewUpload = $field instanceof FileUpload && self::countPendingUploads($field->getRawState()) > 0;
+            $isComment = $field instanceof Textarea && str_starts_with($field->getName(), 'comment_');
+
+            if (! $isNewUpload && ! $isComment) {
                 continue;
             }
 
@@ -154,31 +163,62 @@ class SurveyAttachmentSync
     }
 
     /**
-     * Sync a file question on a draft save: store the field's new uploads, then
-     * keep the answer's rows in step with it. When an upload cannot be stored,
-     * the answer keeps its current files and the field shows an error.
+     * Store a file question's upload without the check that other upload fields have. That one stops the
+     * whole save; storeDraftUploads() and uploadsAreStored() look for the file and keep the other answers.
      */
-    public static function syncDraft(SurveyAnswer $answer, Schema $form, string $fieldName, string $directory, ?int $uploadedBy): void
+    public static function storeUpload(FileUpload $component, TemporaryUploadedFile $file): ?string
     {
-        $field = self::fileFields($form)[$fieldName] ?? null;
+        return $component->saveUploadedFile($file);
+    }
 
-        if ($field === null) {
-            return;
+    /**
+     * Delete stored files, except one that a record names. Their rows are already gone or were never
+     * saved, so a storage failure is only reported.
+     *
+     * @param  list<string>  $paths
+     */
+    public static function deleteUnusedFiles(array $paths): void
+    {
+        foreach ($paths as $path) {
+            try {
+                if (app(StoredFileAuthorizer::class)->isNamedByAnotherRecord($path, null)) {
+                    continue;
+                }
+
+                if (! self::disk()->delete($path)) {
+                    throw new RuntimeException("The survey file {$path} could not be deleted.");
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    /**
+     * Store the new uploads of all file questions for a draft save. When an upload cannot be stored, the
+     * answer keeps its current files and the field shows an error.
+     *
+     * @return array<string, list<string>> the stored paths by field name, without the fields that failed
+     */
+    public static function storeDraftUploads(Survey $survey, Schema $form): array
+    {
+        $stored = [];
+
+        foreach (self::fileFields($form) as $name => $field) {
+            $before = $field->getRawState();
+
+            if (self::countPendingUploads($before) > 0) {
+                $field->saveUploadedFiles();
+            }
+
+            if (self::uploadsWereStored($before, $field->getRawState())) {
+                $stored[$name] = self::freshPaths($before, $field->getRawState());
+            } else {
+                self::refuseUpload($form, $field, self::answerOf($survey, $name));
+            }
         }
 
-        $before = $field->getRawState();
-
-        if (self::countPendingUploads($before) > 0) {
-            $field->saveUploadedFiles();
-        }
-
-        if (! self::uploadsWereStored($before, $field->getRawState())) {
-            self::refuseUpload($form, $field, $answer);
-
-            return;
-        }
-
-        self::sync($answer, $field->getRawState(), self::freshPaths($before, $field->getRawState()), $directory, $uploadedBy);
+        return $stored;
     }
 
     /**
@@ -207,10 +247,7 @@ class SurveyAttachmentSync
 
         foreach ($uploads as $name => $field) {
             self::disk()->delete(self::freshPaths($rawStateBefore[$name], $field->getRawState()));
-            self::refuseUpload($form, $field, SurveyAnswer::query()
-                ->where('survey_id', $survey->id)
-                ->where('survey_question_id', (int) Str::after($name, 'question_'))
-                ->first());
+            self::refuseUpload($form, $field, self::answerOf($survey, $name));
         }
 
         return false;
@@ -234,6 +271,14 @@ class SurveyAttachmentSync
     {
         $field->rawState($answer === null ? [] : self::formPaths($answer));
         $form->getLivewire()->addError($field->getStatePath(), __('validation.uploaded', ['attribute' => $field->getValidationAttribute()]));
+    }
+
+    private static function answerOf(Survey $survey, string $fieldName): ?SurveyAnswer
+    {
+        return SurveyAnswer::query()
+            ->where('survey_id', $survey->id)
+            ->where('survey_question_id', (int) Str::after($fieldName, 'question_'))
+            ->first();
     }
 
     private static function disk(): Filesystem

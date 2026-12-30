@@ -6,6 +6,7 @@ use App\Enums\VendorDocumentStatus;
 use App\Filament\Resources\VendorDocumentResource;
 use App\Models\VendorDocument;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -40,6 +41,7 @@ class ViewVendorDocument extends ViewRecord
                 ->requiresConfirmation()
                 ->schema([
                     Textarea::make('review_notes')
+                        ->rule(ColumnRange::textRule(...))
                         ->label('Review Notes')
                         ->placeholder('Optional notes about the approval...')
                         ->rows(3),
@@ -69,6 +71,7 @@ class ViewVendorDocument extends ViewRecord
                 ->requiresConfirmation()
                 ->schema([
                     Textarea::make('review_notes')
+                        ->rule(ColumnRange::textRule(...))
                         ->label('Rejection Reason')
                         ->placeholder('Please explain why this document is being rejected...')
                         ->required()

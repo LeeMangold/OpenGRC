@@ -3,13 +3,19 @@
 namespace App\Models;
 
 use App\Models\Concerns\IsResponseEvidence;
+use App\Services\StoredFileAuthorizer;
+use App\Services\StoredPath;
 use Eloquent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
+use Throwable;
 
 /**
  * Class FileAttachment
@@ -60,6 +66,39 @@ class FileAttachment extends Model
         'data_request_response_id',
     ];
 
+    protected static function booted(): void
+    {
+        static::deleted(function (self $attachment): void {
+            // Not before the commit: a rollback brings the record back, and it needs its file.
+            DB::afterCommit(fn () => $attachment->deleteStoredFile());
+        });
+    }
+
+    /**
+     * Delete the file of this deleted record. Older records can name any file, so only one in the
+     * folders of attachments is deleted, and only when no other record names it.
+     */
+    private function deleteStoredFile(): void
+    {
+        $path = $this->getRawOriginal('file_path');
+        $folders = $this->getRawOriginal('data_request_response_id') === null
+            ? [...StoredPath::RESPONSE_ATTACHMENTS, "exports/audit_{$this->getRawOriginal('audit_id')}/"]
+            : StoredPath::RESPONSE_ATTACHMENTS;
+
+        // The record is already gone, so a storage failure is only reported.
+        try {
+            if (! StoredPath::isInside($path, $folders) || app(StoredFileAuthorizer::class)->isNamedByAnotherRecord($path, null)) {
+                return;
+            }
+
+            if (! Storage::disk(StoredPath::privateDisk())->delete($path)) {
+                throw new RuntimeException("The file {$path} of deleted attachment {$this->id} could not be deleted.");
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     protected function evidenceColumns(): array
     {
         return ['file_path', 'description'];
@@ -94,7 +133,7 @@ class FileAttachment extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['file_name', 'file_size', 'uploaded_by', 'data_request_id', 'audit_id', 'data_request_response_id'])
+            ->logOnly(['file_name', 'file_size', 'uploaded_by', 'audit_id', 'data_request_response_id'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

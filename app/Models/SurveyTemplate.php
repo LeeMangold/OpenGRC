@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -56,11 +58,23 @@ class SurveyTemplate extends Model
         'description' => SanitizedHtml::class,
     ];
 
+    protected static function booted(): void
+    {
+        // Deleting it would take the questions away from its checklists, also from the signed ones.
+        static::deleting(fn (SurveyTemplate $template): ?bool => $template->isLocked() ? false : null);
+    }
+
+    /**
+     * @return HasMany<SurveyQuestion, $this>
+     */
     public function questions(): HasMany
     {
         return $this->hasMany(SurveyQuestion::class)->orderBy('sort_order');
     }
 
+    /**
+     * @return HasMany<Survey, $this>
+     */
     public function surveys(): HasMany
     {
         return $this->hasMany(Survey::class);
@@ -74,6 +88,26 @@ class SurveyTemplate extends Model
     public function defaultAssignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'default_assignee_id');
+    }
+
+    /**
+     * The validation rules for the values of a checklist template that the API and MCP can
+     * write, besides its title.
+     *
+     * @param  int|null  $currentAssigneeId  the assignee the template already has
+     * @return array<string, list<mixed>>
+     */
+    public static function checklistRules(?int $currentAssigneeId = null): array
+    {
+        return [
+            'description' => ['nullable', 'string'],
+            'status' => ['sometimes', 'string', Rule::enum(SurveyTemplateStatus::class)],
+            'default_assignee_id' => ['nullable', 'integer', User::assignableRule($currentAssigneeId)],
+            'recurrence_frequency' => ['nullable', 'string', Rule::enum(RecurrenceFrequency::class)],
+            'recurrence_interval' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'recurrence_day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
+            'recurrence_day_of_month' => ['nullable', 'integer', 'min:1', 'max:31'],
+        ];
     }
 
     /**
@@ -105,12 +139,15 @@ class SurveyTemplate extends Model
     }
 
     /**
-     * Check if this template has any checklists (surveys of type INTERNAL_CHECKLIST).
+     * Check if this template has any checklists (surveys of type INTERNAL_CHECKLIST). An approved one
+     * in the trash counts too: it can be restored, and is then what the approver signed.
      */
     public function hasChecklists(): bool
     {
         return $this->surveys()
+            ->withTrashed()
             ->where('type', SurveyType::INTERNAL_CHECKLIST)
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhereHas('latestApproval'))
             ->exists();
     }
 
@@ -120,6 +157,31 @@ class SurveyTemplate extends Model
     public function isLocked(): bool
     {
         return $this->isChecklist() && $this->hasChecklists();
+    }
+
+    /**
+     * Create a draft copy of this template with its questions. No checklists have been made from the
+     * copy, so its schedule starts anew.
+     */
+    public function duplicate(?int $createdById): self
+    {
+        return DB::transaction(function () use ($createdById): self {
+            // Read again, because a record of a table also holds columns that were counted for it.
+            $template = self::withTrashed()->findOrFail($this->getKey());
+            $suffix = ' ('.__('Copy').')';
+
+            $copy = $template->replicate(['deleted_at']);
+            $copy->title = mb_substr($template->title, 0, 255 - mb_strlen($suffix)).$suffix;
+            $copy->status = SurveyTemplateStatus::DRAFT;
+            $copy->created_by_id = $createdById;
+            $copy->last_checklist_generated_at = null;
+            $copy->next_checklist_due_at = null;
+            $copy->save();
+
+            $template->questions->each(fn (Model $question) => $copy->questions()->save($question->replicate()));
+
+            return $copy;
+        });
     }
 
     /**

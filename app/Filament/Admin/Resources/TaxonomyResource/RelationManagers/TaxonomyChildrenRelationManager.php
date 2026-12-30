@@ -2,16 +2,13 @@
 
 namespace App\Filament\Admin\Resources\TaxonomyResource\RelationManagers;
 
+use App\Filament\Admin\Resources\TaxonomyResource;
 use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -30,34 +27,16 @@ class TaxonomyChildrenRelationManager extends RelationManager
 
     protected static ?string $pluralModelLabel = 'terms';
 
-    /**
-     * Protected system taxonomy slugs whose child terms cannot be deleted
-     */
-    protected static array $protectedParentSlugs = [
-        'scope',
-        'department',
-        'asset-type',
-        'asset-status',
-        'asset-condition',
-        'compliance-status',
-        'data-classification',
-    ];
-
     public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required()
-                    ->maxLength(255)
+                TaxonomyResource::nameInput()
                     ->label('Term Name'),
-                Hidden::make('slug'),
                 Textarea::make('description')
                     ->maxLength(1000)
                     ->columnSpanFull()
                     ->label('Description'),
-                Hidden::make('type')
-                    ->default(fn ($livewire) => $livewire->ownerRecord->type ?? 'general'),
             ]);
     }
 
@@ -79,6 +58,7 @@ class TaxonomyChildrenRelationManager extends RelationManager
                     ->sortable()
                     ->label('Slug'),
                 TextColumn::make('children_count')
+                    ->searchable(false)
                     ->counts('children')
                     ->label('Sub-Terms')
                     ->sortable()
@@ -100,7 +80,7 @@ class TaxonomyChildrenRelationManager extends RelationManager
                     ->label(fn () => 'Add '.Str::plural($this->getOwnerRecord()->name))
                     ->modalHeading(fn () => 'Create New '.$this->getOwnerRecord()->name.' Term')
                     ->createAnother(false)
-                    ->using(fn (array $data) => $this->createOrRestoreTaxonomy($data, $this->getOwnerRecord()->id)),
+                    ->using(fn (array $data) => $this->createOrRestoreTaxonomy([...$data, 'type' => $this->getOwnerRecord()->getAttribute('type')], $this->getOwnerRecord()->id)),
             ])
             ->recordActions([
                 ViewAction::make()
@@ -109,17 +89,15 @@ class TaxonomyChildrenRelationManager extends RelationManager
                 EditAction::make()
                     ->label('Edit')
                     ->modalHeading(fn ($record) => 'Edit '.$this->getOwnerRecord()->name.' Term: '.$record->name),
-                DeleteAction::make()
+                TaxonomyResource::deleteAction()
                     ->label('Delete')
                     ->requiresConfirmation()
                     ->modalHeading(fn ($record) => 'Delete '.$this->getOwnerRecord()->name.' Term')
-                    ->modalDescription(fn ($record) => 'Are you sure you want to delete "'.$record->name.'"? This action cannot be undone.')
-                    ->action(fn ($record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record)),
+                    ->modalDescription(fn ($record) => 'Are you sure you want to delete "'.$record->name.'"? This action cannot be undone.'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()
-                        ->action(fn ($records) => $records->each(fn ($record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record))),
+                    TaxonomyResource::deleteBulkAction(),
                 ]),
             ]);
     }

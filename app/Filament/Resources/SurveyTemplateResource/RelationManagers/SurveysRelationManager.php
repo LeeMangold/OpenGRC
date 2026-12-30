@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class SurveysRelationManager extends RelationManager
 {
@@ -32,9 +33,12 @@ class SurveysRelationManager extends RelationManager
             ->recordTitleAttribute('title')
             ->columns([
                 TextColumn::make('display_title')
+                    ->searchable(['title'])
                     ->label(__('survey.survey.table.columns.title'))
                     ->sortable(['title']),
                 TextColumn::make('respondent_display')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => SurveyResource::searchRespondent($query, $search))
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
                 TextColumn::make('status')
@@ -42,9 +46,10 @@ class SurveysRelationManager extends RelationManager
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
-                    ->sortable(),
+                    ->sortable(false),
                 TextColumn::make('due_date')
                     ->label(__('survey.survey.table.columns.due_date'))
                     ->date()

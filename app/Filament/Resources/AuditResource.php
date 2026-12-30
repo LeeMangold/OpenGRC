@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources;
 
-use App\Enums\Effectiveness;
 use App\Enums\WorkflowStatus;
 use App\Filament\Concerns\HasTaxonomyFields;
 use App\Filament\Exports\AuditExporter;
@@ -17,9 +16,8 @@ use App\Filament\Resources\AuditResource\RelationManagers\AuditItemRelationManag
 use App\Filament\Resources\AuditResource\RelationManagers\DataRequestsRelationManager;
 use App\Filament\Resources\AuditResource\Widgets\AuditStatsWidget;
 use App\Models\Audit;
-use App\Models\Control;
 use App\Models\User;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\AuditWorkflow;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ExportAction;
@@ -37,7 +35,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Support\Facades\Storage;
 
 class AuditResource extends Resource
 {
@@ -118,7 +115,7 @@ class AuditResource extends Resource
 
                         return self::getTaxonomyTerm($record, 'department')?->name ?? 'Not assigned';
                     })
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('scope')
                     ->label('Scope')
@@ -135,7 +132,7 @@ class AuditResource extends Resource
 
                         return self::getTaxonomyTerm($record, 'scope')?->name ?? 'Not assigned';
                     })
-                    ->sortable()
+                    ->sortable(false)
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label(__('audit.table.columns.created_at'))
@@ -267,41 +264,7 @@ class AuditResource extends Resource
 
     public static function completeAudit(Audit $audit): void
     {
-        foreach ($audit->auditItems as $auditItem) {
-            // If the audit item is not completed, mark it as completed
-            $auditItem->update(['status' => WorkflowStatus::COMPLETED]);
-
-            // We don't want to overwrite the effectiveness if it's already set AND we're not assessing
-            $updateData = [];
-            if ($auditItem->effectiveness !== Effectiveness::UNKNOWN) {
-
-                $updateData['effectiveness'] = $auditItem->effectiveness->value;
-            }
-            if ($auditItem->auditable_type == Control::class) {
-                $updateData['applicability'] = $auditItem->applicability->value;
-            }
-
-            if (! empty($updateData)) {
-                $auditItem->auditable->update($updateData);
-            }
-
-        }
-
-        // Save the final audit report
-        $auditItems = $audit->auditItems;
-        $reportTemplate = 'reports.audit';
-        if ($audit->audit_type == 'implementations') {
-            $reportTemplate = 'reports.implementation-report';
-        }
-        $filepath = "audit_reports/AuditReport-{$audit->id}.pdf";
-        $pdf = Pdf::loadView($reportTemplate, ['audit' => $audit, 'auditItems' => $auditItems]);
-        Storage::disk(config('filesystems.default'))->put($filepath, $pdf->output(), [
-            'visibility' => 'private',
-        ]);
-
-        // Mark the audit as completed
-        $audit->update(['status' => WorkflowStatus::COMPLETED]);
-
+        AuditWorkflow::complete($audit);
     }
 
     /**

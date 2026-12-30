@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Tool for managing Policy entities.
@@ -20,7 +21,7 @@ class ManagePolicyTool extends BaseManageEntityTool
 
     protected function shouldAutoGenerateCode(array $data): bool
     {
-        return empty($data['code']);
+        return ($data['code'] ?? null) === null;
     }
 
     protected function getCodePrefix(): string
@@ -32,8 +33,8 @@ class ManagePolicyTool extends BaseManageEntityTool
     {
         // Set default status to Draft if not provided
         if (! isset($data['status_id'])) {
-            $draftStatus = Taxonomy::where('type', 'policy-status')
-                ->where('name', 'Draft')
+            $draftStatus = Taxonomy::whereHas('parent', fn (Builder $query) => $query->where('slug', 'policy-status')->whereNull('parent_id'))
+                ->where('slug', 'draft')
                 ->first();
             if ($draftStatus) {
                 $data['status_id'] = $draftStatus->id;

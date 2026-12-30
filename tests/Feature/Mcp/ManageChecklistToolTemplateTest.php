@@ -28,13 +28,8 @@ class ManageChecklistToolTemplateTest extends TestCase
         $this->seed(ChecklistPermissionSeeder::class);
         setting(['mcp.enabled' => true]);
 
-        // These tests are about which template a checklist may be created from,
-        // not about permissions. Permission checks behind the MCP route resolve
-        // to the Passport guard while permissions are seeded under `web`, so a
-        // non-admin role is refused before validation runs; a Super Admin gets
-        // through to the validation under test.
         $this->user = User::factory()->create(['password_reset_required' => false]);
-        $this->user->assignRole('Super Admin');
+        $this->user->givePermissionTo('Create Checklists', 'Create Surveys');
     }
 
     private function template(SurveyType $type): SurveyTemplate

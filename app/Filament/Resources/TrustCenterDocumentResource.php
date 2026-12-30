@@ -84,6 +84,7 @@ class TrustCenterDocumentResource extends Resource
                             ->label(__('Description'))
                             ->rows(3)
                             ->maxLength(65535)
+                            ->rule(ColumnRange::textRule(...))
                             ->columnSpanFull(),
                     ])
                     ->columns(1),
@@ -152,9 +153,13 @@ class TrustCenterDocumentResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         DatePicker::make('valid_from')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('Valid From'))
                             ->native(false),
                         DatePicker::make('valid_until')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('Valid Until'))
                             ->native(false)
                             ->helperText(__('Leave empty if the document does not expire.')),
@@ -288,6 +293,7 @@ class TrustCenterDocumentResource extends Resource
                     ->badge()
                     ->color(fn (TrustCenterDocument $record) => $record->trust_level->getColor()),
                 TextColumn::make('certifications.name')
+                    ->sortable(false)
                     ->label(__('Certifications'))
                     ->badge()
                     ->separator(', ')

@@ -5,6 +5,8 @@ namespace App\Filament\Resources\VendorResource\Pages;
 use App\Enums\VendorRiskRating;
 use App\Enums\VendorStatus;
 use App\Filament\Resources\VendorResource;
+use App\Http\Responses\StoredFileResponse;
+use App\Support\ColumnRange;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -77,7 +79,7 @@ class CreateVendor extends CreateRecord
                                 ->label(__('Vendor Logo'))
                                 ->disk(config('filesystems.default'))
                                 ->directory('vendor-logos')
-                                ->image()
+                                ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                                 ->imageResizeMode('cover')
                                 ->imageCropAspectRatio('1:1')
                                 ->imageResizeTargetWidth('200')
@@ -114,6 +116,7 @@ class CreateVendor extends CreateRecord
                                 ->placeholder(__('(555) 123-4567'))
                                 ->helperText(__('Phone number for vendor contact.')),
                             Textarea::make('address')
+                                ->rule(ColumnRange::textRule(...))
                                 ->label(__('Physical Address'))
                                 ->rows(3)
                                 ->placeholder(__('123 Main St, City, State, ZIP'))

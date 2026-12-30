@@ -16,6 +16,7 @@ use App\Models\AuditItem;
 use App\Models\Control;
 use App\Models\Implementation;
 use App\Models\Standard;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -118,6 +119,7 @@ class StandardControlImplementationTest extends TestCase
 
         // Get all standards
         $standards = Standard::all();
+        $manager = User::factory()->create();
 
         // Create 10 audits, one for each standard
         foreach ($standards as $index => $standard) {
@@ -130,7 +132,7 @@ class StandardControlImplementationTest extends TestCase
                 'sid' => $standard->id,
                 'start_date' => Carbon::now(),
                 'end_date' => Carbon::now()->addDays(30),
-                'manager_id' => 1,
+                'manager_id' => $manager->id,
                 'controls' => $standard->controls->pluck('id')->toArray(),
             ]);
 
@@ -143,7 +145,7 @@ class StandardControlImplementationTest extends TestCase
             foreach ($standard->controls as $control) {
                 $auditItem = AuditItem::create([
                     'audit_id' => $audit->id,
-                    'user_id' => 1,
+                    'user_id' => $manager->id,
                     'auditable_id' => $control->id,
                     'auditable_type' => Control::class,
                     'auditor_notes' => "Assessment notes for {$control->code}: Control has been reviewed and tested.",

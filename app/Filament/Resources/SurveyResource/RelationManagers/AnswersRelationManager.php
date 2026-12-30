@@ -44,6 +44,8 @@ class AnswersRelationManager extends RelationManager
                     ->label(__('survey.survey.answers.columns.type'))
                     ->badge(),
                 TextColumn::make('display_value')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('survey.survey.answers.columns.answer'))
                     ->wrap()
                     ->formatStateUsing(function ($state, $record) {
@@ -88,6 +90,8 @@ class AnswersRelationManager extends RelationManager
                     ->placeholder('-')
                     ->toggleable(),
                 TextColumn::make('calculated_score')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('Assessment'))
                     ->badge()
                     ->state(function (SurveyAnswer $record): ?int {

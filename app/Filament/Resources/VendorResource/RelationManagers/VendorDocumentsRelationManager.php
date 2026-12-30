@@ -6,6 +6,7 @@ use App\Enums\VendorDocumentStatus;
 use App\Enums\VendorDocumentType;
 use App\Models\VendorDocument;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -74,10 +75,14 @@ class VendorDocumentsRelationManager extends RelationManager
                     ->default(VendorDocumentStatus::PENDING),
 
                 DatePicker::make('issue_date')
+                    ->minDate(ColumnRange::DATE_MIN)
+                    ->maxDate(ColumnRange::DATE_MAX)
                     ->label('Issue Date')
                     ->native(false),
 
                 DatePicker::make('expiration_date')
+                    ->minDate(ColumnRange::DATE_MIN)
+                    ->maxDate(ColumnRange::DATE_MAX)
                     ->label('Expiration Date')
                     ->native(false),
             ])
@@ -166,6 +171,7 @@ class VendorDocumentsRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Rejection Reason')
                             ->required()
                             ->rows(3),
