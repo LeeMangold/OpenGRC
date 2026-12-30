@@ -24,8 +24,6 @@ class FileAttachmentExporter extends Exporter
                 ->label('Description'),
             ExportColumn::make('audit.title')
                 ->label('Audit'),
-            ExportColumn::make('uploaded_at')
-                ->label('Uploaded At'),
             ExportColumn::make('created_at')
                 ->label('Created At'),
             ExportColumn::make('updated_at')
