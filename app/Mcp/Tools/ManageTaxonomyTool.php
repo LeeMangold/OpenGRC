@@ -7,6 +7,7 @@ use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Mcp\Traits\ReadsEmptyText;
 use App\Mcp\Traits\ReportsFailures;
 use App\Models\User;
+use App\Services\TaxonomyService;
 use App\Support\ColumnRange;
 use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -44,23 +45,6 @@ class ManageTaxonomyTool extends Tool
     protected string $title = 'Taxonomies';
 
     protected string $description = 'Manage taxonomy types and terms: list_types, list_terms, get, create, update, delete.';
-
-    /**
-     * Protected system taxonomy slugs that cannot be deleted.
-     */
-    protected const PROTECTED_TAXONOMY_SLUGS = [
-        'scope',
-        'department',
-        'policy-status',
-        'asset-type',
-        'asset-status',
-        'asset-condition',
-        'compliance-status',
-        'data-classification',
-        'asset-category',
-        'asset-location',
-        'asset-supplier',
-    ];
 
     /**
      * What each action asks TaxonomyPolicy, and the permission that the policy wants for it.
@@ -186,7 +170,7 @@ class ManageTaxonomyTool extends Tool
                 'slug' => $type->slug,
                 'description' => $type->description,
                 'terms_count' => $termsCount,
-                'is_protected' => in_array($type->slug, self::PROTECTED_TAXONOMY_SLUGS),
+                'is_protected' => TaxonomyService::isProtected($type),
             ];
         })->toArray();
 
@@ -395,7 +379,7 @@ class ManageTaxonomyTool extends Tool
         }
 
         // Prevent updating protected root taxonomy types
-        if ($term->parent_id === null && in_array($term->slug, self::PROTECTED_TAXONOMY_SLUGS)) {
+        if (TaxonomyService::isProtected($term)) {
             return $this->errorResponse(
                 "Cannot update protected system taxonomy type '{$term->name}'.",
                 ['is_protected' => true]
@@ -466,7 +450,7 @@ class ManageTaxonomyTool extends Tool
         }
 
         // Prevent deleting protected taxonomy types
-        if (in_array($term->slug, self::PROTECTED_TAXONOMY_SLUGS)) {
+        if (TaxonomyService::isProtected($term)) {
             return $this->errorResponse(
                 "Cannot delete protected system taxonomy '{$term->name}'.",
                 ['is_protected' => true]
@@ -485,7 +469,7 @@ class ManageTaxonomyTool extends Tool
         $termId = $term->id;
         $parentName = $term->parent?->name ?? 'root';
 
-        if ($term->delete() === false) {
+        if (! TaxonomyService::delete($term)) {
             return $this->errorResponse("Taxonomy term '{$termName}' (ID: {$termId}) cannot be deleted.");
         }
 
@@ -520,7 +504,7 @@ class ManageTaxonomyTool extends Tool
             ];
         } else {
             $output['is_root_type'] = true;
-            $output['is_protected'] = in_array($term->slug, self::PROTECTED_TAXONOMY_SLUGS);
+            $output['is_protected'] = TaxonomyService::isProtected($term);
         }
 
         $output['created_at'] = $term->created_at?->toIso8601String();

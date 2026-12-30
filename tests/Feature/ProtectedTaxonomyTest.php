@@ -18,10 +18,12 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\Support\CallsMcpTools;
 use Tests\TestCase;
 
 class ProtectedTaxonomyTest extends TestCase
 {
+    use CallsMcpTools;
     use RefreshDatabase;
 
     private const array PERMISSIONS = ['List Taxonomy', 'Read Taxonomy', 'Create Taxonomy', 'Update Taxonomy', 'Delete Taxonomy'];
@@ -144,6 +146,27 @@ class ProtectedTaxonomyTest extends TestCase
 
         $this->assertSame(['Kind '.$this->assetTypes->id, 'asset-type'], [$this->assetTypes->fresh()->name, $this->assetTypes->fresh()->slug]);
         $this->assertSame('kind-'.$this->colors->id, $this->colors->fresh()->slug);
+    }
+
+    #[Test]
+    public function the_mcp_tool_protects_the_same_taxonomies(): void
+    {
+        $this->setUpMcp(seeded: false);
+        $user = $this->userWithPermissions(self::PERMISSIONS);
+        $scope = Taxonomy::create(['name' => 'Scope', 'type' => 'color', 'parent_id' => $this->colors->id]);
+        $shade = Taxonomy::create(['name' => 'Crimson', 'type' => 'color', 'parent_id' => $this->red->id]);
+        $criticality = Taxonomy::where('slug', 'asset-criticality')->firstOrFail();
+        $criticality->children()->get()->each->delete();
+        $delete = fn (Taxonomy $taxonomy, bool $succeeds = true): array => $this->callTool($user, 'ManageTaxonomy', ['action' => 'delete', 'id' => $taxonomy->id, 'confirm' => true], $succeeds);
+
+        $this->assertTrue($delete($criticality, false)['is_protected'] ?? false);
+        $delete($scope);
+        $delete($this->red);
+
+        $this->assertFalse($criticality->fresh()->trashed());
+        foreach ([$scope, $this->red, $shade] as $term) {
+            $this->assertTrue($term->fresh()->trashed(), $term->name);
+        }
     }
 
     #[Test]
