@@ -249,7 +249,12 @@ class AcceptedResponseTest extends TestCase
         $page = $this->editPage()->assertDontSee(self::NOTICE);
         $this->response->update(['status' => ResponseStatus::ACCEPTED]);
 
-        $page->set('data.response', '<p>It allows by default.</p>')->call('save', false)->assertHasNoErrors();
+        // The old page saves nothing, so the acceptance still is for the text that was accepted.
+        $page->set('data.response', '<p>It allows by default.</p>')->call('save', false)->assertNotified('Nothing was saved');
+        $this->assertStatus(ResponseStatus::ACCEPTED);
+        $this->assertSame(self::TEXT, $this->response->fresh()->response);
+
+        $this->editPage()->set('data.response', '<p>It allows by default.</p>')->call('save', false)->assertHasNoErrors();
         $this->assertStatus(ResponseStatus::RESPONDED);
     }
 
