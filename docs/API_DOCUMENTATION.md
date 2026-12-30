@@ -572,7 +572,7 @@ Creating a request does not ask anyone for a response. Create a data request res
 
 **Base URL:** `/api/data-request-responses`
 
-- `GET /api/data-request-responses` - List all data request responses
+- `GET /api/data-request-responses` - List the data request responses that you may read
 - `POST /api/data-request-responses` - Create a new data request response
 - `GET /api/data-request-responses/{id}` - Get a specific data request response
 - `PUT /api/data-request-responses/{id}` - Update a data request response

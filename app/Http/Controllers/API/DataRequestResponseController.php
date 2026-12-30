@@ -57,6 +57,17 @@ class DataRequestResponseController extends BaseApiController
     }
 
     /**
+     * A list has the responses that the caller may open. Whoever reads the request finds all its
+     * responses there, as on the web page.
+     */
+    protected function applyIndexFilters($query, Request $request)
+    {
+        return $request->user()->can('Read DataRequestResponses')
+            ? $query->visibleTo($request->user())
+            : $query->whereRaw('1 = 0');
+    }
+
+    /**
      * The requestee answers, whoever may change the request reviews.
      *
      * @param  DataRequestResponse  $record

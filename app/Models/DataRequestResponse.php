@@ -8,12 +8,14 @@ use App\Casts\SanitizedHtml;
 use App\Enums\ResponseStatus;
 use App\Models\Concerns\DeletesInTransaction;
 use App\Services\HtmlSanitizerService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Kirschbaum\Commentions\CommentSubscription;
 use Kirschbaum\Commentions\Contracts\Commentable;
 use Kirschbaum\Commentions\HasComments;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -59,6 +61,27 @@ class DataRequestResponse extends Model implements Commentable
         static::deleted(function (self $response): void {
             $response->attachments()->get()->each->delete();
         });
+    }
+
+    /**
+     * The responses that concern this user: the ones they answer, follow or were mentioned in.
+     *
+     * @param  Builder<DataRequestResponse>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $query) => $query
+            ->where('requestee_id', $user->id)
+            ->orWhereIn($query->qualifyColumn('id'), CommentSubscription::query()
+                ->where('subscribable_type', self::class)
+                ->where('subscriber_type', User::class)
+                ->where('subscriber_id', $user->id)
+                ->select('subscribable_id'))
+            ->orWhereHas('comments', fn (Builder $comments) => $comments->where('body', 'like', '%data-id="'.$user->id.'"%')));
     }
 
     private function textChanged(): bool
