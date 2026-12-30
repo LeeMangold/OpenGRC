@@ -9,6 +9,7 @@ use App\Filament\Resources\AuditResource\Pages\ViewAudit;
 use App\Filament\Resources\AuditResource\RelationManagers\DataRequestsRelationManager;
 use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
 use App\Filament\Resources\DataRequestResponseResource\Pages\EditDataRequestResponse;
+use App\Filament\Resources\PolicyResource\Pages\ListPolicies;
 use App\Models\DataRequestResponse;
 use App\Models\DataRequestResponsePolicy;
 use App\Models\FileAttachment;
@@ -320,11 +321,36 @@ class AcceptedResponseTest extends TestCase
         };
 
         $this->assertNull($this->response->fresh());
+        $this->assertNull($this->attachment->fresh());
+        $this->assertNull($this->policy->fresh());
+        Storage::disk('private')->assertMissing('data-request-attachments/own.pdf');
 
         // The model events of what is left do not need the response.
-        $this->attachment->delete();
         $this->policy->delete();
         $this->assertSame(0, DataRequestResponse::count());
+    }
+
+    #[Test]
+    public function permanently_deleting_a_policy_takes_the_acceptance_back(): void
+    {
+        $policy = $this->policy->policy;
+        $other = DataRequestResponse::factory()->create(['status' => ResponseStatus::ACCEPTED]);
+        $other->policyAttachments()->create(['policy_id' => Policy::factory()->create()->id, 'description' => 'Relevant']);
+        $other->refresh()->update(['status' => ResponseStatus::ACCEPTED]);
+        $this->actingAs($this->userWith('List Policies', 'Read Policies', 'Delete Policies'));
+        $list = fn (): Testable => Livewire::test(ListPolicies::class)->loadTable();
+
+        // A policy in the trash is still shown as evidence.
+        $list()->selectTableRecords([$policy])->callAction(TestAction::make('delete')->table()->bulk());
+        $this->assertSoftDeleted($policy);
+        $this->assertNotNull($this->policy->fresh()?->policy);
+        $this->assertStatus(ResponseStatus::ACCEPTED);
+
+        $list()->filterTable('trashed', false)->selectTableRecords([$policy])->callAction(TestAction::make('forceDelete')->table()->bulk());
+        $this->assertModelMissing($policy);
+        $this->assertNull($this->policy->fresh());
+        $this->assertStatus(ResponseStatus::RESPONDED);
+        $this->assertSame(ResponseStatus::ACCEPTED, $other->fresh()->status);
     }
 
     #[Test]

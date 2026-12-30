@@ -100,6 +100,12 @@ class Policy extends Model
                 $model->updated_by = auth()->id();
             }
         });
+
+        // The database would delete these without the model event that takes the acceptance of the
+        // response back. A policy in the trash stays attached.
+        static::forceDeleting(function (self $policy): void {
+            DataRequestResponsePolicy::where('policy_id', $policy->id)->get()->each->delete();
+        });
     }
 
     /**

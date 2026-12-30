@@ -107,6 +107,7 @@ class ExportAuditEvidenceJob implements ShouldQueue
             }
         }
         $allFiles = [];
+        $takenNames = [];
 
         // Build data requests query
         $dataRequestsQuery = DataRequest::where('audit_id', $this->auditId)
@@ -197,17 +198,19 @@ class ExportAuditEvidenceJob implements ShouldQueue
 
             $pdf = Pdf::loadView('pdf.audit-item', $pdfData);
 
-            // Determine filename prefix
+            // The PDF and the attachments of a request start with the same text. Codes can be long,
+            // need not be unique, and two of them can become the same here.
             $filenamePrefix = $dataRequest->code ?
-                'data_request_'.str_replace([' ', '/', '\\', '|', ':', '*', '?', '"', '<', '>', '.'], '_', $dataRequest->code) :
+                'data_request_'.mb_strcut(str_replace([' ', '/', '\\', '|', ':', '*', '?', '"', '<', '>', '.'], '_', $dataRequest->code), 0, 100, 'UTF-8') :
                 "data_request_{$dataRequest->id}";
 
-            $mainPdfPath = $tmpDir.'/'.$filenamePrefix.'.pdf';
+            $mainPdfPath = $tmpDir.'/'.self::uniqueFileName($filenamePrefix.'.pdf', $takenNames);
+            $filenamePrefix = basename($mainPdfPath, '.pdf');
             $pdf->save($mainPdfPath);
 
             // If there are PDF attachments, merge them with the main PDF
             if (! empty($pdfAttachments)) {
-                $tempMainPath = $tmpDir.'/'.$filenamePrefix.'_temp.pdf';
+                $tempMainPath = $tmpDir.'/unmerged.pdf';
                 rename($mainPdfPath, $tempMainPath);
                 PdfHelper::mergePdfs($tempMainPath, $pdfAttachments, $mainPdfPath, $disk);
                 unlink($tempMainPath);
@@ -220,13 +223,11 @@ class ExportAuditEvidenceJob implements ShouldQueue
             foreach ($otherAttachments as $attachment) {
                 $storage = \Storage::disk($disk);
                 if ($storage->exists($attachment->file_path)) {
-                    $originalExt = pathinfo($attachment->file_name, PATHINFO_EXTENSION);
-                    $newFilename = $filenamePrefix.'_'.$attachment->file_name;
-                    $localPath = $tmpDir.'/'.$newFilename;
+                    $newFilename = $filenamePrefix.'_'.($attachment->file_name ?: basename($attachment->file_path));
+                    $localPath = $tmpDir.'/'.self::uniqueFileName($newFilename, $takenNames);
 
                     file_put_contents($localPath, $storage->get($attachment->file_path));
                     $allFiles[] = $localPath;
-                    $attachment->hash = hash('sha256', $storage->get($attachment->file_path));
                 }
             }
         }
@@ -234,14 +235,10 @@ class ExportAuditEvidenceJob implements ShouldQueue
         Log::info('Total files to include in zip: '.count($allFiles));
 
         // Create a hashfile for all files
-        foreach ($allFiles as $file) {
-            $hashFileContents = '';
-
-            if (file_exists($file)) {
-                $hashFileContents = hash_file('sha256', $file).'  '.basename($file)."\n";
-                file_put_contents($tmpDir.'/hashes.txt', $hashFileContents, FILE_APPEND);
-                $allFiles[] = $tmpDir.'/hashes.txt';
-            }
+        if ($allFiles !== []) {
+            $hashes = array_map(fn (string $file): string => hash_file('sha256', $file).'  '.basename($file)."\n", $allFiles);
+            file_put_contents($tmpDir.'/hashes.txt', $hashes);
+            $allFiles[] = $tmpDir.'/hashes.txt';
         }
 
         // Determine file naming and description based on export type
@@ -379,6 +376,31 @@ class ExportAuditEvidenceJob implements ShouldQueue
         } else {
             Log::warning('No user ID provided to export job');
         }
+    }
+
+    /**
+     * A file name that is safe to write and that no other file of the export has. Windows and
+     * macOS take names that differ only in case for the same file.
+     *
+     * @param  array<string, true>  $taken
+     */
+    private static function uniqueFileName(string $name, array &$taken): string
+    {
+        $name = rtrim((string) preg_replace('~[\x00-\x1F\x7F/\\\\|:*?"<>]~', '_', $name), '. ');
+        $dot = strrpos($name, '.');
+
+        // Most file systems take at most 255 bytes.
+        $extension = $dot === false ? '' : mb_strcut(substr($name, $dot), 0, 40, 'UTF-8');
+        $stem = mb_strcut($dot === false ? $name : substr($name, 0, $dot), 0, 200, 'UTF-8');
+        $unique = $stem.$extension;
+
+        for ($copy = 2; isset($taken[mb_strtolower($unique)]); $copy++) {
+            $unique = "{$stem} ({$copy}){$extension}";
+        }
+
+        $taken[mb_strtolower($unique)] = true;
+
+        return $unique;
     }
 
     /**

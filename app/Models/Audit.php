@@ -5,6 +5,7 @@ namespace App\Models;
 use Aliziodev\LaravelTaxonomy\Traits\HasTaxonomy;
 use App\Enums\WorkflowStatus;
 use App\Mcp\Traits\HasMcpSupport;
+use App\Models\Concerns\DeletesInTransaction;
 use Eloquent;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
@@ -54,7 +55,7 @@ use Spatie\Activitylog\Support\LogOptions;
  */
 class Audit extends Model
 {
-    use HasFactory, HasMcpSupport, HasTaxonomy, LogsActivity;
+    use DeletesInTransaction, HasFactory, HasMcpSupport, HasTaxonomy, LogsActivity;
 
     /**
      * The attributes that are mass assignable.
@@ -83,6 +84,18 @@ class Audit extends Model
         'start_date' => 'date:Y-m-d',
         'end_date' => 'date:Y-m-d',
     ];
+
+    protected static function booted(): void
+    {
+        // The database would delete them, and the requests of the items, without the model events
+        // that remove their files.
+        static::deleting(function (self $audit): void {
+            DataRequest::where('audit_id', $audit->id)
+                ->orWhereIn('audit_item_id', $audit->auditItems()->select('id'))
+                ->get()->each->delete();
+            $audit->attachments()->get()->each->delete();
+        });
+    }
 
     /**
      * @return Attribute<Carbon|null, mixed>

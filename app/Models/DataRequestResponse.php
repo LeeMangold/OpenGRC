@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Casts\SanitizedHtml;
 use App\Enums\ResponseStatus;
+use App\Models\Concerns\DeletesInTransaction;
 use App\Services\HtmlSanitizerService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class DataRequestResponse extends Model implements Commentable
 {
-    use HasComments, HasFactory, LogsActivity;
+    use DeletesInTransaction, HasComments, HasFactory, LogsActivity;
 
     protected $casts = [
         'status' => ResponseStatus::class,
@@ -50,6 +51,12 @@ class DataRequestResponse extends Model implements Commentable
                 $response->original['status'] = ResponseStatus::ACCEPTED->value;
                 $response->status = ResponseStatus::RESPONDED;
             }
+        });
+
+        // One by one, so that each takes its stored file along. After the response, so that there
+        // is no acceptance left to take back.
+        static::deleted(function (self $response): void {
+            $response->attachments()->get()->each->delete();
         });
     }
 

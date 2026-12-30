@@ -400,15 +400,7 @@ class AuditItemRelationManager extends RelationManager
                             $deletedCount = 0;
 
                             foreach ($records as $record) {
-                                // Delete associated data request responses and their attachments first
-                                foreach ($record->dataRequests as $dataRequest) {
-                                    foreach ($dataRequest->responses as $response) {
-                                        $response->attachments()->delete();
-                                        $response->delete();
-                                    }
-                                    $dataRequest->delete();
-                                }
-
+                                // Its data requests go with it, see AuditItem
                                 $record->delete();
                                 $deletedCount++;
                             }

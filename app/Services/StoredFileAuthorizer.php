@@ -287,15 +287,16 @@ class StoredFileAuthorizer
             return $this->canView($user, $attachment);
         }
 
-        if ($hasAudit && $this->canView($user, Audit::find($attachment->audit_id))) {
-            return true;
-        }
+        $response = $hasResponse ? DataRequestResponse::find($attachment->data_request_response_id) : null;
 
-        if (! $hasResponse) {
+        // Older versions kept the evidence of a deleted response. The audit no longer shows it.
+        if ($hasResponse && $response === null) {
             return false;
         }
 
-        $response = DataRequestResponse::find($attachment->data_request_response_id);
+        if ($hasAudit && $this->canView($user, Audit::find($attachment->audit_id))) {
+            return true;
+        }
 
         return $response !== null && $this->canViewResponse($user, $response);
     }

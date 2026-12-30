@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ResponseStatus;
+use App\Models\Concerns\DeletesInTransaction;
 use App\Traits\Concerns\HasSuperAdmin;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -29,7 +30,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 class User extends Authenticatable implements Commenter, FilamentUser
 {
-    use HasApiTokens, HasFactory, HasRoles, HasSuperAdmin, LogsActivity, Notifiable, softDeletes, TwoFactorAuthenticatable;
+    use DeletesInTransaction, HasApiTokens, HasFactory, HasRoles, HasSuperAdmin, LogsActivity, Notifiable, softDeletes, TwoFactorAuthenticatable;
 
     protected static $logOnlyDirty = true;
 
@@ -77,6 +78,16 @@ class User extends Authenticatable implements Commenter, FilamentUser
         'last_activity' => 'datetime',
         'password' => 'hashed',
     ];
+
+    protected static function booted(): void
+    {
+        // The database would delete them without the model events that remove their evidence.
+        static::deleting(function (self $user): void {
+            if ($user->isForceDeleting()) {
+                DataRequestResponse::where('requester_id', $user->id)->orWhere('requestee_id', $user->id)->get()->each->delete();
+            }
+        });
+    }
 
     /**
      * Update the user's last activity timestamp.
