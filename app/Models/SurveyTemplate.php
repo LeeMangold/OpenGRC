@@ -72,6 +72,9 @@ class SurveyTemplate extends Model
         return $this->hasMany(SurveyQuestion::class)->orderBy('sort_order');
     }
 
+    /**
+     * @return HasMany<Survey, $this>
+     */
     public function surveys(): HasMany
     {
         return $this->hasMany(Survey::class);
