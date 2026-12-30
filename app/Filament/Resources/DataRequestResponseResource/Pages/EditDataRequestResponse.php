@@ -8,6 +8,7 @@ use App\Models\DataRequestResponse;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 
 class EditDataRequestResponse extends EditRecord
@@ -56,9 +57,22 @@ class EditDataRequestResponse extends EditRecord
             ->modalSubmitActionLabel('Yes, Submit');
     }
 
+    public function getSubheading(): string|Htmlable|null
+    {
+        /** @var DataRequestResponse $record */
+        $record = $this->getRecord();
+
+        return $record->status === ResponseStatus::ACCEPTED
+            ? 'This response has been accepted. If you change the response or its attachments, it has to be accepted again.'
+            : parent::getSubheading();
+    }
+
     public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
     {
         parent::save($shouldRedirect, $shouldSendSavedNotification);
+
+        // A changed attachment sets the status in the database only.
+        $this->getRecord()->refresh();
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Model

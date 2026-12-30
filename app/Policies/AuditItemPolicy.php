@@ -2,13 +2,15 @@
 
 namespace App\Policies;
 
+use App\Models\Audit;
 use App\Models\AuditItem;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
- * Reading depends on the permission alone. Changing or deleting also takes a place on the audit
- * team of the record itself, so both are refused when there is no record to judge.
+ * Reading depends on the permission alone. Adding an item to an audit also takes a place on the
+ * team of that audit. So does changing or deleting one, and both are refused when there is no
+ * record to judge.
  */
 class AuditItemPolicy
 {
@@ -24,9 +26,13 @@ class AuditItemPolicy
         return $user->can('Read '.Str::plural(class_basename($this->model)));
     }
 
-    public function create(User $user): bool
+    /**
+     * Without an audit this only says whether the user creates audit items at all.
+     */
+    public function create(User $user, ?Audit $audit = null): bool
     {
-        return $user->can('Create '.Str::plural(class_basename($this->model)));
+        return $user->can('Create '.Str::plural(class_basename($this->model)))
+            && ($audit === null || $audit->hasTeamMember($user));
     }
 
     public function update(User $user, ?AuditItem $auditItem = null): bool

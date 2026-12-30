@@ -198,6 +198,21 @@ class McpRelationAuthorizationTest extends TestCase
     }
 
     #[Test]
+    public function an_audit_date_is_stored_and_shown_as_a_date(): void
+    {
+        $user = $this->userWithPermissions(['Update Audits', 'Read Audits', 'List Audits']);
+        $audit = Audit::factory()->create(['manager_id' => $user->id, 'start_date' => '2030-01-15', 'end_date' => '2030-02-15']);
+
+        $this->callTool($user, 'ManageAudit', ['action' => 'update', 'id' => $audit->id, 'data' => ['start_date' => 'January 15, 2031', 'end_date' => '2031-02-15']]);
+        $this->assertDatabaseHas('audits', ['id' => $audit->id, 'start_date' => '2031-01-15', 'end_date' => '2031-02-15']);
+
+        $get = $this->callTool($user, 'ManageAudit', ['action' => 'get', 'id' => $audit->id])['audit'];
+        $list = $this->callTool($user, 'ManageAudit', ['action' => 'list'])['audits'][0];
+        $this->assertSame(['2031-01-15', '2031-02-15'], [$get['start_date'], $get['end_date']]);
+        $this->assertSame('2031-01-15', $list['start_date']);
+    }
+
+    #[Test]
     public function get_omits_a_relation_the_caller_cannot_list(): void
     {
         $implementation = $this->implementationWithHiddenRisk();

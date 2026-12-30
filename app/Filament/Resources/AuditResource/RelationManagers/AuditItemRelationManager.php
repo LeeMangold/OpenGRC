@@ -192,7 +192,7 @@ class AuditItemRelationManager extends RelationManager
                     }),
                 TextColumn::make('code')
                     ->getStateUsing(function ($record) {
-                        return class_basename($record->auditable->code);
+                        return class_basename($record->auditable?->code);
                     })
                     ->label('Code')
                     ->searchable(query: function (Builder $query, string $search): Builder {
@@ -203,7 +203,7 @@ class AuditItemRelationManager extends RelationManager
                 TextColumn::make('title')
                     ->wrap()
                     ->getStateUsing(function ($record) {
-                        return class_basename($record->auditable->title);
+                        return class_basename($record->auditable?->title);
                     })
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHasMorph('auditable', ['App\Models\Control', 'App\Models\Implementation'], function (Builder $query, string $type) use ($search) {
@@ -222,6 +222,7 @@ class AuditItemRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
+                    ->authorize(fn (): bool => auth()->user()->can('create', [AuditItem::class, $this->getOwnerRecord()]))
                     ->label('Add More Items')
                     ->modalHeading('Associate Existing Control or Implementation')
                     ->modalSubmitActionLabel('Associate')

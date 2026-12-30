@@ -10,18 +10,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Jeffgreco13\FilamentBreezy\Traits\TwoFactorAuthenticatable;
 use Kirschbaum\Commentions\Contracts\Commenter;
 use Laravel\Sanctum\HasApiTokens;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
- * @property \Illuminate\Support\Carbon|null $last_activity
+ * @property Carbon|null $last_activity
  */
 class User extends Authenticatable implements Commenter, FilamentUser
 {
@@ -137,6 +141,17 @@ class User extends Authenticatable implements Commenter, FilamentUser
         return static::whereNotNull('name')
             ->pluck('name', 'id')
             ->toArray();
+    }
+
+    /**
+     * The validation rule for a user something can be assigned to: one who is not deactivated,
+     * or the one the record already has.
+     */
+    public static function assignableRule(?int $current = null): Exists
+    {
+        return Rule::exists('users', 'id')->where(
+            fn (QueryBuilder $query) => $query->whereNull('deleted_at')->when($current !== null, fn (QueryBuilder $query) => $query->orWhere('id', $current)),
+        );
     }
 
     /**

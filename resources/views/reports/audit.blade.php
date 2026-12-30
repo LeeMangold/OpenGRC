@@ -77,7 +77,7 @@
         </center>
         <br><br>
         <center><h2>{{ $audit->title }}</h2></center>
-        <center>Audit Date: {{ $audit->start_date }} - {{ $audit->end_date }}</center>
+        <center>Audit Date: {{ $audit->start_date->toDateString() }} - {{ $audit->end_date->toDateString() }}</center>
         </div>
 
 

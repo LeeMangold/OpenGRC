@@ -2,6 +2,8 @@
 
 namespace App\Policies;
 
+use App\Models\Audit;
+use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -24,9 +26,17 @@ class FileAttachmentPolicy
         return $user->can('Read '.Str::plural(class_basename($this->model)));
     }
 
-    public function create(User $user): bool
+    /**
+     * Without a parent this only says whether the user may create attachments at all. A file for a
+     * response comes from someone who answers or reviews it, a file for an audit from its team.
+     */
+    public function create(User $user, Audit|DataRequestResponse|null $parent = null): bool
     {
-        return $user->can('Create '.Str::plural(class_basename($this->model)));
+        return $user->can('Create '.Str::plural(class_basename($this->model))) && match (true) {
+            $parent instanceof Audit => $parent->hasTeamMember($user),
+            $parent instanceof DataRequestResponse => $user->canAny(['update', 'review'], $parent),
+            default => true,
+        };
     }
 
     public function update(User $user, ?FileAttachment $attachment = null): bool

@@ -42,7 +42,19 @@ class EditAuditItem extends EditRecord
 
     public function getRedirectUrl(): string
     {
-        return route('filament.app.resources.audits.view', $this->record->audit_id);
+        return $this->auditUrl();
+    }
+
+    /**
+     * The page of the audit, or the list for an old item that has none.
+     */
+    private function auditUrl(): string
+    {
+        $auditId = $this->record->audit_id;
+
+        return $auditId === null
+            ? AuditItemResource::getUrl('index')
+            : route('filament.app.resources.audits.view', $auditId);
     }
 
     protected function getHeaderActions(): array
@@ -51,9 +63,10 @@ class EditAuditItem extends EditRecord
             Action::make('back')
                 ->label('Back to Audit')
                 ->icon('heroicon-m-arrow-left')
-                ->url(route('filament.app.resources.audits.view', $this->record->audit_id)),
+                ->url($this->auditUrl()),
             Action::make('request_evidence')
                 ->authorize(fn (): bool => auth()->user()->can('create', DataRequest::class) && auth()->user()->can('update', $this->record))
+                ->visible(fn (AuditItem $record): bool => $record->audit !== null)
                 ->label('Request Evidence')
                 ->icon('heroicon-m-document')
                 ->action(function ($data) {
@@ -67,11 +80,7 @@ class EditAuditItem extends EditRecord
                     $dataRequest->code = $data['code'] ?? null;
                     $dataRequest->save();
 
-                    // If code is still null after save, set to Request-{id}
-                    if (! $dataRequest->code) {
-                        $dataRequest->code = 'Request-'.$dataRequest->id;
-                        $dataRequest->save();
-                    }
+                    $dataRequest->setDefaultCode();
 
                     if ($data['send_email']) {
                         $user = User::find($dataRequest->assigned_to_id);
@@ -107,14 +116,14 @@ class EditAuditItem extends EditRecord
                             Select::make('user_id')
                                 ->label('Assigned To')
                                 ->options(User::activeOptions())
-                                ->default($this->record->audit->manager_id)
+                                ->default($this->record->audit?->manager_id)
                                 ->required()
                                 ->searchable(),
                             DatePicker::make('due_at')
                                 ->minDate(ColumnRange::TIMESTAMP_MIN)
                                 ->maxDate(ColumnRange::TIMESTAMP_MAX)
                                 ->label('Due Date')
-                                ->default(HelperController::getEndDate($this->record->audit->end_date, 5))
+                                ->default(HelperController::getEndDate($this->record->audit?->end_date, 5))
                                 ->required(),
                             Textarea::make('details')
                                 ->label('Request Details')
@@ -146,19 +155,19 @@ class EditAuditItem extends EditRecord
                     ->schema([
                         Placeholder::make('control_code')
                             ->label('Code')
-                            ->content(fn (AuditItem $record): ?string => $record->auditable->code),
+                            ->content(fn (AuditItem $record): ?string => $record->auditable?->code),
                         Placeholder::make('control_title')
                             ->label('Title')
-                            ->content(fn (AuditItem $record): ?string => $record->auditable->title),
+                            ->content(fn (AuditItem $record): ?string => $record->auditable?->title),
                         Placeholder::make('control_desc')
                             ->label('Description')
                             ->extraAttributes(['class' => 'control-description-text'])
                             ->content(fn (AuditItem $record): HtmlString => new HtmlString(app(HtmlSanitizerService::class)->sanitize(optional($record->auditable)->description ?? optional($record->auditable)->details)))
                             ->columnSpanFull(),
                         Placeholder::make('control_discussion')
-                            ->label($this->record->audit->audit_type == 'implementations' ? 'Test Procedure' : 'Discussion')
+                            ->label($this->record->audit?->audit_type == 'implementations' ? 'Test Procedure' : 'Discussion')
                             ->content(function (AuditItem $record): HtmlString {
-                                $isImplementationAudit = $record->audit->audit_type == 'implementations';
+                                $isImplementationAudit = $record->audit?->audit_type == 'implementations';
                                 $value = $isImplementationAudit
                                     ? optional($record->auditable)->test_procedure
                                     : optional($record->auditable)->discussion;
@@ -206,9 +215,9 @@ class EditAuditItem extends EditRecord
                     ->schema([
                         // When auditing controls, show associated implementations
                         Placeholder::make('control.implementations')
-                            ->hidden($this->record->audit->audit_type == 'implementations')
+                            ->hidden($this->record->audit?->audit_type == 'implementations')
                             ->label('Documented Implementations')
-                            ->view('tables.implementations-table', ['implementations' => $this->record->auditable->implementations ?? collect()])
+                            ->view('tables.implementations-table', ['implementations' => $this->record->auditable?->implementations ?? collect()])
                             ->columnSpanFull()
                             ->hintIcon('heroicon-m-question-mark-circle', tooltip: 'Implementations that are related to this control.'),
                         Placeholder::make('data_requests')

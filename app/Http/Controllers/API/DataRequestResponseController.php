@@ -5,11 +5,14 @@ namespace App\Http\Controllers\API;
 use App\Enums\ResponseStatus;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\User;
 use App\Support\ColumnRange;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class DataRequestResponseController extends BaseApiController
@@ -37,9 +40,9 @@ class DataRequestResponseController extends BaseApiController
     {
         $validated = $request->validate([
             'data_request_id' => 'required|integer|exists:data_requests,id',
-            'requestee_id' => 'required|integer|exists:users,id',
+            'requestee_id' => ['required', 'integer', User::assignableRule()],
             ...self::RENAMED_FIELDS,
-            'response' => 'nullable|string',
+            'response' => 'nullable|string|max:65535',
             'status' => ['sometimes', 'string', Rule::enum(ResponseStatus::class)],
             'due_at' => 'nullable|'.ColumnRange::TIMESTAMP_RULES,
         ]);
@@ -52,31 +55,43 @@ class DataRequestResponseController extends BaseApiController
         return $validated;
     }
 
+    /**
+     * The requestee answers, whoever may change the request reviews.
+     *
+     * @param  DataRequestResponse  $record
+     */
+    protected function authorizeUpdate(Model $record): void
+    {
+        if (! Gate::allows('review', $record)) {
+            $this->authorize('update', $record);
+        }
+    }
+
+    /**
+     * @param  DataRequestResponse  $resource
+     */
     protected function validateUpdate(Request $request, $resource): array
     {
-        // Accepting or rejecting a response, or moving its due date, is for those who may change
-        // the request, not for the person who answered it.
-        $reviews = $resource->dataRequest !== null && $request->user()->can('update', $resource->dataRequest);
+        // Accepting or rejecting a response, moving its due date or giving it to someone else is
+        // for those who may change the request, not for the person who answers it.
+        $user = $request->user();
+        $reviews = $user->can('review', $resource->withoutRelations());
+        $answers = $user->can('update', $resource->withoutRelations());
+        // Reviewing does not include reading the answer, which takes a permission of its own.
+        $reads = $answers || $user->can('view', $resource->withoutRelations());
         $statuses = $reviews
             ? array_column(ResponseStatus::cases(), 'value')
             : [ResponseStatus::PENDING->value, ResponseStatus::RESPONDED->value, $resource->status?->value];
 
-        // What was accepted stays as it is, unless the request takes the acceptance back as well.
-        $keepsApproval = ! $reviews
-            && $resource->status === ResponseStatus::ACCEPTED
-            && $request->input('status', ResponseStatus::ACCEPTED->value) === ResponseStatus::ACCEPTED->value;
+        // Requests arrive trimmed, with null for an empty text.
+        $text = $request->input('response');
+        $sameText = ($text === null || is_string($text)) && trim((string) $text) === trim((string) $resource->response);
 
         $validated = $request->validate([
             ...self::RENAMED_FIELDS,
             'data_request_id' => ['sometimes', Rule::in([$resource->data_request_id])],
-            'requestee_id' => 'sometimes|integer|exists:users,id',
-            'response' => $keepsApproval
-                ? [Rule::when($resource->response === null, 'nullable'), 'string', function (string $attribute, mixed $value, Closure $fail) use ($resource): void {
-                    if ($value !== $resource->response) {
-                        $fail('An accepted response cannot be changed.');
-                    }
-                }]
-                : 'nullable|string',
+            'requestee_id' => ['sometimes', 'integer', User::assignableRule($resource->requestee_id)],
+            'response' => $answers || ($reads && $sameText) ? 'nullable|string|max:65535' : 'missing',
             'status' => ['sometimes', 'string', Rule::in($statuses)],
             'due_at' => $reviews
                 ? 'nullable|'.ColumnRange::TIMESTAMP_RULES
@@ -85,9 +100,26 @@ class DataRequestResponseController extends BaseApiController
                         $fail('Only someone who may change the data request can change the due date.');
                     }
                 }],
-        ], $keepsApproval ? ['response' => 'An accepted response cannot be changed.'] : []);
+        ], ['response.missing' => 'Only the person who was asked for this response can change its text.']);
 
-        // The same moment can be written as another date, and only the date as written is stored.
-        return $reviews ? $validated : Arr::except($validated, 'due_at');
+        if (isset($validated['requestee_id'])) {
+            // The policy compares it with the ID of the user, and a form sends text.
+            $validated['requestee_id'] = (int) $validated['requestee_id'];
+
+            // Someone else is asked now, so the response is open again unless the reviewer says otherwise.
+            if ($reviews && $validated['requestee_id'] !== $resource->requestee_id) {
+                $validated['status'] ??= ResponseStatus::PENDING->value;
+            }
+        }
+
+        if (! $reads) {
+            $resource->makeHidden('response');
+        }
+
+        return Arr::except($validated, array_filter([
+            $sameText ? 'response' : null,
+            // The same moment can be written as another date, and only the date as written is stored.
+            $reviews ? null : 'due_at',
+        ]));
     }
 }

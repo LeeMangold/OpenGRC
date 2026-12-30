@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\IsResponseEvidence;
 use Eloquent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -40,7 +41,7 @@ use Spatie\Activitylog\Support\LogOptions;
  */
 class FileAttachment extends Model
 {
-    use LogsActivity;
+    use IsResponseEvidence, LogsActivity;
 
     /**
      * The attributes that are mass assignable.
@@ -58,6 +59,11 @@ class FileAttachment extends Model
         'audit_id',
         'data_request_response_id',
     ];
+
+    protected function evidenceColumns(): array
+    {
+        return ['file_path', 'description'];
+    }
 
     /**
      * Get the data request that owns the file attachment.

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AuditResource\Pages;
 
 use App\Filament\Resources\AuditResource;
+use App\Models\AuditItem;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\User;
@@ -89,8 +90,19 @@ class ImportIrl extends Page implements HasForms
     {
         $this->users = User::optionsWithDeactivated();
         $this->currentDataRequests = DataRequest::query()->where('audit_id', $this->record->id)->get();
-        $this->auditItems = $this->record->auditItems()->with('control')->get();
-        $this->controlCodes = $this->auditItems->pluck('auditable.code')->toArray();
+        $this->auditItems = $this->record->auditItems()->with('auditable')->get();
+        $this->controlCodes = $this->auditItems->mapWithKeys(fn (AuditItem $item): array => [$item->id => $item->auditable?->getAttribute('code')])->all();
+    }
+
+    /**
+     * The audit items whose control or implementation has this code. It can be more than one,
+     * because two standards can use the same code. The codes are compared as text: 1.1 is not 1.10.
+     *
+     * @return list<int>
+     */
+    private function itemsWithCode(string $code): array
+    {
+        return array_keys($this->controlCodes, $code, true);
     }
 
     public function form(Schema $schema): Schema
@@ -274,14 +286,19 @@ class ImportIrl extends Page implements HasForms
                     $finalRecord['Assigned To'] = 'Unknown User';
                 } else {
                     $finalRecord['Assigned To'] = $this->users[$row['Assigned To']];
+                    $finalRecord['Assigned To ID'] = (int) $row['Assigned To'];
                 }
 
                 // Validate the control exists by control code (supports comma-separated list)
                 $controlCodes = array_map('trim', explode(',', $row['Control Code']));
                 $invalidCodes = [];
+                $ambiguousCodes = [];
                 foreach ($controlCodes as $code) {
-                    if (! in_array($code, $this->controlCodes)) {
+                    $matches = count($this->itemsWithCode($code));
+                    if ($matches === 0) {
                         $invalidCodes[] = $code;
+                    } elseif ($matches > 1) {
+                        $ambiguousCodes[] = $code;
                     }
                 }
 
@@ -289,6 +306,10 @@ class ImportIrl extends Page implements HasForms
                     $rowHasErrors = true;
                     $finalRecord['Control Code'] = 'Control Code Not In Audit: '.implode(', ', $invalidCodes);
                     $error_array[] = "Row $index: no control with the code(s): ".implode(', ', $invalidCodes);
+                } elseif (! empty($ambiguousCodes)) {
+                    $rowHasErrors = true;
+                    $finalRecord['Control Code'] = 'Control Code Not Unique In Audit: '.implode(', ', $ambiguousCodes);
+                    $error_array[] = "Row $index: more than one item of this audit has the code(s): ".implode(', ', $ambiguousCodes);
                 } else {
                     $finalRecord['Control Code'] = $row['Control Code'];
                 }
@@ -387,21 +408,28 @@ class ImportIrl extends Page implements HasForms
         // check of the preview is not enough.
         $rows = Validator::make(['rows' => $this->finalData ?? []], [
             'rows.*._ACTION' => ['required', Rule::in(['CREATE', 'UPDATE'])],
+            'rows.*.Request ID' => ['required_if:rows.*._ACTION,UPDATE', 'nullable', 'integer'],
             'rows.*.Request Code' => ['nullable', 'string', 'max:255'],
             'rows.*.Control Code' => ['bail', 'required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
-                if (array_diff(array_map('trim', explode(',', $value)), $this->controlCodes) !== []) {
-                    $fail('A control is not part of this audit.');
+                foreach (array_map('trim', explode(',', $value)) as $code) {
+                    $matches = count($this->itemsWithCode($code));
+
+                    if ($matches !== 1) {
+                        $fail($matches === 0 ? 'A control is not part of this audit.' : "More than one item of this audit has the code {$code}.");
+                    }
                 }
             }],
             'rows.*.Details' => ['required', 'string'],
-            'rows.*.Assigned To' => ['required', 'string', Rule::in($this->users)],
+            'rows.*.Assigned To ID' => ['bail', 'required', 'integer', Rule::in(array_keys($this->users))],
             'rows.*.Due On' => ['required', 'string', 'regex:#^(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})$#D', 'date', 'after_or_equal:'.ColumnRange::TIMESTAMP_MIN, 'before_or_equal:'.ColumnRange::TIMESTAMP_MAX],
         ], [
             'rows.*._ACTION' => 'A row is marked as an error.',
+            'rows.*.Request ID' => 'A request ID is missing or not a number.',
             'rows.*.Request Code' => 'A request code can have at most 255 characters.',
-            'rows.*.Control Code' => 'A control is not part of this audit.',
+            'rows.*.Control Code.required' => 'A control is not part of this audit.',
+            'rows.*.Control Code.string' => 'A control is not part of this audit.',
             'rows.*.Details' => 'A row has no details.',
-            'rows.*.Assigned To' => 'A person that a request is assigned to was not found.',
+            'rows.*.Assigned To ID' => 'A person that a request is assigned to was not found.',
             'rows.*.Due On' => "Every 'due on' must be a date from 01/02/1970 to 01/17/2038.",
         ]);
 
@@ -425,23 +453,20 @@ class ImportIrl extends Page implements HasForms
                     // Collect audit item IDs for all control codes
                     $auditItemIds = [];
                     foreach ($controlCodes as $controlCode) {
-                        $auditItem = $this->auditItems->where('auditable.code', $controlCode)->first();
-                        if ($auditItem) {
-                            $auditItemIds[] = $auditItem->id;
-                        }
+                        $auditItemIds = [...$auditItemIds, ...$this->itemsWithCode($controlCode)];
                     }
 
                     // Create a single data request
                     $dataRequest = new DataRequest;
                     $dataRequest->audit_id = $this->getRecord()->getKey();
                     $dataRequest->details = $row['Details'];
-                    $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
+                    $dataRequest->assigned_to_id = (int) $row['Assigned To ID'];
                     $dataRequest->created_by_id = auth()->id();
                     $dataRequest->code = $row['Request Code'] ?? null;
                     $dataRequest->save();
 
                     // Attach all audit items to this data request
-                    $dataRequest->auditItems()->attach($auditItemIds);
+                    $dataRequest->auditItems()->attach(array_unique($auditItemIds));
 
                     // Create a Matching DataRequestResponse
                     $dataRequestResponse = new DataRequestResponse;
@@ -455,7 +480,7 @@ class ImportIrl extends Page implements HasForms
                     // The rows come from the browser, so a request of another audit must not be found.
                     $dataRequest = DataRequest::where('audit_id', $this->getRecord()->getKey())->findOrFail($row['Request ID']);
                     $dataRequest->details = $row['Details'];
-                    $dataRequest->assigned_to_id = array_search($row['Assigned To'], $this->users);
+                    $dataRequest->assigned_to_id = (int) $row['Assigned To ID'];
                     $dataRequest->code = $row['Request Code'] ?? $dataRequest->code;
                     $dataRequest->save();
 

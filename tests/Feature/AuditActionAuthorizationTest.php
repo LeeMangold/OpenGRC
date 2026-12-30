@@ -691,6 +691,19 @@ class AuditActionAuthorizationTest extends TestCase
     }
 
     #[Test]
+    public function the_irl_import_accepts_a_control_code_twice_and_refuses_a_list_of_requests(): void
+    {
+        [$audit, $page, $row] = $this->irlImport();
+        $page->set('finalData', [[...$row, 'Control Code' => $row['Control Code'].', '.$row['Control Code']]])->call('save');
+        $request = $audit->dataRequest()->sole();
+        $this->assertSame(1, $request->auditItems()->count());
+
+        $page->set('finalData', [[...$row, '_ACTION' => 'UPDATE', 'Request ID' => [$request->id], 'Details' => 'Changed']])->call('save')->assertNotified('Nothing was imported, because the file has invalid rows.');
+        $page->set('finalData', [[...$row, '_ACTION' => 'UPDATE', 'Request ID' => null]])->call('save')->assertNotified('Nothing was imported, because the file has invalid rows.');
+        $this->assertSame('Row', $request->fresh()->details);
+    }
+
+    #[Test]
     public function the_audit_list_bulk_delete_needs_the_permission(): void
     {
         $audits = Audit::factory()->count(2)->create();
@@ -906,6 +919,7 @@ class AuditActionAuthorizationTest extends TestCase
             'Control Code' => $item->auditable->code,
             'Details' => 'Row',
             'Assigned To' => $manager->name,
+            'Assigned To ID' => $manager->id,
             'Due On' => '2031-01-15',
         ]];
     }

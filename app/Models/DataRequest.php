@@ -36,6 +36,28 @@ class DataRequest extends Model
         'code', // Optional code for the data request, can be null, defaults to Request-{id}
     ];
 
+    protected static function booted(): void
+    {
+        // The audit of a file decides who may change it, so the files of the responses move along.
+        static::updated(function (self $request): void {
+            if ($request->wasChanged('audit_id')) {
+                FileAttachment::whereIn('data_request_response_id', $request->responses()->select('id'))
+                    ->update(['audit_id' => $request->audit_id]);
+            }
+        });
+    }
+
+    /**
+     * Give a saved request without a code the default one, Request-{id}.
+     */
+    public function setDefaultCode(): void
+    {
+        if (blank($this->code)) {
+            $this->code = 'Request-'.$this->id;
+            $this->save();
+        }
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class);

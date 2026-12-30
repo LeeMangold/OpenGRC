@@ -150,6 +150,7 @@ class DataRequestsRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
+                    ->authorize(fn (): bool => auth()->user()->can('create', [DataRequest::class, $this->getOwnerRecord()]))
                     ->label('Create Data Request')
                     ->modalHeading('Create New Data Request')
                     ->disabled(function () {
@@ -220,11 +221,7 @@ class DataRequestsRelationManager extends RelationManager
                         // Create the data request
                         $dataRequest = $model::create($data);
 
-                        // Set the code if not provided
-                        if (empty($dataRequest->code)) {
-                            $dataRequest->code = 'Request-'.$dataRequest->id;
-                            $dataRequest->save();
-                        }
+                        $dataRequest->setDefaultCode();
 
                         // Attach the audit items
                         $dataRequest->auditItems()->attach($auditItems);

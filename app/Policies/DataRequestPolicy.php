@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Audit;
 use App\Models\DataRequest;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -24,9 +25,12 @@ class DataRequestPolicy
         return $user->can('Read '.Str::plural(class_basename($this->model)));
     }
 
-    public function create(User $user): bool
+    /**
+     * Without an audit this only says whether the user may create requests at all.
+     */
+    public function create(User $user, ?Audit $audit = null): bool
     {
-        return $user->can('Create '.Str::plural(class_basename($this->model)));
+        return $user->can('Create '.Str::plural(class_basename($this->model))) && ($audit === null || $audit->hasTeamMember($user));
     }
 
     public function update(User $user, ?DataRequest $dataRequest = null): bool
