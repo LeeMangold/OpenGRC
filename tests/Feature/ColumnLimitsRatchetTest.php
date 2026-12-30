@@ -61,7 +61,6 @@ class ColumnLimitsRatchetTest extends TestCase
         'Filament/Resources/ControlResource.php:description' => 'controls.description',
         'Filament/Resources/ControlResource.php:discussion' => 'controls.discussion',
         'Filament/Resources/ControlResource.php:test' => 'controls.test',
-        'Filament/Resources/DataRequestResource.php:details' => 'data_requests.details',
         'Filament/Resources/PolicyResource.php:body' => 'policies.body',
         'Filament/Resources/PolicyResource.php:changes' => 'policies.revision_history',
         'Filament/Resources/PolicyResource.php:policy_scope' => 'policies.policy_scope',

@@ -4,7 +4,6 @@ namespace App\Filament\Resources;
 
 use App\Enums\ResponseStatus;
 use App\Filament\Exports\DataRequestExporter;
-use App\Filament\Resources\DataRequestResource\Pages\CreateDataRequest;
 use App\Filament\Resources\DataRequestResource\Pages\EditDataRequest;
 use App\Filament\Resources\DataRequestResource\Pages\ListDataRequests;
 use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
@@ -26,9 +25,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -51,54 +48,12 @@ class DataRequestResource extends Resource
 
     protected static bool $shouldRegisterNavigation = false;
 
+    /**
+     * A request is created on its audit or audit item. Its own pages only show it.
+     */
     public static function form(Schema $schema): Schema
     {
-
-        return $schema
-            ->components([
-                Select::make('user_id')
-                    ->label('Assigned To')
-                    ->options(fn (string $operation): array => $operation === 'create' ? User::activeOptions() : User::optionsWithDeactivated())
-                    ->searchable(),
-                Select::make('audit_item_id')
-                    ->label('Audit name')
-                    ->options(Audit::whereNotNull('title')->pluck('title', 'id')->toArray())
-                    ->searchable()
-                    ->required(),
-                TextInput::make('code')
-                    ->label('Request Code')
-                    ->maxLength(255)
-                    ->helperText('Optional. If left blank, will default to Request-{id} after creation.')
-                    ->nullable(),
-                Select::make('created_by_id')
-                    ->label('Created By')
-                    ->options(fn (string $operation): array => $operation === 'create' ? User::activeOptions() : User::optionsWithDeactivated())
-                    ->default(auth()->id())
-                    ->searchable()
-                    ->required(),
-                Select::make('status')
-                    ->label('Response Status')
-                    ->options(ResponseStatus::class)
-                    ->default(ResponseStatus::PENDING)
-                    ->required(),
-                RichEditor::make('details')
-                    ->disableToolbarButtons([
-                        'image',
-                        'attachFiles',
-                    ])
-                    ->required()
-                    ->columnSpanFull(),
-                TextInput::make('code')
-                    ->label('Request Code')
-                    ->maxLength(255)
-                    ->helperText('Optional. If left blank, will default to Request-{id} after creation.')
-                    ->nullable(),
-                TextInput::make('code')
-                    ->label('Request Code')
-                    ->maxLength(255)
-                    ->helperText('Optional. If left blank, will default to Request-{id} after creation.')
-                    ->nullable(),
-            ]);
+        return self::getEditForm($schema);
     }
 
     public static function table(Table $table): Table
@@ -160,7 +115,6 @@ class DataRequestResource extends Resource
     {
         return [
             'index' => ListDataRequests::route('/'),
-            'create' => CreateDataRequest::route('/create'),
             'view' => ViewDataRequest::route('/{record}'),
             'edit' => EditDataRequest::route('/{record}/edit'),
         ];
