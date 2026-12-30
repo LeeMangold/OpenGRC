@@ -16,6 +16,11 @@ class EditChecklistTemplate extends EditRecord
 {
     use RemembersShownRecords;
 
+    /**
+     * The questions that were removed on the page stay when the rest of the save fails.
+     */
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected static string $resource = ChecklistTemplateResource::class;
 
     protected function getHeaderActions(): array

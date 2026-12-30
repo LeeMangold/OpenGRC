@@ -283,6 +283,8 @@ class DataRequestResponseResource extends Resource
 
                         ShownRecordsRepeater::make('policyAttachments')
                             ->relationship('policyAttachments')
+                            // Someone else may have attached the policy after the page was opened.
+                            ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, DataRequestResponse $record): ?array => $record->policyAttachments()->where('policy_id', $data['policy_id'])->exists() ? null : $data)
                             ->label('Policy Evidence')
                             ->columnSpanFull()
                             ->columns()

@@ -30,6 +30,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -351,6 +352,25 @@ class AcceptedResponseTest extends TestCase
         $this->assertNull($this->policy->fresh());
         $this->assertStatus(ResponseStatus::RESPONDED);
         $this->assertSame(ResponseStatus::ACCEPTED, $other->fresh()->status);
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function a_policy_whose_deletion_is_refused_stays_attached(bool $throws): void
+    {
+        Policy::deleting(fn () => $throws ? throw new RuntimeException : false);
+
+        try {
+            $this->assertFalse($this->policy->policy->forceDelete());
+            $this->assertFalse($throws);
+        } catch (RuntimeException) {
+            $this->assertTrue($throws);
+        }
+
+        $this->assertNotNull(Policy::find($this->policy->policy_id));
+        $this->assertNotNull($this->policy->fresh());
+        $this->assertStatus(ResponseStatus::ACCEPTED);
     }
 
     #[Test]

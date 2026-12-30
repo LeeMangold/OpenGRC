@@ -7,6 +7,7 @@ use Aliziodev\LaravelTaxonomy\Traits\HasTaxonomy;
 use App\Casts\SanitizedHtml;
 use App\Enums\DocumentType;
 use App\Mcp\Traits\HasMcpSupport;
+use App\Models\Concerns\DeletesInTransaction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +24,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Policy extends Model
 {
-    use HasFactory, HasMcpSupport, HasTaxonomy, SoftDeletes;
+    use DeletesInTransaction, HasFactory, HasMcpSupport, HasTaxonomy, SoftDeletes;
 
     /**
      * MCP configuration overrides.
@@ -103,8 +104,10 @@ class Policy extends Model
 
         // The database would delete these without the model event that takes the acceptance of the
         // response back. A policy in the trash stays attached.
-        static::forceDeleting(function (self $policy): void {
-            DataRequestResponsePolicy::where('policy_id', $policy->id)->get()->each->delete();
+        static::deleting(function (self $policy): void {
+            if ($policy->isForceDeleting()) {
+                DataRequestResponsePolicy::where('policy_id', $policy->id)->get()->each->delete();
+            }
         });
     }
 

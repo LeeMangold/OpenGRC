@@ -17,6 +17,8 @@ use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
 use App\Models\User;
+use App\Services\StoredFileAuthorizer;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
@@ -230,6 +232,73 @@ class AuditEvidenceFilesTest extends TestCase
     }
 
     #[Test]
+    public function exported_names_still_differ_when_windows_drops_a_space_or_dot_at_the_end(): void
+    {
+        $response = $this->response(['code' => 'FW-1']);
+        $extension = '.'.str_repeat('x', 38);
+        // The start of a name without an extension that fits, with what the job puts before it.
+        $stem = str_repeat('n', 199 - strlen('data_request_FW-1_'));
+
+        foreach (["plan{$extension}", "plan{$extension} y", $stem, "{$stem} y"] as $i => $name) {
+            $this->attach($response, "data-request-attachments/{$i}", $name, "file {$i}");
+        }
+
+        $files = $this->export();
+
+        $this->assertSame([
+            "data_request_FW-1_plan{$extension}" => 'file 0',
+            "data_request_FW-1_plan (2){$extension}" => 'file 1',
+            "data_request_FW-1_{$stem}" => 'file 2',
+            "data_request_FW-1_{$stem}  (2)" => 'file 3',
+        ], array_diff_key($files, ['data_request_FW-1.pdf' => '', 'hashes.txt' => '']));
+    }
+
+    /**
+     * @param  array<string, string>  $broken  contents by name
+     */
+    #[Test]
+    #[TestWith([['text.pdf' => 'not a PDF']])]
+    #[TestWith([['broken.pdf' => "%PDF-1.4\nbroken"]])]
+    #[TestWith([['empty.pdf' => '']])]
+    #[TestWith([['empty.pdf' => '', 'text.pdf' => 'not a PDF']])]
+    public function a_pdf_that_cannot_be_merged_is_exported_as_its_own_file(array $broken): void
+    {
+        $response = $this->response(['code' => 'FW-1']);
+        $good = Pdf::loadHTML('<p>Good</p>')->output();
+        $merges = array_filter($broken) === [];
+
+        foreach (['good.pdf' => $good, ...$broken] as $name => $contents) {
+            $this->attach($response, "data-request-attachments/{$name}", $name, $contents);
+        }
+
+        $files = $this->export();
+
+        $expected = $merges ? $broken : ['good.pdf' => $good, ...$broken];
+        $separate = array_diff_key($files, ['data_request_FW-1.pdf' => '', 'hashes.txt' => '']);
+        $this->assertEquals(array_combine(array_map(fn (string $name): string => "data_request_FW-1_{$name}", array_keys($expected)), $expected), $separate);
+        $this->assertSame($merges ? 2 : 1, preg_match_all('~/Type\s*/Page\b~', $files['data_request_FW-1.pdf']));
+        $this->assertHashesMatch($files);
+    }
+
+    #[Test]
+    public function a_request_without_an_audit_item_is_exported_too(): void
+    {
+        $response = $this->response(['code' => 'FW-1', 'audit_item_id' => null], ['response' => '<p>The answer</p>']);
+        $this->attach($response, name: 'plan.txt', contents: 'plan');
+        $this->response(['code' => 'FW-2']);
+
+        $files = $this->export();
+
+        $this->assertSame(['data_request_FW-1.pdf', 'data_request_FW-1_plan.txt', 'data_request_FW-2.pdf', 'hashes.txt'], array_keys($files));
+        $this->assertStringStartsWith('%PDF', $files['data_request_FW-1.pdf']);
+        $this->assertHashesMatch($files);
+
+        $page = view('pdf.audit-item', ['audit' => $this->audit, 'dataRequest' => $response->dataRequest, 'exportedBy' => $this->member])->render();
+        $this->assertStringContainsString('The answer', $page);
+        $this->assertStringNotContainsString('class="control-box"', $page);
+    }
+
+    #[Test]
     public function an_export_skips_evidence_whose_file_is_gone(): void
     {
         $response = $this->response(['code' => 'FW-1']);
@@ -351,6 +420,62 @@ class AuditEvidenceFilesTest extends TestCase
         // Deactivating them deletes nothing.
         $response->requestee->fresh()->delete();
         $this->assertNotNull($response->fresh());
+    }
+
+    /**
+     * The parent is deleted after its own listener has deleted the records under it.
+     */
+    #[Test]
+    #[TestWith(['request'])]
+    #[TestWith(['item'])]
+    #[TestWith(['audit'])]
+    #[TestWith(['requestee'])]
+    public function a_deletion_a_listener_refuses_keeps_the_evidence(string $what): void
+    {
+        $response = $this->response();
+        $attachment = $this->attach($response);
+        $parent = match ($what) {
+            'request' => $response->dataRequest,
+            'item' => $response->dataRequest->auditItem,
+            'audit' => $this->audit,
+            'requestee' => $response->requestee,
+        };
+        $refuses = true;
+        $parent::deleting(function () use (&$refuses): ?bool {
+            return $refuses ? false : null;
+        });
+
+        $this->assertFalse($parent->forceDelete());
+
+        $this->assertNotNull($parent->fresh());
+        $this->assertNotNull($response->fresh());
+        $this->assertNotNull($attachment->fresh());
+        Storage::disk('private')->assertExists(self::EVIDENCE);
+
+        $refuses = false;
+        $this->assertTrue($parent->forceDelete());
+
+        $this->assertSame([0, 0], [DataRequestResponse::count(), FileAttachment::count()]);
+        Storage::disk('private')->assertMissing(self::EVIDENCE);
+    }
+
+    #[Test]
+    public function a_file_that_a_data_request_lists_is_kept(): void
+    {
+        $path = 'data-request-attachments/Prüfung_1.txt';
+        $request = DataRequest::factory()->create(['files' => ['data-request-attachments/other.txt', $path]]);
+        $files = app(StoredFileAuthorizer::class);
+        $this->assertTrue($files->isNamedByAnotherRecord($path, null));
+        $this->assertFalse($files->isNamedByAnotherRecord($path, $request));
+        $response = $this->response();
+
+        $this->attach($response, $path)->delete();
+        Storage::disk('private')->assertExists($path);
+
+        // Another file that only has the same name.
+        $request->update(['files' => ['attachments/Prüfung_1.txt']]);
+        $this->attach($response, $path)->delete();
+        Storage::disk('private')->assertMissing($path);
     }
 
     #[Test]

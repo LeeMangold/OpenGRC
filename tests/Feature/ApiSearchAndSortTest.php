@@ -36,9 +36,10 @@ class ApiSearchAndSortTest extends TestCase
 
     /**
      * The permission and a way to make a record for each list, the columns a
-     * search looks in, and columns to sort by with their values in order.
+     * search looks in, the names it can be sorted by, and values of some of
+     * them in order.
      *
-     * @return array<string, array{string, string, Closure(array<string, mixed>): Model, list<string>, array<string, list<mixed>>}>
+     * @return array<string, array{string, string, Closure(array<string, mixed>): Model, list<string>, list<string>, array<string, list<mixed>>}>
      */
     public static function lists(): array
     {
@@ -47,6 +48,7 @@ class ApiSearchAndSortTest extends TestCase
                 'assets', 'List Assets',
                 fn (array $values): Model => Asset::create(['name' => 'Laptop', 'asset_tag' => fake()->unique()->uuid(), ...$values]),
                 ['name', 'asset_tag', 'serial_number', 'notes'],
+                ['id', 'name', 'asset_type_id', 'created_at', 'updated_at'],
                 ['name' => ['A', 'B', 'C']],
             ],
             'checklists' => [
@@ -56,31 +58,37 @@ class ApiSearchAndSortTest extends TestCase
                     'type' => SurveyType::INTERNAL_CHECKLIST, 'title' => 'Review', 'created_by_id' => User::factory()->create()->id, ...$values,
                 ]),
                 ['title', 'description'],
+                ['id', 'title', 'status', 'due_date', 'completed_at', 'created_at', 'updated_at'],
                 ['due_date' => ['2031-01-01', '2031-02-01', '2031-03-01']],
             ],
             'controls' => [
                 'controls', 'List Controls',
                 fn (array $values): Model => Control::factory()->create(['title' => 'Control', 'code' => 'X', 'description' => 'Text', ...$values]),
                 ['code', 'title', 'description'],
+                ['id', 'code', 'title', 'effectiveness', 'created_at', 'updated_at'],
                 ['code' => ['AC-1', 'AC-2', 'AC-3']],
             ],
             'risks' => [
                 'risks', 'List Risks',
                 fn (array $values): Model => Risk::factory()->create(['name' => 'Risk', 'description' => 'Text', ...$values]),
                 ['code', 'name', 'description'],
+                ['id', 'code', 'name', 'status', 'inherent_likelihood', 'inherent_impact', 'inherent_risk', 'residual_likelihood', 'residual_impact', 'residual_risk', 'created_at', 'updated_at'],
                 ['name' => ['A', 'B', 'C'], 'code' => ['R-1', 'R-2', 'R-3'], 'residual_risk' => [4, 9, 16], 'inherent_likelihood' => [1, 2, 3]],
             ],
             'standards' => [
                 'standards', 'List Standards',
                 fn (array $values): Model => Standard::factory()->create(['name' => 'Standard', 'code' => 'X', 'description' => 'Text', ...$values]),
                 ['code', 'name', 'description'],
+                ['id', 'code', 'name', 'status', 'created_at', 'updated_at'],
                 ['name' => ['A', 'B', 'C']],
             ],
             'vendors' => [
                 'vendors', 'List Vendors',
                 fn (array $values): Model => Vendor::factory()->create(['name' => 'Vendor', 'description' => 'Text', ...$values]),
                 ['name', 'description', 'contact_name', 'contact_email'],
-                ['risk_score' => [10, 20, 30], 'risk_rating' => ['High', 'Low', 'Medium']],
+                ['id', 'name', 'risk_rating', 'risk_score', 'created_at', 'updated_at'],
+                // MySQL sorts the ratings by their place in the enum, SQLite by name. These two are in the same order in both.
+                ['risk_score' => [10, 20, 30], 'risk_rating' => ['Low', 'Medium']],
             ],
         ];
     }
@@ -113,21 +121,23 @@ class ApiSearchAndSortTest extends TestCase
     /**
      * @param  Closure(array<string, mixed>): Model  $make
      * @param  list<string>  $searched
+     * @param  list<string>  $sortable
      * @param  array<string, list<mixed>>  $sorted
      */
     #[Test]
     #[DataProvider('lists')]
-    public function a_list_is_in_the_order_that_was_asked_for(string $path, string $permission, Closure $make, array $searched, array $sorted): void
+    public function a_list_is_in_the_order_that_was_asked_for(string $path, string $permission, Closure $make, array $searched, array $sortable, array $sorted): void
     {
         $token = $this->tokenOfAUserWith($permission);
 
-        foreach ($sorted as $column => [$first, $second, $third]) {
-            // Not made in order, so the default order is wrong in both directions.
+        foreach ($sorted as $column => $values) {
+            // Not made in order, so the default order is wrong in one direction or in both.
             $ids = [];
-            foreach (['second' => $second, 'first' => $first, 'third' => $third] as $place => $value) {
-                $ids[$place] = $make([$column => $value])->getKey();
+            foreach (array_unique([1, ...array_keys($values)]) as $place) {
+                $ids[$place] = $make([$column => $values[$place]])->getKey();
             }
-            $expected = [$ids['first'], $ids['second'], $ids['third']];
+            ksort($ids);
+            $expected = array_values($ids);
 
             foreach (['asc' => $expected, 'desc' => array_reverse($expected)] as $direction => $order) {
                 $listed = $this->list($token, $path, ['sort' => $column, 'direction' => $direction, 'per_page' => 100])->json('data.*.id');
@@ -135,7 +145,10 @@ class ApiSearchAndSortTest extends TestCase
             }
         }
 
-        foreach ($this->sortableFields($path) as $field) {
+        // A name that is not in this list is ignored without an error.
+        $this->assertSame($sortable, $this->sortableFields($path));
+
+        foreach ($sortable as $field) {
             $this->assertNotEmpty($this->list($token, $path, ['sort' => $field])->json('data'), $field);
         }
     }

@@ -16,6 +16,11 @@ class EditDataRequestResponse extends EditRecord
 {
     use RemembersShownRecords;
 
+    /**
+     * The attachments and their files that were removed on the page stay when the rest of the save fails.
+     */
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected static string $resource = DataRequestResponseResource::class;
 
     protected static ?string $title = 'Evidence Response';

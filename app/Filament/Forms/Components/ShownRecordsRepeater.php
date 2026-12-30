@@ -16,6 +16,8 @@ use LogicException;
  */
 class ShownRecordsRepeater extends Repeater
 {
+    private bool $isFilling = false;
+
     public function fillFromRelationship(): void
     {
         $livewire = $this->getLivewire();
@@ -25,23 +27,31 @@ class ShownRecordsRepeater extends Repeater
         }
 
         // Read every record that exists now: the form is about to show them all.
-        unset($livewire->shownRecords[$this->getStatePath()]);
+        $this->isFilling = true;
         $this->clearCachedExistingRecords();
 
-        parent::fillFromRelationship();
+        try {
+            parent::fillFromRelationship();
 
-        $livewire->shownRecords[$this->getStatePath()] = array_map(strval(...), $this->getCachedExistingRecords()->keys()->all());
+            $livewire->shownRecords[$this->getStatePath()] = array_map(strval(...), $this->getCachedExistingRecords()->keys()->all());
+        } finally {
+            $this->isFilling = false;
+        }
     }
 
     /**
      * A record the page has not shown does not exist for it: it is not changed and not deleted.
+     * A page without a list, such as one that was opened before an upgrade, has shown nothing.
      */
     protected function modifyRelationshipRecords(Collection $records): Collection
     {
-        $shown = $this->getLivewire()->shownRecords[$this->getStatePath()] ?? null;
         $records = parent::modifyRelationshipRecords($records);
 
-        return $shown === null ? $records : $records->intersectByKeys(array_flip($shown));
+        if ($this->isFilling) {
+            return $records;
+        }
+
+        return $records->intersectByKeys(array_flip($this->getLivewire()->shownRecords[$this->getStatePath()] ?? []));
     }
 
     /**

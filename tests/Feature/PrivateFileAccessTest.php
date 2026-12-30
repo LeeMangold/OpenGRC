@@ -436,7 +436,12 @@ class PrivateFileAccessTest extends TestCase
         $row = FileAttachment::create(['file_name' => basename($path), 'file_path' => $path, 'description' => 'Export', 'audit_id' => $other->id]);
         $this->actingAs($reader)->get('/media/'.$path)->assertNotFound();
 
-        $row->update(['audit_id' => $audit->id]);
+        // Nor does evidence of a response that names the ZIP; the job records it without one.
+        $response = $this->dataRequestAttachment()[0];
+        $row->update(['audit_id' => $audit->id, 'data_request_response_id' => $response->id]);
+        $this->actingAs($reader)->get('/media/'.$path)->assertNotFound();
+
+        $row->update(['data_request_response_id' => null]);
         $this->actingAs($reader)->get('/media/'.$path)->assertOk();
     }
 

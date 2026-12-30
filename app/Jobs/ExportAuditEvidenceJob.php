@@ -190,10 +190,6 @@ class ExportAuditEvidenceJob implements ShouldQueue
             } elseif ($dataRequest->auditItem) {
                 $pdfData['auditItem'] = $dataRequest->auditItem;
                 Log::info("Data request {$dataRequest->id} has single audit item (legacy)");
-            } else {
-                Log::info("Skipping data request {$dataRequest->id} - no audit items");
-
-                continue;
             }
 
             $pdf = Pdf::loadView('pdf.audit-item', $pdfData);
@@ -212,8 +208,11 @@ class ExportAuditEvidenceJob implements ShouldQueue
             if (! empty($pdfAttachments)) {
                 $tempMainPath = $tmpDir.'/unmerged.pdf';
                 rename($mainPdfPath, $tempMainPath);
-                PdfHelper::mergePdfs($tempMainPath, $pdfAttachments, $mainPdfPath, $disk);
+                PdfHelper::mergePdfs($tempMainPath, $pdfAttachments, $mainPdfPath, $disk, $unmerged);
                 unlink($tempMainPath);
+
+                // Export these as they are, so that no evidence is missing.
+                $otherAttachments = [...$otherAttachments, ...$unmerged];
             }
 
             $allFiles[] = $mainPdfPath;
@@ -392,7 +391,10 @@ class ExportAuditEvidenceJob implements ShouldQueue
         // Most file systems take at most 255 bytes.
         $extension = $dot === false ? '' : mb_strcut(substr($name, $dot), 0, 40, 'UTF-8');
         $stem = mb_strcut($dot === false ? $name : substr($name, 0, $dot), 0, 200, 'UTF-8');
-        $unique = $stem.$extension;
+
+        // Windows drops spaces and dots at the end, also those that end there because of the cut.
+        $extension = rtrim($extension, '. ');
+        $unique = rtrim($stem.$extension, '. ');
 
         for ($copy = 2; isset($taken[mb_strtolower($unique)]); $copy++) {
             $unique = "{$stem} ({$copy}){$extension}";

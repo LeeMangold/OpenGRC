@@ -360,9 +360,13 @@ class PdfHelper extends Controller
 
     /**
      * Merge PDF attachments with the main PDF using Ghostscript
+     *
+     * @param  array<int, mixed>|null  $unmerged  set to the attachments whose file is not in the output
      */
-    public static function mergePdfs($mainPdfPath, $pdfAttachments, $outputPath, $disk = null)
+    public static function mergePdfs($mainPdfPath, $pdfAttachments, $outputPath, $disk = null, ?array &$unmerged = null)
     {
+        $unmerged = [];
+
         try {
             // Collect all PDF files to merge
             $pdfFiles = [];
@@ -386,6 +390,7 @@ class PdfHelper extends Controller
                         if (filesize($tmpAttachmentPath) > 0) {
                             $pdfFiles[] = escapeshellarg($tmpAttachmentPath);
                         } else {
+                            $unmerged[] = $attachment;
                             Log::warning('[PdfHelper] Skipping empty PDF attachment', [
                                 'attachment_id' => $attachment->id,
                                 'file_name' => $attachment->file_name,
@@ -398,6 +403,8 @@ class PdfHelper extends Controller
                 foreach ($pdfAttachments as $attachmentPath) {
                     if (file_exists($attachmentPath) && filesize($attachmentPath) > 0) {
                         $pdfFiles[] = escapeshellarg($attachmentPath);
+                    } else {
+                        $unmerged[] = $attachmentPath;
                     }
                 }
             }
@@ -416,8 +423,9 @@ class PdfHelper extends Controller
                 $returnVar = 0;
                 exec($command, $output, $returnVar);
 
-                // Check if the command was successful
-                if ($returnVar !== 0) {
+                // Check if the command was successful. It also succeeds when it leaves out pages of
+                // a PDF that is damaged or needs a password, and only says so.
+                if ($returnVar !== 0 || str_contains(implode("\n", $output), '**** Error')) {
                     Log::error('[PdfHelper] Ghostscript command failed', [
                         'command' => $command,
                         'output' => implode("\n", $output),
@@ -461,6 +469,7 @@ class PdfHelper extends Controller
             }
 
             // If merging fails, just copy the main PDF
+            $unmerged = $pdfAttachments;
             copy($mainPdfPath, $outputPath);
 
             return false;

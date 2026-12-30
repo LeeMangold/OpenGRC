@@ -146,11 +146,13 @@
         }
     @endphp
 
-    <div class="control-box">
-        <div class="code">{{ $controlCode }}</div>
-        <div class="title">{{ $controlTitle }}</div>
-        <div class="description">@safePdfHtml(html_entity_decode($controlDescription ?? ''), $exportedBy)</div>
-    </div>
+    @if($controlCode || $controlTitle || $controlDescription)
+        <div class="control-box">
+            <div class="code">{{ $controlCode }}</div>
+            <div class="title">{{ $controlTitle }}</div>
+            <div class="description">@safePdfHtml(html_entity_decode($controlDescription ?? ''), $exportedBy)</div>
+        </div>
+    @endif
 
     <div class="section">
         <div class="section-title">Evidence Request</div>

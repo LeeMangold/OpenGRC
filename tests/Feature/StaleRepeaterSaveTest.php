@@ -19,6 +19,7 @@ use App\Models\Policy;
 use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\User;
+use Closure;
 use Database\Seeders\RolePermissionSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -26,12 +27,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Component;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
+
+use function Livewire\on;
 
 /**
  * Saving a page that was opened earlier leaves alone what other people did in the meantime.
@@ -250,6 +255,93 @@ class StaleRepeaterSaveTest extends TestCase
         $this->assertEvidence([]);
     }
 
+    /**
+     * Open a page as an older version sent it to the browser, without the list of shown records.
+     *
+     * @param  Closure(): Testable  $open
+     */
+    private function openedBeforeTheUpgrade(Closure $open): Testable
+    {
+        $stop = on('dehydrate', function (Component $component): void {
+            $component->shownRecords = [];
+        });
+        $page = $open();
+        $stop();
+        $this->assertSame([], $page->get('shownRecords'));
+
+        return $page;
+    }
+
+    #[Test]
+    #[TestWith(['attachments'])]
+    #[TestWith(['policyAttachments'])]
+    public function a_page_from_before_the_upgrade_leaves_all_evidence_as_it_is(string $repeater): void
+    {
+        $own = $this->add($repeater, 'Own');
+        $removed = $this->add($repeater, 'Removed');
+        $page = $this->openedBeforeTheUpgrade(fn (): Testable => $this->editPage());
+        $theirs = $this->add($repeater, 'Theirs');
+        $removed->delete();
+        $before = [$own->fresh()->getAttributes(), $theirs->fresh()->getAttributes()];
+
+        $page->set("data.{$repeater}.record-{$own->getKey()}.description", 'Changed')
+            ->set('data.response', '<p>New text</p>')
+            ->call('save', false)
+            ->assertHasNoErrors();
+
+        $this->assertSame('<p>New text</p>', $this->response->fresh()->response);
+        $this->assertEvidence(['Own', 'Theirs'], $repeater);
+        $this->assertEquals($before, [$own->fresh()->getAttributes(), $theirs->fresh()->getAttributes()]);
+        $this->assertPageShowsWhatIsStored($page, $repeater);
+
+        // The page shows all of it now.
+        $page->set("data.{$repeater}", [])->call('save', false)->assertHasNoErrors();
+        $this->assertEvidence([], $repeater);
+    }
+
+    #[Test]
+    public function a_save_that_fails_later_keeps_the_removed_evidence_and_its_file(): void
+    {
+        $attachment = $this->attach('Own');
+        $page = $this->editPage()->set('data.attachments', [])->set('data.response', '<p>New text</p>');
+        $fails = true;
+        DataRequestResponse::updating(function () use (&$fails): void {
+            throw_if($fails, new RuntimeException('The save failed.'));
+        });
+
+        $this->assertThrows(fn () => $page->call('save', false), RuntimeException::class, 'The save failed.');
+
+        $this->assertEvidence(['Own']);
+        Storage::disk('private')->assertExists($attachment->file_path);
+
+        $fails = false;
+        $this->editPage()->set('data.attachments', [])->set('data.response', '<p>New text</p>')->call('save', false)->assertHasNoErrors();
+
+        $this->assertEvidence([]);
+        $this->assertSame('<p>New text</p>', $this->response->fresh()->response);
+        Storage::disk('private')->assertMissing($attachment->file_path);
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function a_policy_that_is_attached_already_is_not_attached_again(bool $onThePage): void
+    {
+        $policy = Policy::factory()->create();
+        $page = $this->editPage();
+        $onThePage || $this->response->policyAttachments()->create(['policy_id' => $policy->id, 'description' => 'First']);
+
+        $page->set('data.policyAttachments', [
+            ...($onThePage ? ['a' => ['policy_id' => $policy->id, 'description' => 'First']] : []),
+            'b' => ['policy_id' => $policy->id, 'description' => 'Again'],
+            'c' => ['policy_id' => Policy::factory()->create()->id, 'description' => 'Another'],
+        ])->set('data.response', '<p>New text</p>')->call('save', false)->assertHasNoErrors();
+
+        $this->assertEvidence(['First', 'Another'], 'policyAttachments');
+        $this->assertSame('<p>New text</p>', $this->response->fresh()->response);
+        $this->assertPageShowsWhatIsStored($page, 'policyAttachments');
+    }
+
     #[Test]
     public function the_browser_cannot_change_the_list_of_shown_records(): void
     {
@@ -293,6 +385,34 @@ class StaleRepeaterSaveTest extends TestCase
         unset($items["record-{$theirs->id}"]);
         $livewire->set('data.questions', $items)->call('save', false)->assertHasNoErrors();
         $this->assertSame(['New' => 1, 'First' => 2], $order());
+    }
+
+    /**
+     * @param  class-string<EditSurveyTemplate|EditChecklistTemplate>  $page
+     */
+    #[Test]
+    #[TestWith([EditSurveyTemplate::class, SurveyType::VENDOR_ASSESSMENT])]
+    #[TestWith([EditChecklistTemplate::class, SurveyType::INTERNAL_CHECKLIST])]
+    public function a_template_page_loses_no_questions_when_it_is_old_or_its_save_fails(string $page, SurveyType $type): void
+    {
+        $editor = $this->templateUser('Update SurveyTemplates');
+        $template = SurveyTemplate::create(['title' => 'Template', 'status' => SurveyTemplateStatus::DRAFT, 'type' => $type, 'created_by_id' => $editor->id]);
+        $add = fn (string $text, int $order): SurveyQuestion => $template->questions()->create(['question_text' => $text, 'question_type' => QuestionType::TEXT, 'sort_order' => $order]);
+        $questions = fn (): array => $template->questions()->toBase()->get()->all();
+        $open = fn (): Testable => Livewire::actingAs($editor)->test($page, ['record' => $template->getRouteKey()])->assertOk();
+        $add('First', 1);
+
+        $livewire = $this->openedBeforeTheUpgrade($open);
+        $add('Theirs', 2);
+        $before = $questions();
+        $livewire->set('data.title', 'Renamed')->call('save', false)->assertHasNoErrors();
+        $this->assertSame('Renamed', $template->fresh()->title);
+        $this->assertEquals($before, $questions());
+
+        SurveyTemplate::updating(fn () => throw new RuntimeException('The save failed.'));
+        $livewire = $open()->set('data.questions', [])->set('data.title', 'Renamed again');
+        $this->assertThrows(fn () => $livewire->call('save', false), RuntimeException::class, 'The save failed.');
+        $this->assertEquals($before, $questions());
     }
 
     /**

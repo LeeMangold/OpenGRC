@@ -43,7 +43,9 @@ Required permissions follow this pattern:
 - `GET /api/resources/{id}` → `Read {Resources}` permission (via `view` policy)
 - `PUT/PATCH /api/resources/{id}` → `Update {Resources}` permission (via `update` policy)
 - `DELETE /api/resources/{id}` → `Delete {Resources}` permission (via `delete` policy)
-- `POST /api/resources/{id}/restore` → `Update {Resources}` permission (via `restore` policy)
+- `POST /api/resources/{id}/restore` → `Update {Resources}` permission (via `restore` policy), only for the types that [can be restored](#deleting-and-restoring)
+
+Users have other permissions, see [Users](#users).
 
 If a user lacks the required permission, the API returns a `403 Forbidden` response.
 
@@ -68,7 +70,7 @@ Search across the searchable fields of the resource:
 
 - `search` - Search term to filter results
 
-A field of a related record, such as `standard.name`, only counts for a caller who may list that type of record.
+A field of a related record, such as `standard.name`, only counts for a caller who may list that type of record. The template of a checklist is part of the checklist, so its `template.title` counts for everyone who may list checklists.
 
 Example:
 ```bash
@@ -95,6 +97,14 @@ Load relationships using the `with` parameter:
 GET /api/controls/1?with=standard,implementations
 ```
 
+### Deleting and Restoring
+
+A deleted user, standard, control, implementation, vendor, application or asset is only marked as deleted and can be restored.
+
+Deleting an audit, audit item, program, risk, data request, data request response or file attachment is permanent. It cannot be restored.
+
+Deleting an audit also deletes its items and data requests, and deleting an audit item deletes the data requests made for it. Deleting an audit, a data request or a response also deletes the responses under it and all their attachments, with the stored files. Two kinds of files are kept: a file that another record still names, and a file that was uploaded on the page of an audit in the web interface.
+
 ## Available Endpoints
 
 ### Users
@@ -115,7 +125,8 @@ GET /api/controls/1?with=standard,implementations
 **Relations:** `roles`, `permissions`, `managedPrograms`
 
 **Required Permissions:**
-- Only users with "Manage Users" permission can access these endpoints
+- Listing, reading, deleting and restoring users takes the `Manage Users` permission
+- Creating a user takes the `Create Users` permission, and updating one takes `Update Users`. `Manage Users` is not enough. OpenGRC does not create these two permissions itself, so by default only a Super Admin can create and update users with the API
 - Password must meet security requirements: minimum 12 characters, mixed case, not previously compromised
 
 **Create User Request:**
@@ -204,8 +215,7 @@ GET /api/controls/1?with=standard,implementations
 - `POST /api/audits` - Create a new audit
 - `GET /api/audits/{id}` - Get a specific audit
 - `PUT /api/audits/{id}` - Update an audit
-- `DELETE /api/audits/{id}` - Delete an audit
-- `POST /api/audits/{id}/restore` - Restore a soft-deleted audit
+- `DELETE /api/audits/{id}` - Delete an audit permanently, with its items, data requests, responses and attachments
 
 **Searchable Fields:** `title`, `description`, `audit_type`
 
@@ -226,7 +236,7 @@ GET /api/controls/1?with=standard,implementations
 - `POST /api/audit-items` - Create a new audit item
 - `GET /api/audit-items/{id}` - Get a specific audit item
 - `PUT /api/audit-items/{id}` - Update an audit item
-- `DELETE /api/audit-items/{id}` - Delete an audit item
+- `DELETE /api/audit-items/{id}` - Delete an audit item permanently, with the data requests made for it, their responses and attachments
 
 **Searchable Fields:** `auditor_notes`
 
@@ -251,8 +261,7 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `POST /api/programs` - Create a new program
 - `GET /api/programs/{id}` - Get a specific program
 - `PUT /api/programs/{id}` - Update a program
-- `DELETE /api/programs/{id}` - Delete a program
-- `POST /api/programs/{id}/restore` - Restore a soft-deleted program
+- `DELETE /api/programs/{id}` - Delete a program permanently
 
 **Searchable Fields:** `name`, `description`
 
@@ -268,8 +277,7 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `POST /api/risks` - Create a new risk
 - `GET /api/risks/{id}` - Get a specific risk
 - `PUT /api/risks/{id}` - Update a risk
-- `DELETE /api/risks/{id}` - Delete a risk
-- `POST /api/risks/{id}/restore` - Restore a soft-deleted risk
+- `DELETE /api/risks/{id}` - Delete a risk permanently
 
 **Searchable Fields:** `code`, `name`, `description`
 
@@ -334,7 +342,7 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `POST /api/data-requests` - Create a new data request
 - `GET /api/data-requests/{id}` - Get a specific data request
 - `PUT /api/data-requests/{id}` - Update a data request
-- `DELETE /api/data-requests/{id}` - Delete a data request
+- `DELETE /api/data-requests/{id}` - Delete a data request permanently, with its responses and attachments
 
 **Searchable Fields:** `details`, `code`
 
@@ -364,7 +372,7 @@ Creating a request does not ask anyone for a response. Create a data request res
 - `POST /api/data-request-responses` - Create a new data request response
 - `GET /api/data-request-responses/{id}` - Get a specific data request response
 - `PUT /api/data-request-responses/{id}` - Update a data request response
-- `DELETE /api/data-request-responses/{id}` - Delete a data request response
+- `DELETE /api/data-request-responses/{id}` - Delete a data request response permanently, with its attachments
 
 **Searchable Fields:** `response`
 
@@ -388,7 +396,7 @@ An acceptance is for what was accepted. When the text, an attachment or a linked
 - `POST /api/file-attachments` - Create a new file attachment
 - `GET /api/file-attachments/{id}` - Get a specific file attachment
 - `PUT /api/file-attachments/{id}` - Update a file attachment
-- `DELETE /api/file-attachments/{id}` - Delete a file attachment
+- `DELETE /api/file-attachments/{id}` - Delete a file attachment and its file permanently
 
 **Searchable Fields:** `file_name`, `description`
 
