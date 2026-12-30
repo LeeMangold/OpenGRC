@@ -44,7 +44,9 @@ Checklists and their templates need both permissions in the table above, because
 stored as a survey. The other rules of the REST API apply too:
 
 - Only the manager and the members of an audit add, change or delete its items.
-- Only the manager of an audit changes its status.
+- Only the manager of an audit changes its status. An audit has to be in progress before it can be
+  completed, and only a Super Admin reopens a completed one. Completing an audit also completes its
+  items, updates the controls and implementations, and stores the final report.
 - Only the designated approver approves a checklist, once it is completed.
 - Related records are only shown to a user who may list them.
 

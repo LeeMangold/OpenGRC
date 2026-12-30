@@ -276,6 +276,14 @@ Earlier versions of the API listed the fields `identifier` and `status`, which w
 
 Changing the `status` takes the permission to update audits and being the manager of the audit, or a Super Admin. Sending the current status back is allowed. A new audit can only have another status than `Not Started` when its `manager_id` is the caller, or the caller is a Super Admin.
 
+An existing audit follows the same rules as in the web interface:
+- Only an audit that is `In Progress` can be `Completed`. A Super Admin can complete any audit.
+- Only a Super Admin changes the status of a `Completed` audit.
+- Completing an audit also completes its items, copies their effectiveness and applicability to the controls and implementations, and stores the final report. The other fields of the same request are saved first, so the report shows them.
+- When the report cannot be made or stored, nothing is saved, and the answer is a `500` with a `message`.
+
+A caller who does not manage the audit gets a `403`. A status that the audit cannot get now is a `422` on `status`.
+
 `start_date` and `end_date` are required, and are returned as `YYYY-MM-DD`. The end date cannot be before the start date, also when an update sends only one of them.
 
 **Special Parameters:**
