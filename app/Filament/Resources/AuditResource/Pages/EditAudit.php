@@ -98,14 +98,18 @@ class EditAudit extends EditRecord
 
     /**
      * Somebody else can become the manager while this request runs, so the form decides about the
-     * team by the audit as it is now, and it stays that way until the save is done. The lock has to
-     * be the first query of the transaction, or MySQL shows the audit as it was before.
+     * team by the manager there is now, who stays until the save is done. The lock has to be the
+     * first query of the transaction, or MySQL shows the audit as it was before. Only the manager is
+     * taken over: a save writes what differs from the record, so it would undo other new values.
      */
     protected function beforeValidate(): void
     {
-        Audit::query()->lockForUpdate()->findOrFail($this->getRecord()->getKey());
+        $current = Audit::query()->lockForUpdate()->findOrFail($this->getRecord()->getKey());
 
-        $this->getRecord()->refresh();
+        /** @var Audit $record */
+        $record = $this->getRecord();
+        $record->manager_id = $current->manager_id;
+        $record->syncOriginalAttribute('manager_id');
     }
 
     private static function canManageTeam(Audit $audit): bool

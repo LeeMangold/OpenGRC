@@ -32,9 +32,11 @@ use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionResolver;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use League\Csv\Reader;
 use League\Csv\Writer;
@@ -459,6 +461,8 @@ class DataImportAccessTest extends TestCase
     {
         $template = $this->checklist(null, SurveyStatus::DRAFT)->template;
         $question = $this->question($template);
+        // The import read the question before somebody else moved it to the template.
+        $read = (clone $question)->forceFill(['survey_template_id' => self::template(SurveyType::QUESTIONNAIRE)->id])->syncOriginal();
 
         $connection = new class(fn () => null) extends MySqlConnection
         {
@@ -467,6 +471,11 @@ class DataImportAccessTest extends TestCase
 
             /** @var array<string, mixed> */
             public array $template = [];
+
+            /** @var array<string, mixed> */
+            public array $question = [];
+
+            public int $other = 0;
 
             public function getServerVersion(): string
             {
@@ -477,21 +486,33 @@ class DataImportAccessTest extends TestCase
             {
                 $this->selects[] = $query;
 
-                return str_contains($query, 'exists(') ? [(object) ['exists' => 1]] : [(object) $this->template];
+                return match (true) {
+                    str_contains($query, 'exists(') => [(object) ['exists' => 1]],
+                    str_contains($query, 'from `survey_questions`') => [(object) $this->question],
+                    // The templates that are not for checklists.
+                    str_contains($query, '`type` != ?') => [(object) ['id' => $this->other]],
+                    default => preg_match("/in \\([^)]*\\b{$this->template['id']}\\b/", $query) === 1 ? [(object) $this->template] : [],
+                };
             }
         };
         $connection->template = $template->getAttributes();
+        $connection->question = $question->getAttributes();
+        $connection->other = $read->survey_template_id;
 
         $connections = Model::getConnectionResolver();
         Model::setConnectionResolver(new ConnectionResolver(['mysql' => $connection]));
         Model::getConnectionResolver()->setDefaultConnection('mysql');
 
         try {
-            app(LockedTemplateImportGuard::class)->check(SurveyQuestion::class, ['question_text' => 'Is it open?'], $question->setConnection(null));
+            app(LockedTemplateImportGuard::class)->check(SurveyQuestion::class, ['question_text' => 'Is it open?'], $read->setConnection(null));
             $this->fail('The question can be changed.');
         } catch (InvalidArgumentException) {
-            $this->assertCount(2, $connection->selects);
-            [$templates, $checklists] = $connection->selects;
+            $this->assertCount(4, $connection->selects);
+            [$current, $others, $templates, $checklists] = $connection->selects;
+            $this->assertStringEndsWith('for update', $current);
+            // Imports of other surveys do not wait for each other.
+            $this->assertStringNotContainsString('for update', $others);
+            $this->assertStringContainsString(" in ({$template->id})", $templates);
             $this->assertStringEndsWith('for update', $templates);
             // The approvals are read by a query of their own, which needs its own lock.
             $this->assertStringContainsString('from `approvals`', $checklists);
@@ -535,7 +556,15 @@ class DataImportAccessTest extends TestCase
             $this->assertSame($refused['errors'], $unknown['errors']);
             $this->assertSame($before, Survey::withTrashed()->count());
 
+            $locks = [];
+            DB::listen(function (QueryExecuted $query) use (&$locks): void {
+                $locks[] = $query->sql;
+            });
             $this->assertImported($this->import('surveys', [[...$row, 'survey_template_id' => $own->id]]));
+            // SQLite has no locks on rows.
+            if (DB::getDriverName() === 'mysql') {
+                $this->assertNotEmpty(preg_grep('/^select \* from `survey_templates` .* (for share|lock in share mode)$/', $locks));
+            }
             $this->assertSame($before + 1, Survey::withTrashed()->count());
         }
     }

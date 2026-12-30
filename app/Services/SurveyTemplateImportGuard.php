@@ -34,7 +34,8 @@ class SurveyTemplateImportGuard
             return;
         }
 
-        $template = SurveyTemplate::withTrashed()->find($survey->survey_template_id);
+        // The lock also shows a template that was made since the import began.
+        $template = SurveyTemplate::withTrashed()->sharedLock()->find($survey->survey_template_id);
 
         // One answer for both, or it would say which ids exist.
         if ($template === null || $template->isChecklist() !== $survey->isChecklist()) {

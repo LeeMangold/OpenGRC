@@ -7,8 +7,10 @@ use App\Filament\Resources\AuditResource\Pages\EditAudit;
 use App\Models\Audit;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
@@ -158,22 +160,31 @@ class AuditTeamTest extends TestCase
 
         // The request has read the audit by the time its transaction begins.
         $isSet = false;
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
         Event::listen(TransactionBeginning::class, function () use (&$isSet, $audit, $manager): void {
             if (! $isSet) {
                 $isSet = true;
-                Audit::whereKey($audit->id)->update(['manager_id' => $manager->id]);
+                Audit::whereKey($audit->id)->update(['manager_id' => $manager->id, 'description' => 'Theirs']);
             }
         });
         $page->call('save')->assertHasNoFormErrors();
 
         $this->assertTrue($isSet);
-        $this->assertSame(['After', $manager->id], [$audit->refresh()->title, $audit->manager_id]);
+        $this->assertSame(['After', $manager->id, 'Theirs'], [$audit->refresh()->title, $audit->manager_id, $audit->description]);
         $this->assertSame([], $audit->members()->pluck('users.id')->all());
+
+        // SQLite has no locks on rows.
+        if (DB::getDriverName() === 'mysql') {
+            $this->assertNotEmpty(preg_grep('/^select \* from `audits` .* for update$/', $queries));
+        }
     }
 
     private function audit(?User $manager, User ...$members): Audit
     {
-        $audit = Audit::factory()->create(['title' => 'Before', 'manager_id' => $manager?->id, 'status' => WorkflowStatus::NOTSTARTED]);
+        $audit = Audit::factory()->create(['title' => 'Before', 'description' => 'Before', 'manager_id' => $manager?->id, 'status' => WorkflowStatus::NOTSTARTED]);
         $audit->members()->attach(collect($members)->pluck('id'));
 
         return $audit;

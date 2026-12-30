@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\SurveyType;
 use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use Illuminate\Database\Eloquent\Model;
@@ -34,13 +35,15 @@ class LockedTemplateImportGuard
             return;
         }
 
-        // The template the question leaves counts as well. The whole file is one transaction, so a
-        // plain read could miss a checklist made since it began. The locks show such a checklist,
-        // and a new one, which refers to the template, waits until the import is done.
-        $templates = SurveyTemplate::withTrashed()->lockForUpdate()->orderBy('id')->findMany(array_filter([
-            $question->getRawOriginal('survey_template_id'),
-            $question->getAttribute('survey_template_id'),
-        ]));
+        // The whole file is one transaction, so a plain read could miss what others changed since it
+        // began. The locks show that, and a new checklist, which refers to the template, waits until
+        // the import is done. The template the question leaves counts as well.
+        $current = $record === null ? null : $record->newQuery()->lockForUpdate()->find($record->getKey());
+        $ids = array_unique(array_filter([$current?->getAttribute('survey_template_id'), $question->getAttribute('survey_template_id')]));
+
+        // No checklist is made from the template of another survey, so other imports need not wait for it.
+        $others = SurveyTemplate::withTrashed()->whereKey($ids)->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->pluck('id')->all();
+        $templates = SurveyTemplate::withTrashed()->lockForUpdate()->orderBy('id')->findMany(array_diff($ids, $others));
 
         if ($templates->contains(fn (SurveyTemplate $template): bool => $template->isLocked(lock: true))) {
             throw new InvalidArgumentException(__('checklist.template.form.items_locked.message'));
