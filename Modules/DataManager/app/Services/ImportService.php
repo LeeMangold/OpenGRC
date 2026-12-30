@@ -269,7 +269,8 @@ class ImportService
             return null;
         }
 
-        $rawValue = trim((string) $rawValue);
+        // The apostrophe goes first, or trimming could change what comes after it.
+        $rawValue = trim(CsvText::fromCell((string) $rawValue));
 
         return match ($field['field_type']) {
             'enum' => $this->convertEnum($rawValue, $field['enum_class']),

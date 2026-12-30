@@ -3,6 +3,7 @@
 namespace App\Filament\Exports;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Filament\Exports\Concerns\PreventsFormulas;
 use App\Models\Program;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -10,6 +11,8 @@ use Filament\Actions\Exports\Models\Export;
 
 class ProgramExporter extends Exporter
 {
+    use PreventsFormulas;
+
     protected static ?string $model = Program::class;
 
     public static function getColumns(): array

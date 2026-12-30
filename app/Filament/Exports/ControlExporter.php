@@ -3,6 +3,7 @@
 namespace App\Filament\Exports;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Filament\Exports\Concerns\PreventsFormulas;
 use App\Models\Control;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -10,6 +11,8 @@ use Filament\Actions\Exports\Models\Export;
 
 class ControlExporter extends Exporter
 {
+    use PreventsFormulas;
+
     protected static ?string $model = Control::class;
 
     public static function getColumns(): array

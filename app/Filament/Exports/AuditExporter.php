@@ -3,6 +3,7 @@
 namespace App\Filament\Exports;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Filament\Exports\Concerns\PreventsFormulas;
 use App\Models\Audit;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -11,6 +12,8 @@ use Illuminate\Support\Carbon;
 
 class AuditExporter extends Exporter
 {
+    use PreventsFormulas;
+
     protected static ?string $model = Audit::class;
 
     public static function getColumns(): array

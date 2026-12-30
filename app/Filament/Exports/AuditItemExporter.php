@@ -2,6 +2,7 @@
 
 namespace App\Filament\Exports;
 
+use App\Filament\Exports\Concerns\PreventsFormulas;
 use App\Models\AuditItem;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -9,6 +10,8 @@ use Filament\Actions\Exports\Models\Export;
 
 class AuditItemExporter extends Exporter
 {
+    use PreventsFormulas;
+
     protected static ?string $model = AuditItem::class;
 
     public static function getColumns(): array
