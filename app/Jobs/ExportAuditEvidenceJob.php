@@ -9,6 +9,7 @@ use App\Models\DataRequest;
 use App\Models\FileAttachment;
 use App\Models\User;
 use App\Notifications\DropdownNotification;
+use App\Services\StoredFile;
 use App\Services\StoredPath;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Exception;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Log;
 use Throwable;
@@ -264,7 +266,14 @@ class ExportAuditEvidenceJob implements ShouldQueue
             if (file_exists($zipLocalPath)) {
                 // Upload ZIP to S3
                 $zipS3Path = $exportDir.$zipFilename;
-                \Storage::disk($disk)->put($zipS3Path, file_get_contents($zipLocalPath));
+                try {
+                    StoredFile::write($disk, $zipS3Path, File::get($zipLocalPath));
+                } catch (Throwable $exception) {
+                    // Leave no evidence behind in the temporary folder.
+                    File::deleteDirectory($tmpDir);
+
+                    throw $exception;
+                }
 
                 // Create or update FileAttachment for the ZIP
                 FileAttachment::updateOrCreate(
@@ -411,5 +420,12 @@ class ExportAuditEvidenceJob implements ShouldQueue
     public function failed(Throwable $exception): void
     {
         Log::error("ExportAuditEvidenceJob failed for audit {$this->auditId}: ".$exception->getMessage());
+
+        User::find($this->userId)?->notify(new DropdownNotification(
+            title: 'The evidence export failed',
+            body: 'Your evidence export could not be made. Please try again, or ask an administrator to check the file storage.',
+            icon: 'heroicon-o-exclamation-triangle',
+            color: 'danger',
+        ));
     }
 }

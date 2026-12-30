@@ -19,6 +19,7 @@ use App\Filament\Resources\AuditResource\Widgets\AuditStatsWidget;
 use App\Models\Audit;
 use App\Models\Control;
 use App\Models\User;
+use App\Services\StoredFile;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -38,7 +39,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class AuditResource extends Resource
 {
@@ -299,9 +299,7 @@ class AuditResource extends Resource
             }
             $filepath = "audit_reports/AuditReport-{$audit->id}.pdf";
             $pdf = Pdf::loadView($reportTemplate, ['audit' => $audit, 'auditItems' => $auditItems]);
-            Storage::disk(config('filesystems.default'))->put($filepath, $pdf->output(), [
-                'visibility' => 'private',
-            ]);
+            StoredFile::write(config('filesystems.default'), $filepath, $pdf->output());
 
             // Mark the audit as completed
             $audit->update(['status' => WorkflowStatus::COMPLETED]);

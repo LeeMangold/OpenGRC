@@ -7,12 +7,12 @@ use App\Enums\ControlEnforcementCategory;
 use App\Enums\ControlType;
 use App\Models\Bundle;
 use App\Models\Standard;
+use App\Services\StoredFile;
 use BackedEnum;
 use Exception;
 use Filament\Notifications\Notification;
 use Http;
 use Illuminate\Http\Client\RequestException;
-use Storage;
 
 class BundleController extends Controller
 {
@@ -21,7 +21,7 @@ class BundleController extends Controller
         try {
             $standard = Standard::where('code', $code)->with('controls')->firstOrFail();
             $filePath = 'bundlegen/'.$code.'.json';
-            Storage::disk('private')->put($filePath, json_encode($standard));
+            StoredFile::write('private', $filePath, json_encode($standard, JSON_THROW_ON_ERROR));
 
             return ['success' => 'Bundle generated successfully! Saved to storage/app/private/'.$filePath];
         } catch (Exception $e) {

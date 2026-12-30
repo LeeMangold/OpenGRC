@@ -34,6 +34,7 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -1083,15 +1084,14 @@ class AuditActionAuthorizationTest extends TestCase
             'effectiveness' => Effectiveness::EFFECTIVE, 'applicability' => Applicability::APPLICABLE,
         ]);
         Pdf::shouldReceive('loadView')->once()->andThrow(new RuntimeException('No memory left for the report'));
-        $page = Livewire::actingAs($manager)->test(ViewAudit::class, ['record' => $audit->id])->assertOk();
+        Exceptions::fake();
 
-        try {
-            $page->callAction('complete_audit');
-            $this->fail('The report was made.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('No memory left for the report', $exception->getMessage());
-        }
+        Livewire::actingAs($manager)->test(ViewAudit::class, ['record' => $audit->id])->assertOk()
+            ->callAction('complete_audit')
+            ->assertNotified('The audit was not completed')
+            ->assertNoRedirect();
 
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'No memory left for the report');
         $this->assertSame(WorkflowStatus::INPROGRESS, $audit->fresh()->status);
         $this->assertSame(WorkflowStatus::INPROGRESS, $item->fresh()->status);
         $this->assertSame(Effectiveness::UNKNOWN, $control->fresh()->effectiveness);
