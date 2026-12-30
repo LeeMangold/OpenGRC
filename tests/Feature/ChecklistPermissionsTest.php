@@ -7,14 +7,19 @@ use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Filament\Resources\ChecklistResource;
+use App\Filament\Resources\ChecklistResource\Pages\CreateChecklist;
+use App\Filament\Resources\ChecklistResource\Pages\EditChecklist;
 use App\Filament\Resources\ChecklistResource\Pages\ListChecklists;
 use App\Filament\Resources\ChecklistResource\Pages\ViewChecklist;
 use App\Filament\Resources\ChecklistTemplateResource;
+use App\Filament\Resources\ChecklistTemplateResource\Pages\CreateChecklistTemplate;
+use App\Filament\Resources\ChecklistTemplateResource\Pages\EditChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ListChecklistTemplates;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ViewChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\RelationManagers\ChecklistsRelationManager;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\SurveyResource\Pages\CreateSurvey;
+use App\Filament\Resources\SurveyResource\Pages\EditSurvey;
 use App\Filament\Resources\SurveyResource\Pages\ListSurveys;
 use App\Filament\Resources\SurveyResource\Pages\RespondToSurveyInternal;
 use App\Filament\Resources\SurveyResource\Pages\ScoreSurvey;
@@ -26,6 +31,8 @@ use App\Filament\Resources\SurveyTemplateResource\Pages\EditSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ListSurveyTemplates;
 use App\Filament\Resources\SurveyTemplateResource\Pages\ViewSurveyTemplate;
 use App\Filament\Resources\SurveyTemplateResource\RelationManagers\SurveysRelationManager;
+use App\Filament\Resources\VendorResource\Pages\ViewVendor;
+use App\Filament\Resources\VendorResource\RelationManagers\SurveysRelationManager as VendorSurveysRelationManager;
 use App\Filament\Widgets\SurveysTableWidget;
 use App\Filament\Widgets\SurveyTemplatesTableWidget;
 use App\Filament\Widgets\VendorStatsWidget;
@@ -33,6 +40,8 @@ use App\Models\Survey;
 use App\Models\SurveyAnswer;
 use App\Models\SurveyTemplate;
 use App\Models\User;
+use App\Models\Vendor;
+use App\Services\VendorRiskScoringService;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -309,6 +318,97 @@ class ChecklistPermissionsTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
         $this->assertSame(SurveyType::QUESTIONNAIRE, Survey::firstWhere('title', 'New')?->type);
+    }
+
+    /**
+     * The server sets the kind and the creator of a record when it is made. The pages do not change them.
+     *
+     * @param  class-string  $component
+     */
+    #[Test]
+    #[TestWith([EditChecklist::class, 'checklists', false])]
+    #[TestWith([EditChecklistTemplate::class, 'checklists', true])]
+    #[TestWith([EditSurvey::class, 'surveys', false])]
+    #[TestWith([EditSurveyTemplate::class, 'surveys', true])]
+    public function an_edit_page_keeps_the_kind_and_the_creator_of_the_record(string $component, string $kind, bool $isTemplate): void
+    {
+        [$own, , , $record, , $template] = $this->kind($kind);
+        $record = $isTemplate ? $template : $record;
+        $record->update($isTemplate ? [] : ['assigned_to_id' => User::factory()->create()->id]);
+        $editor = $this->userWith(...$own);
+        $this->actingAs($editor);
+
+        $page = Livewire::test($component, ['record' => $record->id])->fillForm(['title' => 'Renamed'])->set('data.created_by_id', $editor->id);
+        if ($kind === 'checklists') {
+            $page->set('data.type', SurveyType::QUESTIONNAIRE->value);
+        }
+        $page->call('save')->assertHasNoFormErrors();
+
+        $saved = $record->fresh();
+        $this->assertSame(['Renamed', $record->type, $record->created_by_id], [$saved?->title, $saved?->type, $saved?->created_by_id]);
+    }
+
+    #[Test]
+    public function every_way_to_make_a_checklist_or_a_template_sets_the_kind_and_the_creator(): void
+    {
+        $maker = $this->userWith(...$this->permissions('Checklists', 'ChecklistTemplates'));
+        $someone = User::factory()->create();
+        $forged = ['data.type' => SurveyType::QUESTIONNAIRE->value, 'data.created_by_id' => $someone->id];
+        $data = ['survey_template_id' => $this->checklist->survey_template_id, 'title' => 'New', 'assigned_to_id' => $someone->id, 'status' => SurveyStatus::DRAFT->value];
+        $this->actingAs($maker);
+
+        Livewire::test(CreateChecklist::class)->fillForm($data)->set($forged)->call('create')->assertHasNoFormErrors();
+        Livewire::test(CreateChecklistTemplate::class)->fillForm(['title' => 'New template'])->set($forged)->call('create')->assertHasNoFormErrors();
+        Livewire::test(ListChecklistTemplates::class)->callAction(TestAction::make('duplicate')->table($this->checklist->template));
+        Livewire::test(ChecklistsRelationManager::class, ['ownerRecord' => $this->checklist->template, 'pageClass' => ViewChecklistTemplate::class])
+            ->callAction(TestAction::make(CreateAction::class)->table(), [...$data, 'title' => 'New here'])->assertHasNoFormErrors();
+
+        $made = [...Survey::where('created_by_id', $maker->id)->get(), ...SurveyTemplate::where('created_by_id', $maker->id)->get()];
+        $this->assertSame(['New', 'New here', 'New template', 'Quarterly check (Copy)'], array_column($made, 'title'));
+        $this->assertSame([SurveyType::INTERNAL_CHECKLIST], array_values(array_unique(array_column($made, 'type'), SORT_REGULAR)));
+    }
+
+    #[Test]
+    public function the_surveys_of_a_vendor_leave_checklists_out(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $scored = ['vendor_id' => $vendor->id, 'risk_score_calculated_at' => now()->subDay()];
+        $this->survey->update([...$scored, 'type' => SurveyType::VENDOR_ASSESSMENT, 'risk_score' => 10]);
+        $this->checklist->update([...$scored, 'risk_score' => 90, 'risk_score_calculated_at' => now()]);
+        $user = $this->userWith('Read Vendors', 'List Vendors', ...$this->permissions('Surveys'));
+
+        $this->actingAs($user);
+        Livewire::test(VendorSurveysRelationManager::class, ['ownerRecord' => $vendor, 'pageClass' => ViewVendor::class])->loadTable()
+            ->assertCanSeeTableRecords([$this->survey])
+            ->assertCanNotSeeTableRecords([$this->checklist]);
+
+        $result = $this->callTool($user, ['action' => 'get', 'id' => $vendor->id], 'ManageVendor');
+        $this->assertStringContainsString('"Survey"', (string) json_encode($result));
+        $this->assertStringNotContainsString('Q1 check', (string) json_encode($result));
+
+        $this->assertSame(10, app(VendorRiskScoringService::class)->calculateVendorScore($vendor));
+        $this->assertSame(SurveyType::VENDOR_ASSESSMENT, $vendor->surveys()->create(['survey_template_id' => $this->survey->survey_template_id, 'created_by_id' => $user->id])->fresh()?->type);
+    }
+
+    /**
+     * Older versions let a page make a survey from a checklist template, or a checklist from a survey template.
+     */
+    #[Test]
+    public function a_template_counts_only_the_records_of_its_own_kind(): void
+    {
+        $this->checklist->replicate(['access_token'])->fill(['type' => SurveyType::QUESTIONNAIRE])->save();
+        $this->survey->replicate(['access_token'])->fill(['type' => SurveyType::INTERNAL_CHECKLIST])->save();
+        $user = $this->userWith(...$this->everyPermission());
+
+        $this->actingAs($user);
+        foreach ([[ListChecklistTemplates::class, $this->checklist], [ListSurveyTemplates::class, $this->survey], [SurveyTemplatesTableWidget::class, $this->survey]] as [$component, $record]) {
+            Livewire::test($component)->loadTable()->assertTableColumnStateSet('surveys_count', 1, $record->template);
+        }
+
+        foreach ([['action' => 'list'], ['action' => 'get', 'id' => $this->checklist->survey_template_id], ['action' => 'update', 'id' => $this->checklist->survey_template_id, 'data' => ['description' => 'Changed']]] as $arguments) {
+            $result = $this->callTool($user, $arguments, 'ManageChecklistTemplate');
+            $this->assertSame(1, ($result['checklist_template'] ?? $result['checklist_templates'][0])['checklists_count'], $arguments['action']);
+        }
     }
 
     /**

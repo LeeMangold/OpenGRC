@@ -101,6 +101,7 @@ class RecordOwnerImportGuard
         // Without an assignee, an assessment that staff fill in opens to the vendor it is about.
         if ($record instanceof Survey
             && $record->vendor_id !== null
+            && ! $record->isChecklist()
             && $record->isInternal()
             && array_key_exists('assigned_to_id', $data)
             && $data['assigned_to_id'] === null) {

@@ -24,7 +24,6 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -104,8 +103,6 @@ class SurveyTemplateResource extends Resource
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required()
                             ->helperText(__('The type of survey this template is used for')),
-                        Hidden::make('created_by_id')
-                            ->default(fn () => auth()->id()),
                     ]),
                 Section::make('Questions')
                     ->description(__('survey.template.form.questions.description'))
@@ -249,7 +246,7 @@ class SurveyTemplateResource extends Resource
                 TextColumn::make('surveys_count')
                     ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
-                    ->counts('surveys')
+                    ->counts(['surveys' => fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)])
                     ->sortable(),
                 TextColumn::make('createdBy.name')
                     ->label(__('survey.template.table.columns.created_by'))

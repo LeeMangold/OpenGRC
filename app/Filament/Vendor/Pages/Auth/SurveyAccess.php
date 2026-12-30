@@ -412,6 +412,7 @@ class SurveyAccess extends SimplePage implements HasForms
 
         return filled($survey->respondent_email)
             || ! Survey::query()
+                ->external()
                 ->whereRaw('lower(respondent_email) = ?', [VendorSurveyAccess::normalizeEmail($email)])
                 ->where('vendor_id', '!=', $survey->vendor_id)
                 ->exists();

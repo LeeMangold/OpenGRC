@@ -271,6 +271,12 @@ class DataImportOwnershipTest extends TestCase
         [$row] = $this->exported('surveys', $survey);
         $this->assertImported($this->import('surveys', [[...$row, 'assigned_to_id' => '']]));
         $this->assertNull($survey->fresh()->assigned_to_id);
+
+        // A vendor never sees a checklist, with or without an assignee.
+        $checklist = self::survey(['type' => SurveyType::INTERNAL_CHECKLIST, 'respondent_email' => null]);
+        [$row] = $this->exported('surveys', $checklist);
+        $this->assertImported($this->import('surveys', [[...$row, 'title' => 'Renamed checklist']]));
+        $this->assertSame('Renamed checklist', $checklist->fresh()->title);
     }
 
     #[Test]

@@ -12,6 +12,7 @@ use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Services\RelationAuthorizer;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -356,11 +357,13 @@ class ManageChecklistTemplateTool extends Tool
     /**
      * The checklists of a template are only counted for a caller who may list checklists.
      *
-     * @return list<string>
+     * @return array<string, \Closure>
      */
     private function countedRelations(Request $request): array
     {
-        return Gate::forUser($request->user())->allows('viewAny', Survey::emptyChecklist()) ? ['surveys'] : [];
+        return Gate::forUser($request->user())->allows('viewAny', Survey::emptyChecklist())
+            ? ['surveys' => fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST)]
+            : [];
     }
 
     protected function formatListItem(SurveyTemplate $item, Request $request): array
@@ -379,7 +382,7 @@ class ManageChecklistTemplateTool extends Tool
         ];
 
         if ($this->countedRelations($request) !== []) {
-            $output['checklists_count'] = $item->surveys_count ?? $item->surveys()->count();
+            $output['checklists_count'] = $item->surveys_count ?? $item->surveys()->where('type', SurveyType::INTERNAL_CHECKLIST)->count();
         }
 
         return $output;

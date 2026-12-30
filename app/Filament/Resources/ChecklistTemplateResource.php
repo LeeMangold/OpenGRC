@@ -24,7 +24,6 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
@@ -110,10 +109,6 @@ class ChecklistTemplateResource extends Resource
                             ->options(SurveyTemplateStatus::class)
                             ->default(SurveyTemplateStatus::DRAFT)
                             ->required(),
-                        Hidden::make('type')
-                            ->default(SurveyType::INTERNAL_CHECKLIST),
-                        Hidden::make('created_by_id')
-                            ->default(fn () => auth()->id()),
                     ]),
                 Section::make(__('checklist.template.form.assignment_section'))
                     ->columns(2)
@@ -282,7 +277,7 @@ class ChecklistTemplateResource extends Resource
                 TextColumn::make('surveys_count')
                     ->searchable(false)
                     ->label(__('checklist.template.table.columns.checklists_count'))
-                    ->counts('surveys')
+                    ->counts(['surveys' => fn (Builder $query) => $query->where('type', SurveyType::INTERNAL_CHECKLIST)])
                     ->sortable(),
                 TextColumn::make('defaultAssignee.name')
                     ->label(__('checklist.template.table.columns.default_assignee'))

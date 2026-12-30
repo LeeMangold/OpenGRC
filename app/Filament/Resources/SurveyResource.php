@@ -31,7 +31,6 @@ use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -172,8 +171,6 @@ class SurveyResource extends Resource
                             ->visible(fn (?Survey $record): bool => $record !== null && auth()->user()->can('update', $record)),
                     ])
                     ->visible(fn (?Survey $record): bool => $record !== null),
-                Hidden::make('created_by_id')
-                    ->default(fn () => auth()->id()),
             ]);
     }
 

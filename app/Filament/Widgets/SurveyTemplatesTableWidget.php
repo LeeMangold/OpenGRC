@@ -18,6 +18,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Database\Eloquent\Builder;
 
 class SurveyTemplatesTableWidget extends BaseWidget
 {
@@ -28,7 +29,7 @@ class SurveyTemplatesTableWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(SurveyTemplate::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->withCount(['questions', 'surveys']))
+            ->query(SurveyTemplate::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->withCount(['questions', 'surveys' => fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)]))
             ->heading(__('survey.manager.tabs.templates'))
             ->columns([
                 TextColumn::make('title')

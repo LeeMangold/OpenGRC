@@ -44,11 +44,7 @@ class SurveyResource extends Resource
                 $query->whereIn('id', $vendorUser?->respondentSurveyIds() ?? [])
                     ->orWhere('vendor_id', $vendorUser?->vendor_id);
             })
-            // The opposite of Survey::isInternal()
-            ->where(function (Builder $query) {
-                $query->whereNull('assigned_to_id')
-                    ->orWhere('respondent_email', '!=', '');
-            })
+            ->scopes('external')
             ->whereIn('status', [
                 SurveyStatus::SENT,
                 SurveyStatus::IN_PROGRESS,

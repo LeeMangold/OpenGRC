@@ -358,9 +358,21 @@ class Survey extends Model
         return $this->expiration_date && $this->expiration_date->endOfDay()->isPast();
     }
 
+    /**
+     * Whether only staff fill this in: a checklist, or a survey with an assignee and no respondent.
+     */
     public function isInternal(): bool
     {
-        return $this->assigned_to_id !== null && empty($this->respondent_email);
+        return $this->isChecklist() || ($this->assigned_to_id !== null && empty($this->respondent_email));
+    }
+
+    /**
+     * Scope a query to the surveys that are not isInternal(), which a vendor may answer.
+     */
+    public function scopeExternal(Builder $query): Builder
+    {
+        return $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)
+            ->where(fn (Builder $query) => $query->whereNull('assigned_to_id')->orWhere('respondent_email', '!=', ''));
     }
 
     /**

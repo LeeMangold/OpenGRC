@@ -1004,6 +1004,79 @@ class VendorSurveyAccessTest extends TestCase
         $this->get($internal->getPublicUrl())->assertForbidden();
     }
 
+    /**
+     * Checklists are for staff, whatever vendor, respondent or assignee they name.
+     */
+    public function test_vendor_cannot_reach_a_checklist(): void
+    {
+        $outside = Vendor::factory()->create()->id;
+        $checklist = ['type' => SurveyType::INTERNAL_CHECKLIST];
+        $surveys = [
+            $this->survey([...$checklist, 'respondent_email' => null]),
+            $this->survey($checklist),
+            $this->survey([...$checklist, 'vendor_id' => $outside]),
+            $this->survey([...$checklist, 'vendor_id' => $outside, 'assigned_to_id' => User::factory()->create()->id]),
+        ];
+        $member = $this->vendorUser(['email_verified_at' => now()]);
+        $this->assertSame([], $member->respondentSurveyIds());
+
+        foreach ($surveys as $survey) {
+            $this->flushSession();
+            $this->actingAs($member, 'vendor');
+            $this->assertSurveyIsVisible($survey, false);
+            $this->startNewProcess();
+            $this->get($this->accessUrl($survey))->assertRedirect(route('filament.vendor.auth.login'));
+
+            Auth::guard('vendor')->logout();
+            $this->get($survey->getPublicUrl())->assertForbidden();
+
+            // The same record as a survey is theirs.
+            $survey->update(['type' => SurveyType::VENDOR_ASSESSMENT]);
+            $this->actingAs($member, 'vendor');
+            $this->assertSurveyIsVisible($survey, true);
+        }
+    }
+
+    #[DataProvider('respondActions')]
+    public function test_an_open_page_does_not_answer_a_checklist(string $method): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('vendor'));
+        $survey = $this->survey();
+        $question = $survey->template->questions()->create(['question_text' => 'Do you encrypt backups?', 'question_type' => QuestionType::TEXT]);
+        $this->actingAs($this->vendorUser(), 'vendor');
+        $page = Livewire::test(RespondToSurvey::class, ['record' => $survey->id])->assertOk()->set('data.question_'.$question->id, 'Yes');
+
+        $survey->update(['type' => SurveyType::INTERNAL_CHECKLIST]);
+
+        $page->call($method)->assertForbidden();
+        $this->assertSame([SurveyStatus::SENT, 0], [$survey->fresh()->status, $survey->answers()->count()]);
+    }
+
+    #[DataProvider('actions')]
+    public function test_link_access_does_not_open_a_checklist(string $method): void
+    {
+        $survey = $this->survey();
+        $this->accountFor($method);
+        $this->openLink($survey);
+        $page = $this->fillAction($this->page($survey), $method);
+
+        $survey->update(['type' => SurveyType::INTERNAL_CHECKLIST]);
+
+        $page->call($method)->assertForbidden();
+        $this->assertNothingHappened($method);
+    }
+
+    public function test_the_respondent_of_a_checklist_does_not_reserve_the_address(): void
+    {
+        $this->survey(['vendor_id' => Vendor::factory()->create()->id, 'respondent_email' => 'staff@other.example', 'type' => SurveyType::INTERNAL_CHECKLIST]);
+        $survey = $this->survey(['respondent_email' => null]);
+        $this->openLink($survey);
+
+        $page = $this->fillAction($this->page($survey)->call('switchToRegister'), 'register', 'staff@other.example')->call('register');
+
+        $this->assertRespondUrl($page, $survey);
+    }
+
     #[DataProvider('respondActions')]
     public function test_an_open_page_stops_working_when_the_survey_is_deleted(string $method): void
     {

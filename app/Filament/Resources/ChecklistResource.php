@@ -28,7 +28,6 @@ use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -129,8 +128,6 @@ class ChecklistResource extends Resource
                             ->options(SurveyStatus::class)
                             ->default(SurveyStatus::DRAFT)
                             ->required(),
-                        Hidden::make('type')
-                            ->default(SurveyType::INTERNAL_CHECKLIST),
                         RichEditor::make('description')
                             ->label(__('checklist.checklist.form.description.label'))
                             ->helperText(__('checklist.checklist.form.description.helper'))
@@ -158,8 +155,6 @@ class ChecklistResource extends Resource
                             ->label(__('checklist.checklist.form.due_date.label'))
                             ->native(false),
                     ]),
-                Hidden::make('created_by_id')
-                    ->default(fn () => auth()->id()),
             ]);
     }
 
