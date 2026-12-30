@@ -90,19 +90,19 @@ class AssetResource extends Resource
 
                         Select::make('asset_type_id')
                             ->label('Asset Type')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-type')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-type', $record?->getOriginal('asset_type_id')))
                             ->searchable()
                             ->required(),
 
                         Select::make('status_id')
                             ->label('Status')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-status')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-status', $record?->getOriginal('status_id')))
                             ->searchable()
                             ->required(),
 
                         Select::make('category_id')
                             ->label('Category')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-category')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-category', $record?->getOriginal('category_id')))
                             ->searchable(),
                     ])
                     ->columns(2),
@@ -203,12 +203,12 @@ class AssetResource extends Resource
 
                         Select::make('location_id')
                             ->label('Location')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-location')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-location', $record?->getOriginal('location_id')))
                             ->searchable(),
 
                         Select::make('department_id')
                             ->label('Department')
-                            ->options(fn () => Taxonomy::where('slug', 'department')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('department', $record?->getOriginal('department_id')))
                             ->searchable(),
 
                         TextInput::make('cloud_provider')
@@ -241,7 +241,7 @@ class AssetResource extends Resource
 
                         Select::make('supplier_id')
                             ->label('Supplier')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-supplier')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-supplier', $record?->getOriginal('supplier_id')))
                             ->searchable(),
 
                         TextInput::make('invoice_number')
@@ -385,7 +385,7 @@ class AssetResource extends Resource
 
                         Select::make('condition_id')
                             ->label('Condition')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-condition')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-condition', $record?->getOriginal('condition_id')))
                             ->searchable(),
 
                         Textarea::make('maintenance_notes')
@@ -427,7 +427,7 @@ class AssetResource extends Resource
                     ])
                     ->columns(2)
                     ->collapsible()
-                    ->visible(fn (Get $get) => Taxonomy::find($get('asset_type_id'))?->name === 'Software License'),
+                    ->visible(fn (Get $get) => Taxonomy::withTrashed()->find($get('asset_type_id'))?->name === 'Software License'),
 
                 // Security & Compliance Section
                 Section::make('Security & Compliance')
@@ -446,22 +446,22 @@ class AssetResource extends Resource
 
                         Select::make('compliance_status_id')
                             ->label('Compliance Status')
-                            ->options(fn () => Taxonomy::where('slug', 'compliance-status')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('compliance-status', $record?->getOriginal('compliance_status_id')))
                             ->searchable(),
 
                         Select::make('data_classification_id')
                             ->label('Data Classification')
-                            ->options(fn () => Taxonomy::where('slug', 'data-classification')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('data-classification', $record?->getOriginal('data_classification_id')))
                             ->searchable(),
 
                         Select::make('asset_exposure_id')
                             ->label('Asset Exposure')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-exposure')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-exposure', $record?->getOriginal('asset_exposure_id')))
                             ->searchable(),
 
                         Select::make('asset_criticality_id')
                             ->label('Asset Criticality')
-                            ->options(fn () => Taxonomy::where('slug', 'asset-criticality')->first()?->children()->pluck('name', 'id') ?? collect())
+                            ->options(fn (?Asset $record): array => self::termOptions('asset-criticality', $record?->getOriginal('asset_criticality_id')))
                             ->searchable(),
 
                         TextInput::make('endpoint_agent_id')
@@ -477,7 +477,7 @@ class AssetResource extends Resource
                     ->schema([
                         Select::make('parent_asset_id')
                             ->label('Parent Asset')
-                            ->options(fn () => Asset::pluck('name', 'id'))
+                            ->options(fn (?Asset $record): array => self::parentOptions($record))
                             ->searchable(),
 
                         TextInput::make('alternative_name')
@@ -1569,6 +1569,35 @@ class AssetResource extends Resource
                     ->columns(3)
                     ->collapsed(),
             ]);
+    }
+
+    /**
+     * The terms of a taxonomy, with the stored one also when it is in the trash.
+     *
+     * @return array<int, string>
+     */
+    private static function termOptions(string $slug, ?int $storedId): array
+    {
+        $options = Taxonomy::where('slug', $slug)->first()?->children()->pluck('name', 'id')->all() ?? [];
+        $deleted = Taxonomy::onlyTrashed()->find($storedId);
+
+        return $deleted ? $options + [$deleted->id => "{$deleted->name} (Deleted)"] : $options;
+    }
+
+    /**
+     * The assets that can be the parent of an asset, with the stored one also when it is in the trash.
+     *
+     * @return array<int, string>
+     */
+    private static function parentOptions(?Asset $asset): array
+    {
+        return Asset::withTrashed()
+            ->select(['id', 'name', 'deleted_at'])
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhere('id', $asset?->getOriginal('parent_asset_id')))
+            ->when($asset, fn (Builder $query) => $query->whereKeyNot($asset))
+            ->get()
+            ->mapWithKeys(fn (Asset $parent): array => [$parent->id => $parent->name.($parent->trashed() ? ' (Deleted)' : '')])
+            ->all();
     }
 
     public static function getRelations(): array

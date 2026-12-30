@@ -28,6 +28,7 @@ use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Closure;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +44,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Support\ActionCase;
@@ -1064,5 +1066,35 @@ class AuditActionAuthorizationTest extends TestCase
                 : ['ownerRecord' => $response->dataRequest->audit, 'pageClass' => ViewAudit::class],
             $action === 'reassign' ? ['new_assignee_id' => $assignee->id, 'send_notification' => false] : [],
         );
+    }
+
+    #[Test]
+    public function an_audit_whose_report_fails_is_not_completed_in_part(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        foreach (['List Audits', 'Read Audits', 'Update Audits'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $manager = User::factory()->create()->givePermissionTo(['List Audits', 'Read Audits', 'Update Audits']);
+        $audit = Audit::factory()->inProgress()->create(['manager_id' => $manager->id]);
+        $control = Control::factory()->create(['effectiveness' => Effectiveness::UNKNOWN, 'applicability' => Applicability::UNKNOWN]);
+        $item = AuditItem::factory()->for($audit)->create([
+            'auditable_type' => Control::class, 'auditable_id' => $control->id, 'status' => WorkflowStatus::INPROGRESS,
+            'effectiveness' => Effectiveness::EFFECTIVE, 'applicability' => Applicability::APPLICABLE,
+        ]);
+        Pdf::shouldReceive('loadView')->once()->andThrow(new RuntimeException('No memory left for the report'));
+        $page = Livewire::actingAs($manager)->test(ViewAudit::class, ['record' => $audit->id])->assertOk();
+
+        try {
+            $page->callAction('complete_audit');
+            $this->fail('The report was made.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('No memory left for the report', $exception->getMessage());
+        }
+
+        $this->assertSame(WorkflowStatus::INPROGRESS, $audit->fresh()->status);
+        $this->assertSame(WorkflowStatus::INPROGRESS, $item->fresh()->status);
+        $this->assertSame(Effectiveness::UNKNOWN, $control->fresh()->effectiveness);
+        $this->assertSame(Applicability::UNKNOWN->value, $control->fresh()->applicability);
     }
 }

@@ -66,6 +66,7 @@ use Database\Seeders\AssetTaxonomySeeder;
 use DateTimeInterface;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -280,6 +281,81 @@ class FieldLimitsTest extends TestCase
 
         $this->assertSame([$taken->id, $edited->id], Asset::pluck('id')->all());
         $this->assertSame($edited->getAttributes(), $edited->fresh()->getAttributes());
+    }
+
+    #[Test]
+    public function an_asset_keeps_its_parent_and_terms_after_they_are_deleted(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $terms = [
+            'asset_type_id' => 'asset-type', 'status_id' => 'asset-status', 'category_id' => 'asset-category', 'location_id' => 'asset-location',
+            'department_id' => 'department', 'supplier_id' => 'asset-supplier', 'condition_id' => 'asset-condition',
+            'compliance_status_id' => 'compliance-status', 'data_classification_id' => 'data-classification',
+            'asset_exposure_id' => 'asset-exposure', 'asset_criticality_id' => 'asset-criticality',
+        ];
+        $asset = $this->asset([]);
+        $deleted = fn (string $name): array => array_map(function (string $slug) use ($name): int {
+            $term = Taxonomy::firstOrCreate(['slug' => $slug], ['name' => $slug, 'type' => $slug])->children()->create(['name' => $name, 'type' => $slug]);
+            $term->delete();
+
+            return $term->id;
+        }, $terms);
+        $parent = Asset::create([...$asset, 'asset_tag' => 'PARENT', 'name' => 'Rack']);
+        $other = Asset::create([...$asset, 'asset_tag' => 'OTHER', 'name' => 'Shelf']);
+        $stored = [...$deleted('Used'), 'parent_asset_id' => $parent->id];
+        $refused = [...$deleted('Unused'), 'parent_asset_id' => $other->id];
+        $edited = Asset::create([...$asset, ...$stored]);
+        $parent->delete();
+        $other->delete();
+
+        $page = Livewire::test(EditAsset::class, ['record' => $edited->id])->assertOk();
+
+        foreach (array_keys($stored) as $field) {
+            $label = $field === 'parent_asset_id' ? 'Rack (Deleted)' : 'Used (Deleted)';
+            $page->assertFormFieldExists($field, function (Select $select) use ($label, $stored, $refused, $field): bool {
+                $options = $select->getOptions();
+                $this->assertSame($label, $options[$stored[$field]] ?? null, $field);
+                $this->assertArrayNotHasKey($refused[$field], $options, $field);
+
+                return true;
+            });
+        }
+
+        $page->fillForm(['name' => 'Renamed'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['name' => 'Renamed', ...$stored], $edited->fresh()->only(['name', ...array_keys($stored)]));
+
+        // Another deleted one stays refused, and one that is no longer used cannot be chosen again.
+        $page->fillForm($refused)->call('save')->assertHasFormErrors(array_fill_keys(array_keys($refused), 'in'));
+        $this->assertSame($stored, $edited->fresh()->only(array_keys($stored)));
+        $page->fillForm([...$stored, 'parent_asset_id' => null])->call('save')->assertHasNoFormErrors();
+        $page->fillForm(['parent_asset_id' => $parent->id])->call('save')->assertHasFormErrors(['parent_asset_id' => 'in']);
+    }
+
+    #[Test]
+    public function the_license_of_an_asset_of_a_deleted_type_can_be_edited(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+        Taxonomy::findOrFail($asset->asset_type_id)->delete();
+
+        Livewire::test(EditAsset::class, ['record' => $asset->id])->fillForm(['license_seats' => 7])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(7, $asset->fresh()->license_seats);
+    }
+
+    #[Test]
+    public function an_asset_cannot_be_its_own_parent(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+        $parent = Asset::create($this->asset(['asset_tag' => 'PARENT']));
+
+        $page = Livewire::test(EditAsset::class, ['record' => $asset->id]);
+        $page->fillForm(['parent_asset_id' => $asset->id])->call('save')->assertHasFormErrors(['parent_asset_id' => 'in']);
+        $this->assertNull($asset->fresh()->parent_asset_id);
+
+        $page->fillForm(['parent_asset_id' => $parent->id])->call('save')->assertHasNoFormErrors();
+        $this->assertSame($parent->id, $asset->fresh()->parent_asset_id);
     }
 
     /** @return array<string, string> The type of every column of an asset. */
