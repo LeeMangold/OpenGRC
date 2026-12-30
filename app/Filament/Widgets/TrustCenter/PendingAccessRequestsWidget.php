@@ -7,6 +7,7 @@ use App\Filament\Resources\TrustCenterAccessRequestResource;
 use App\Mail\TrustCenterAccessApprovedMail;
 use App\Mail\TrustCenterAccessRejectedMail;
 use App\Models\TrustCenterAccessRequest;
+use App\Services\MailFailure;
 use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
@@ -93,6 +94,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title(__('Approved but email failed'))
+                                ->body(__('The access was approved.').' '.MailFailure::report($e, __('Please copy the access link from the request and send it yourself, or ask an administrator to check the mail settings.')))
                                 ->warning()
                                 ->send();
                         }
@@ -122,6 +124,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title(__('Rejected but email failed'))
+                                ->body(__('The request was rejected.').' '.MailFailure::report($e, __('Please inform the requester yourself, or ask an administrator to check the mail settings.')))
                                 ->warning()
                                 ->send();
                         }
@@ -179,6 +182,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                                 try {
                                     Mail::send(new TrustCenterAccessApprovedMail($record));
                                 } catch (Exception $e) {
+                                    report($e);
                                     $emailFailed++;
                                 }
                             }
@@ -228,6 +232,7 @@ class PendingAccessRequestsWidget extends BaseWidget
                                 try {
                                     Mail::send(new TrustCenterAccessRejectedMail($record));
                                 } catch (Exception $e) {
+                                    report($e);
                                     $emailFailed++;
                                 }
                             }

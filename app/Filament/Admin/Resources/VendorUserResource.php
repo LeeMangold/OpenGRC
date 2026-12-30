@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\VendorUserResource\Pages\ViewVendorUser;
 use App\Mail\VendorInvitationMail;
 use App\Mail\VendorMagicLinkMail;
 use App\Models\VendorUser;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -191,15 +192,16 @@ class VendorUserResource extends Resource
                         ->requiresConfirmation()
                         ->action(function ($records) {
                             $count = 0;
+                            $failed = 0;
                             foreach ($records as $record) {
                                 if (! $record->hasPassword()) {
-                                    static::resendInvitation($record, false);
-                                    $count++;
+                                    static::resendInvitation($record, false) ? $count++ : $failed++;
                                 }
                             }
                             Notification::make()
                                 ->title("Sent {$count} invitation(s)")
-                                ->success()
+                                ->body($failed === 0 ? null : "{$failed} invitation(s) could not be sent. Please try again, or ask an administrator to check the mail settings.")
+                                ->status($failed === 0 ? 'success' : 'warning')
                                 ->send();
                         }),
                 ]),
@@ -229,7 +231,10 @@ class VendorUserResource extends Resource
             ]);
     }
 
-    public static function resendInvitation(VendorUser $record, bool $notify = true): void
+    /**
+     * @return bool whether the invitation was sent
+     */
+    public static function resendInvitation(VendorUser $record, bool $notify = true): bool
     {
         try {
             Mail::send(new VendorInvitationMail($record));
@@ -240,14 +245,20 @@ class VendorUserResource extends Resource
                     ->success()
                     ->send();
             }
+
+            return true;
         } catch (Exception $e) {
+            $explanation = MailFailure::report($e, 'Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.');
+
             if ($notify) {
                 Notification::make()
                     ->title('Failed to send invitation')
-                    ->body($e->getMessage())
+                    ->body($explanation)
                     ->danger()
                     ->send();
             }
+
+            return false;
         }
     }
 
@@ -263,7 +274,7 @@ class VendorUserResource extends Resource
         } catch (Exception $e) {
             Notification::make()
                 ->title('Failed to send magic link')
-                ->body($e->getMessage())
+                ->body(MailFailure::report($e))
                 ->danger()
                 ->send();
         }
@@ -291,7 +302,7 @@ class VendorUserResource extends Resource
         } catch (Exception $e) {
             Notification::make()
                 ->title('Failed to send password reset')
-                ->body($e->getMessage())
+                ->body(MailFailure::report($e))
                 ->danger()
                 ->send();
         }

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\VendorResource\RelationManagers;
 use App\Mail\VendorInvitationMail;
 use App\Mail\VendorMagicLinkMail;
 use App\Models\VendorUser;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -94,7 +95,7 @@ class VendorUsersRelationManager extends RelationManager
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title('User created but email failed')
-                                ->body($e->getMessage())
+                                ->body(__('The user was created.').' '.MailFailure::report($e, __('Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.')))
                                 ->warning()
                                 ->send();
                         }
@@ -120,7 +121,7 @@ class VendorUsersRelationManager extends RelationManager
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title('Failed to send invitation')
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }
@@ -142,7 +143,7 @@ class VendorUsersRelationManager extends RelationManager
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title('Failed to send magic link')
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }

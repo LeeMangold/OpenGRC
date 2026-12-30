@@ -8,6 +8,7 @@ use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
+use App\Services\MailFailure;
 use App\Services\VendorAssessmentService;
 use App\Support\ColumnRange;
 use Exception;
@@ -148,7 +149,7 @@ class SurveysRelationManager extends RelationManager
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title(__('Failed to Send Survey'))
-                                ->body($e->getMessage())
+                                ->body(MailFailure::report($e))
                                 ->danger()
                                 ->send();
                         }

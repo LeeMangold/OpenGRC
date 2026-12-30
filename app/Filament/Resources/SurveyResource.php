@@ -15,6 +15,7 @@ use App\Filament\Resources\SurveyResource\RelationManagers\AnswersRelationManage
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
+use App\Services\MailFailure;
 use App\Services\VendorRiskScoringService;
 use App\Support\ColumnRange;
 use Exception;
@@ -335,7 +336,7 @@ class SurveyResource extends Resource
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('Survey Sent'))
-                                    ->body(__('Survey marked as sent but email notification failed: ').$e->getMessage())
+                                    ->body(__('The survey was marked as sent.').' '.MailFailure::report($e, __('Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.')))
                                     ->warning()
                                     ->send();
                             }
@@ -362,7 +363,7 @@ class SurveyResource extends Resource
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }

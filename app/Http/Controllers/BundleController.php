@@ -12,7 +12,8 @@ use BackedEnum;
 use Exception;
 use Filament\Notifications\Notification;
 use Http;
-use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\HttpClientException;
+use JsonException;
 
 class BundleController extends Controller
 {
@@ -41,6 +42,10 @@ class BundleController extends Controller
             ])->get($repo)->throw();
             $bundles = json_decode($response->body());
 
+            if (! is_array($bundles)) {
+                throw new JsonException('The repository did not send a list of bundles: '.$repo);
+            }
+
             foreach ($bundles as $bundle) {
                 Bundle::updateOrCreate(
                     ['code' => $bundle->code],
@@ -56,20 +61,20 @@ class BundleController extends Controller
                 );
             }
 
-        } catch (RequestException $e) {
-            // Catch exceptions such as 4xx/5xx HTTP status codes or connection issues
-            Notification::make()
-                ->title('Error Updating Repository')
-                ->body($e->getMessage())
-                ->color('danger')
-                ->send();
         } catch (Exception $e) {
-            // Catch any other potential exceptions
+            report($e);
+
             Notification::make()
                 ->title('Error Updating Repository')
-                ->body($e->getMessage())
+                ->body(match (true) {
+                    $e instanceof HttpClientException => 'The repository could not be reached or refused the request, so the list of bundles was not updated. Please check the repository address in the settings, and try again.',
+                    $e instanceof JsonException => 'The repository did not send a valid list of bundles, so nothing was updated. Please check the repository address in the settings, and try again.',
+                    default => 'Not all bundles of the list could be saved. The error was logged for an administrator.',
+                })
                 ->color('danger')
                 ->send();
+
+            return;
         }
 
         Notification::make()
@@ -91,14 +96,14 @@ class BundleController extends Controller
             $bundle_content = json_decode($body, true);
 
             // Debug: Check if JSON parsing failed
-            if ($bundle_content === null) {
+            if (! is_array($bundle_content)) {
                 \Log::error('JSON decode failed', [
                     'url' => $bundle->repo_url,
                     'status' => $response->status(),
                     'content_type' => $response->header('Content-Type'),
                     'body_preview' => substr($response->body(), 0, 500),
                 ]);
-                throw new Exception('Failed to decode JSON response from: '.$bundle->repo_url);
+                throw new JsonException('Failed to decode JSON response from: '.$bundle->repo_url);
             }
 
             // Validate required fields exist
@@ -107,7 +112,7 @@ class BundleController extends Controller
                     'url' => $bundle->repo_url,
                     'keys' => array_keys($bundle_content),
                 ]);
-                throw new Exception('Bundle JSON is missing required fields (code or controls)');
+                throw new JsonException('Bundle JSON is missing required fields (code or controls)');
             }
 
             $standard = Standard::updateOrCreate(
@@ -142,8 +147,9 @@ class BundleController extends Controller
 
             $bundle->update(['status' => 'imported']);
 
-        } catch (RequestException $e) {
+        } catch (HttpClientException $e) {
             // Catch exceptions such as 4xx/5xx HTTP status codes or connection issues
+            report($e);
             \Log::error('Bundle download failed', [
                 'bundle' => $bundle->code,
                 'url' => $bundle->repo_url,
@@ -152,13 +158,14 @@ class BundleController extends Controller
 
             Notification::make()
                 ->title('Bundle Import Failed')
-                ->body('Download failed: '.$e->getMessage())
+                ->body('The bundle could not be downloaded, so nothing was imported. Please check that this server can reach the repository, and try again.')
                 ->color('danger')
                 ->send();
 
             return;
         } catch (Exception $e) {
             // Catch any other potential exceptions
+            report($e);
             \Log::error('Bundle import error', [
                 'bundle' => $bundle->code,
                 'url' => $bundle->repo_url,
@@ -168,7 +175,9 @@ class BundleController extends Controller
 
             Notification::make()
                 ->title('Bundle Import Failed')
-                ->body('An unexpected error occurred: '.$e->getMessage())
+                ->body($e instanceof JsonException
+                    ? 'The downloaded file is not a valid bundle, so nothing was imported. Please ask whoever maintains the repository to check it.'
+                    : 'The bundle was not fully imported. The error was logged for an administrator. You can import the bundle again.')
                 ->color('danger')
                 ->send();
 

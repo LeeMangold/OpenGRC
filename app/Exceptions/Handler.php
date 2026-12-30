@@ -4,6 +4,7 @@ namespace App\Exceptions;
 
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class Handler extends ExceptionHandler
@@ -33,8 +34,11 @@ class Handler extends ExceptionHandler
             if ($request->is('survey/*') && $request->expectsJson()) {
                 $status = method_exists($e, 'getStatusCode') ? $e->getStatusCode() : 500;
 
+                // The text of any other exception can hold a query or a path.
+                $message = $e instanceof HttpExceptionInterface || config('app.debug') ? $e->getMessage() : '';
+
                 return response()->json([
-                    'error' => $e->getMessage() ?: 'An error occurred',
+                    'error' => $message ?: 'An error occurred',
                 ], $status);
             }
         });

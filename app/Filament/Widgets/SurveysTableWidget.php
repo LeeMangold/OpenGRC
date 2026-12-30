@@ -7,6 +7,7 @@ use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -135,21 +136,23 @@ class SurveysTableWidget extends BaseWidget
                         ->action(function (Survey $record) {
                             try {
                                 Mail::send(new SurveyInvitationMail($record));
-
-                                $record->update(['status' => SurveyStatus::SENT]);
-
-                                Notification::make()
-                                    ->title(__('survey.survey.notifications.invitation_sent.title'))
-                                    ->body(__('survey.survey.notifications.invitation_sent.body', ['email' => $record->respondent_email]))
-                                    ->success()
-                                    ->send();
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
+
+                                return;
                             }
+
+                            $record->update(['status' => SurveyStatus::SENT]);
+
+                            Notification::make()
+                                ->title(__('survey.survey.notifications.invitation_sent.title'))
+                                ->body(__('survey.survey.notifications.invitation_sent.body', ['email' => $record->respondent_email]))
+                                ->success()
+                                ->send();
                         })
                         ->visible(fn (Survey $record): bool => ! empty($record->respondent_email) && $record->status === SurveyStatus::DRAFT),
                     Action::make('resend_invitation')
@@ -173,7 +176,7 @@ class SurveysTableWidget extends BaseWidget
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }
