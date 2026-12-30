@@ -53,7 +53,10 @@ class DataImportFilePathTest extends TestCase
         Storage::fake('private');
 
         $this->importer = User::factory()->create();
-        $this->importer->givePermissionTo(Permission::findOrCreate('Import Data', 'web'));
+        // The attachments in these tests are of audits that the importer manages.
+        foreach (['Import Data', 'Create FileAttachments', 'Update FileAttachments'] as $permission) {
+            $this->importer->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->actingAs($this->importer);
     }
@@ -115,13 +118,18 @@ class DataImportFilePathTest extends TestCase
         $this->assertFalse($result['rolled_back']);
     }
 
+    protected function ownAudit(): Audit
+    {
+        return Audit::factory()->create(['manager_id' => $this->importer->id]);
+    }
+
     protected function attachment(string $path, ?Audit $audit = null): FileAttachment
     {
         return FileAttachment::create([
             'description' => 'Evidence',
             'file_name' => basename($path),
             'file_path' => $path,
-            'audit_id' => ($audit ?? Audit::factory()->create())->id,
+            'audit_id' => ($audit ?? $this->ownAudit())->id,
         ]);
     }
 
@@ -145,7 +153,7 @@ class DataImportFilePathTest extends TestCase
     protected function newRow(string $entity, string $path): array
     {
         return match ($entity) {
-            'file_attachments' => ['audit_id' => Audit::factory()->create()->id, 'description' => 'New', 'file_name' => 'x', 'file_path' => $path],
+            'file_attachments' => ['audit_id' => $this->ownAudit()->id, 'description' => 'New', 'file_name' => 'x', 'file_path' => $path],
             'vendor_documents' => ['vendor_id' => Vendor::factory()->create()->id, 'document_type' => 'other', 'name' => 'New', 'status' => 'pending', 'file_name' => 'x', 'file_path' => $path],
             'policies' => ['code' => 'NEW-1', 'name' => 'New', 'document_type' => 'policy', 'document_path' => $path],
             'vendors' => ['name' => 'New', 'vendor_manager_id' => $this->importer->id, 'status' => 'Accepted', 'risk_rating' => 'Low', 'logo' => $path],
@@ -197,7 +205,7 @@ class DataImportFilePathTest extends TestCase
     #[Test]
     public function audit_exports_and_reports_cannot_be_newly_named(): void
     {
-        $audit = Audit::factory()->create();
+        $audit = $this->ownAudit();
         $export = $this->attachment("exports/audit_{$audit->id}/evidence.zip", $audit);
 
         foreach (["exports/audit_{$audit->id}/other.zip", "audit_reports/AuditReport-{$audit->id}.pdf"] as $path) {

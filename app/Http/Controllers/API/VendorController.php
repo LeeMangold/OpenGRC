@@ -19,7 +19,7 @@ class VendorController extends BaseApiController
 
     protected array $searchableFields = ['name', 'description', 'contact_name', 'contact_email'];
 
-    protected array $sortableFields = ['id', 'name', 'risk_level', 'created_at', 'updated_at'];
+    protected array $sortableFields = ['id', 'name', 'risk_rating', 'risk_score', 'created_at', 'updated_at'];
 
     protected function validateStore(Request $request): array
     {

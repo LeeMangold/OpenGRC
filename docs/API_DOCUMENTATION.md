@@ -64,9 +64,11 @@ GET /api/standards?per_page=25&page=2
 
 ### Searching
 
-Search across searchable fields:
+Search across the searchable fields of the resource:
 
 - `search` - Search term to filter results
+
+A field of a related record, such as `standard.name`, only counts for a caller who may list that type of record.
 
 Example:
 ```bash
@@ -75,7 +77,7 @@ GET /api/controls?search=encryption
 
 ### Sorting
 
-Sort results by any sortable field:
+Sort results by one of the sortable fields of the resource. Any other name is ignored.
 
 - `sort` - Field name to sort by
 - `direction` - Sort direction (`asc` or `desc`)
@@ -107,6 +109,8 @@ GET /api/controls/1?with=standard,implementations
 - `POST /api/users/{id}/restore` - Restore a soft-deleted user
 
 **Searchable Fields:** `name`, `email`
+
+**Sortable Fields:** `id`, `name`, `email`, `created_at`, `updated_at`, `last_activity`
 
 **Relations:** `roles`, `permissions`, `managedPrograms`
 
@@ -152,7 +156,9 @@ GET /api/controls/1?with=standard,implementations
 - `DELETE /api/standards/{id}` - Delete a standard
 - `POST /api/standards/{id}/restore` - Restore a soft-deleted standard
 
-**Searchable Fields:** `code`, `title`, `description`
+**Searchable Fields:** `code`, `name`, `description`
+
+**Sortable Fields:** `id`, `code`, `name`, `status`, `created_at`, `updated_at`
 
 **Relations:** `controls`, `programs`
 
@@ -167,7 +173,9 @@ GET /api/controls/1?with=standard,implementations
 - `DELETE /api/controls/{id}` - Delete a control
 - `POST /api/controls/{id}/restore` - Restore a soft-deleted control
 
-**Searchable Fields:** `identifier`, `title`, `description`, `standard.code`, `standard.title`
+**Searchable Fields:** `code`, `title`, `description`, `standard.code`, `standard.name`
+
+**Sortable Fields:** `id`, `code`, `title`, `effectiveness`, `created_at`, `updated_at`
 
 **Relations:** `standard`, `implementations`, `controlOwner`
 
@@ -184,6 +192,8 @@ GET /api/controls/1?with=standard,implementations
 
 **Searchable Fields:** `title`, `details`, `notes`
 
+**Sortable Fields:** `id`, `title`, `status`, `effectiveness`, `created_at`, `updated_at`
+
 **Relations:** `controls`, `risks`, `assets`, `implementationOwner`
 
 ### Audits
@@ -198,6 +208,8 @@ GET /api/controls/1?with=standard,implementations
 - `POST /api/audits/{id}/restore` - Restore a soft-deleted audit
 
 **Searchable Fields:** `title`, `description`, `audit_type`
+
+**Sortable Fields:** `id`, `title`, `audit_type`, `status`, `start_date`, `end_date`, `created_at`, `updated_at`
 
 **Relations:** `manager`, `standard`, `auditItems`
 
@@ -217,6 +229,8 @@ GET /api/controls/1?with=standard,implementations
 - `DELETE /api/audit-items/{id}` - Delete an audit item
 
 **Searchable Fields:** `auditor_notes`
+
+**Sortable Fields:** `id`, `status`, `effectiveness`, `created_at`, `updated_at`
 
 **Writable Fields:** `audit_id`, `auditable_type`, `auditable_id`, `user_id`, `status`, `effectiveness`, `applicability`, `auditor_notes`
 
@@ -242,6 +256,8 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Searchable Fields:** `name`, `description`
 
+**Sortable Fields:** `id`, `name`, `created_at`, `updated_at`
+
 **Relations:** `programManager`, `standards`, `controls`
 
 ### Risks
@@ -255,7 +271,9 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `DELETE /api/risks/{id}` - Delete a risk
 - `POST /api/risks/{id}/restore` - Restore a soft-deleted risk
 
-**Searchable Fields:** `title`, `description`, `mitigation`
+**Searchable Fields:** `code`, `name`, `description`
+
+**Sortable Fields:** `id`, `code`, `name`, `status`, `inherent_likelihood`, `inherent_impact`, `inherent_risk`, `residual_likelihood`, `residual_impact`, `residual_risk`, `created_at`, `updated_at`
 
 **Relations:** `implementations`
 
@@ -272,6 +290,8 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Searchable Fields:** `name`, `description`, `contact_name`, `contact_email`
 
+**Sortable Fields:** `id`, `name`, `risk_rating`, `risk_score`, `created_at`, `updated_at`
+
 ### Applications
 
 **Base URL:** `/api/applications`
@@ -285,7 +305,9 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Searchable Fields:** `name`, `description`, `vendor.name`
 
-**Relations:** `vendor`, `applicationOwner`
+**Sortable Fields:** `id`, `name`, `created_at`, `updated_at`
+
+**Relations:** `vendor`, `owner`
 
 ### Assets
 
@@ -298,9 +320,11 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `DELETE /api/assets/{id}` - Delete an asset
 - `POST /api/assets/{id}/restore` - Restore a soft-deleted asset
 
-**Searchable Fields:** `name`, `description`, `asset_tag`
+**Searchable Fields:** `name`, `asset_tag`, `serial_number`, `notes`
 
-**Relations:** `assetOwner`, `implementations`
+**Sortable Fields:** `id`, `name`, `asset_type_id`, `created_at`, `updated_at`
+
+**Relations:** `assignedToUser`, `implementations`
 
 ### Data Requests
 
@@ -313,6 +337,8 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 - `DELETE /api/data-requests/{id}` - Delete a data request
 
 **Searchable Fields:** `details`, `code`
+
+**Sortable Fields:** `id`, `code`, `status`, `created_at`, `updated_at`
 
 **Writable Fields:**
 - `audit_id` - required, unless `audit_item_id` is given
@@ -342,6 +368,8 @@ Creating a request does not ask anyone for a response. Create a data request res
 
 **Searchable Fields:** `response`
 
+**Sortable Fields:** `id`, `status`, `due_at`, `created_at`, `updated_at`
+
 **Writable Fields:** `data_request_id` (on creation only), `requestee_id` (an active user), `response`, `status`, `due_at`
 
 Creating a response takes the right to update the data request. Who may change a response:
@@ -363,6 +391,8 @@ An acceptance is for what was accepted. When the text, an attachment or a linked
 - `DELETE /api/file-attachments/{id}` - Delete a file attachment
 
 **Searchable Fields:** `file_name`, `description`
+
+**Sortable Fields:** `id`, `file_name`, `created_at`, `updated_at`
 
 **Writable Fields:**
 - `file` - required, the upload itself, at most 10 MB
@@ -486,18 +516,16 @@ curl -X GET "https://your-domain.com/api/controls?search=encryption&per_page=10&
   -H "Accept: application/json"
 ```
 
-### Create a New Standard
+### Create a New Asset
 
 ```bash
-curl -X POST "https://your-domain.com/api/standards" \
+curl -X POST "https://your-domain.com/api/assets" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
-    "code": "NIST-800-53",
-    "title": "NIST Special Publication 800-53",
-    "description": "Security and Privacy Controls",
-    "status": "active"
+    "name": "Finance laptop",
+    "asset_tag": "LT-0042"
   }'
 ```
 
@@ -517,8 +545,8 @@ curl -X PUT "https://your-domain.com/api/implementations/5" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
-    "status": "implemented",
-    "effectiveness": "effective"
+    "status": "Implemented",
+    "effectiveness": "Effective"
   }'
 ```
 

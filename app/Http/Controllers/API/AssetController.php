@@ -17,9 +17,9 @@ class AssetController extends BaseApiController
 
     protected array $allowedWith = ['assignedToUser', 'implementations', 'risks'];
 
-    protected array $searchableFields = ['name', 'description', 'asset_tag'];
+    protected array $searchableFields = ['name', 'asset_tag', 'serial_number', 'notes'];
 
-    protected array $sortableFields = ['id', 'name', 'asset_type', 'created_at', 'updated_at'];
+    protected array $sortableFields = ['id', 'name', 'asset_type_id', 'created_at', 'updated_at'];
 
     protected function validateStore(Request $request): array
     {

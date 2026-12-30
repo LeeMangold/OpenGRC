@@ -2,6 +2,7 @@
 
 namespace Modules\DataManager\Services;
 
+use App\Services\AuditImportGuard;
 use App\Services\RecordOwnerImportGuard;
 use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
@@ -379,6 +380,7 @@ class ImportService
     {
         $record = $this->findRecord($modelClass, $data);
 
+        app(AuditImportGuard::class)->check($modelClass, $data, $record);
         app(RecordOwnerImportGuard::class)->check($data, $record);
         app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
 

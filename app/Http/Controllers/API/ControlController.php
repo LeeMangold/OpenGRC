@@ -17,9 +17,9 @@ class ControlController extends BaseApiController
 
     protected array $allowedWith = ['standard', 'implementations', 'controlOwner', 'policies', 'programs'];
 
-    protected array $searchableFields = ['identifier', 'title', 'description', 'standard.code', 'standard.title'];
+    protected array $searchableFields = ['code', 'title', 'description', 'standard.code', 'standard.name'];
 
-    protected array $sortableFields = ['id', 'identifier', 'title', 'status', 'effectiveness', 'created_at', 'updated_at'];
+    protected array $sortableFields = ['id', 'code', 'title', 'effectiveness', 'created_at', 'updated_at'];
 
     protected function validateStore(Request $request): array
     {

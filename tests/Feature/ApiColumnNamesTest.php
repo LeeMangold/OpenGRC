@@ -2,17 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\API\AssetController;
 use App\Http\Controllers\API\BaseApiController;
-use App\Http\Controllers\API\ChecklistController;
-use App\Http\Controllers\API\ControlController;
-use App\Http\Controllers\API\RiskController;
-use App\Http\Controllers\API\StandardController;
-use App\Http\Controllers\API\VendorController;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use Tests\TestCase;
@@ -23,18 +20,6 @@ use Tests\TestCase;
 class ApiColumnNamesTest extends TestCase
 {
     use RefreshDatabase;
-
-    /**
-     * Names that are wrong today. Remove an entry together with its fix.
-     */
-    private const KNOWN = [
-        AssetController::class => ['searchableFields' => ['description'], 'sortableFields' => ['asset_type']],
-        ChecklistController::class => ['sortableFields' => ['approved_at']],
-        ControlController::class => ['searchableFields' => ['identifier'], 'sortableFields' => ['identifier', 'status']],
-        RiskController::class => ['searchableFields' => ['title', 'mitigation'], 'sortableFields' => ['title', 'likelihood', 'impact', 'risk_level']],
-        StandardController::class => ['searchableFields' => ['title'], 'sortableFields' => ['title']],
-        VendorController::class => ['sortableFields' => ['risk_level']],
-    ];
 
     #[Test]
     public function every_field_the_api_searches_or_sorts_is_a_column(): void
@@ -53,41 +38,38 @@ class ApiColumnNamesTest extends TestCase
         foreach ($controllers as $class) {
             $controller = app($class);
             $read = fn (string $property): mixed => (new ReflectionProperty($class, $property))->getValue($controller);
-            $columns = Schema::getColumnListing((new ($read('modelClass')))->getTable());
+            $model = new ($read('modelClass'));
 
             foreach (['searchableFields', 'sortableFields'] as $list) {
-                // A dotted name is a column of a relation.
-                $fields = array_filter($read($list), fn (string $field): bool => ! str_contains($field, '.'));
+                foreach ($read($list) as $field) {
+                    // Only a search follows a dotted name to the column of a relation.
+                    $table = $list === 'searchableFields' ? $this->tableOf($model, $field) : $model->getTable();
 
-                if ($unknown = array_values(array_diff($fields, $columns))) {
-                    $wrong[$class][$list] = $unknown;
+                    if ($table === null || ! Schema::hasColumn($table, Str::afterLast($field, '.'))) {
+                        $wrong[] = class_basename($class)." $list: $field";
+                    }
                 }
             }
         }
 
-        $this->assertSame([], $this->names($wrong, self::KNOWN), 'Not a column of the table');
-        $this->assertSame([], $this->names(self::KNOWN, $wrong), 'Correct by now, remove it from KNOWN');
+        $this->assertSame([], $wrong, 'Not a column of the table');
     }
 
     /**
-     * What the first list has and the second has not.
-     *
-     * @param  array<class-string, array<string, list<string>>>  $list
-     * @param  array<class-string, array<string, list<string>>>  $other
-     * @return list<string>
+     * The table that a name such as "standard.name" ends in, or null when it has no such relation.
      */
-    private function names(array $list, array $other): array
+    private function tableOf(Model $model, string $field): ?string
     {
-        $names = [];
+        foreach (array_slice(explode('.', $field), 0, -1) as $name) {
+            $relation = method_exists($model, $name) ? $model->{$name}() : null;
 
-        foreach ($list as $class => $properties) {
-            foreach ($properties as $property => $fields) {
-                foreach (array_diff($fields, $other[$class][$property] ?? []) as $field) {
-                    $names[] = class_basename($class)." $property: $field";
-                }
+            if (! $relation instanceof Relation) {
+                return null;
             }
+
+            $model = $relation->getRelated();
         }
 
-        return $names;
+        return $model->getTable();
     }
 }

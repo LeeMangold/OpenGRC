@@ -15,9 +15,12 @@ class RiskController extends BaseApiController
 
     protected array $allowedWith = ['implementations', 'policies', 'programs', 'assets'];
 
-    protected array $searchableFields = ['title', 'description', 'mitigation'];
+    protected array $searchableFields = ['code', 'name', 'description'];
 
-    protected array $sortableFields = ['id', 'title', 'likelihood', 'impact', 'risk_level', 'created_at', 'updated_at'];
+    protected array $sortableFields = [
+        'id', 'code', 'name', 'status', 'inherent_likelihood', 'inherent_impact', 'inherent_risk',
+        'residual_likelihood', 'residual_impact', 'residual_risk', 'created_at', 'updated_at',
+    ];
 
     protected function validateStore(Request $request): array
     {

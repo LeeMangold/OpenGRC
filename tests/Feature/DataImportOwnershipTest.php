@@ -40,6 +40,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -125,6 +126,7 @@ class DataImportOwnershipTest extends TestCase
         $target = $make();
         $siblings = array_map(fn () => $make(), range(1, 11));
         $before = $target->fresh()->getAttributes();
+        $this->letTheImporterUpdate($target);
 
         $rows = array_map(fn (array $row): array => [...$row, $other => 'Changed'], $this->exported($entity, $target));
         $this->assertImported($this->import($entity, $rows), 12);
@@ -142,6 +144,27 @@ class DataImportOwnershipTest extends TestCase
         $this->assertFalse($result['rolled_back']);
         $this->assertSame($before, $target->fresh()->getAttributes());
         $this->assertSame('Changed again', $siblings[0]->fresh()->getAttribute($other));
+    }
+
+    /**
+     * Whoever may change a record of an audit still cannot move it, so the refusal in the test is
+     * about the owner and not about the audit team.
+     */
+    private function letTheImporterUpdate(Model $record): void
+    {
+        if (! in_array($record::class, [AuditItem::class, DataRequest::class, FileAttachment::class], true)) {
+            return;
+        }
+
+        if ($record->getAttribute('audit_id') === null) {
+            // An item without an audit has no team, so only a Super Admin changes it.
+            $this->importer->assignRole(Role::findOrCreate('Super Admin', 'web'));
+
+            return;
+        }
+
+        $this->importer->givePermissionTo(Permission::findByName('Update '.class_basename($record).'s', 'web'));
+        Audit::all()->each(fn (Audit $audit) => $audit->members()->attach($this->importer));
     }
 
     #[Test]
@@ -244,8 +267,9 @@ class DataImportOwnershipTest extends TestCase
     #[Test]
     public function two_audits_can_have_a_request_with_the_same_code(): void
     {
+        $this->importer->givePermissionTo(Permission::findByName('Create DataRequests', 'web'));
         $request = DataRequest::factory()->create(['code' => 'DR-1', 'details' => 'First']);
-        $audit = Audit::factory()->create();
+        $audit = Audit::factory()->create(['manager_id' => $this->importer->id]);
 
         $this->assertImported($this->import('data_requests', [[
             'code' => 'DR-1', 'audit_id' => $audit->id, 'details' => 'Second', 'status' => 'Pending',

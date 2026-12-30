@@ -28,7 +28,7 @@ class ChecklistController extends BaseApiController
 
     protected array $searchableFields = ['title', 'description', 'template.title'];
 
-    protected array $sortableFields = ['id', 'title', 'status', 'due_date', 'completed_at', 'approved_at', 'created_at', 'updated_at'];
+    protected array $sortableFields = ['id', 'title', 'status', 'due_date', 'completed_at', 'created_at', 'updated_at'];
 
     /**
      * Checklists are surveys of the internal checklist type: every lookup is scoped to it,
