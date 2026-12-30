@@ -19,9 +19,11 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Log;
+use RuntimeException;
 use Throwable;
 use ZipArchive;
 
@@ -89,6 +91,31 @@ class ExportAuditEvidenceJob implements ShouldQueue
      */
     public function handle()
     {
+        $tmpDir = $this->temporaryDirectory();
+        // An earlier attempt that was killed can have left files here.
+        File::deleteDirectory($tmpDir);
+
+        try {
+            $this->export($tmpDir);
+        } finally {
+            // It holds evidence, so it goes however the export ends.
+            File::deleteDirectory($tmpDir);
+        }
+    }
+
+    /**
+     * The folder of this job. Its name is known again when the job fails without having ended.
+     */
+    private function temporaryDirectory(): string
+    {
+        return sys_get_temp_dir()."/audit_{$this->auditId}_".($this->job?->uuid() ?? uniqid());
+    }
+
+    /**
+     * Make the ZIP out of files in this temporary folder, attach it to the audit and tell the user.
+     */
+    private function export(string $tmpDir): void
+    {
         $exportType = $this->isPartialExport() ? 'partial' : 'full';
         Log::info("ExportAuditEvidenceJob started for audit {$this->auditId} ({$exportType} export)");
 
@@ -131,7 +158,6 @@ class ExportAuditEvidenceJob implements ShouldQueue
         $exportDir = "exports/audit_{$this->auditId}/";
 
         // Create a local temp directory for all files
-        $tmpDir = sys_get_temp_dir()."/audit_{$this->auditId}_".uniqid();
         if (! is_dir($tmpDir)) {
             mkdir($tmpDir, 0770, true);
         }
@@ -235,12 +261,20 @@ class ExportAuditEvidenceJob implements ShouldQueue
 
         Log::info('Total files to include in zip: '.count($allFiles));
 
-        // Create a hashfile for all files
-        if ($allFiles !== []) {
-            $hashes = array_map(fn (string $file): string => hash_file('sha256', $file).'  '.basename($file)."\n", $allFiles);
-            file_put_contents($tmpDir.'/hashes.txt', $hashes);
-            $allFiles[] = $tmpDir.'/hashes.txt';
+        // There is no new ZIP then, and the one of an earlier export stays what it was.
+        if ($allFiles === []) {
+            User::find($this->userId)?->notify(new DropdownNotification(
+                title: 'Nothing to export',
+                body: 'There are no data requests to export, so no file was made. An earlier export stays as it was.',
+            ));
+
+            return;
         }
+
+        // Create a hashfile for all files
+        $hashes = array_map(fn (string $file): string => hash_file('sha256', $file).'  '.basename($file)."\n", $allFiles);
+        file_put_contents($tmpDir.'/hashes.txt', $hashes);
+        $allFiles[] = $tmpDir.'/hashes.txt';
 
         // Determine file naming and description based on export type
         $isPartial = $this->isPartialExport();
@@ -254,93 +288,35 @@ class ExportAuditEvidenceJob implements ShouldQueue
         if ($disk === 's3' || $disk === 'digitalocean') {
             // Create ZIP locally
             $zipLocalPath = $tmpDir.'/'.$zipFilename;
-            $zip = new ZipArchive;
-            if ($zip->open($zipLocalPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                foreach ($allFiles as $file) {
-                    $zip->addFile($file, basename($file));
-                }
-                $zip->close();
-            }
+            self::createZip($zipLocalPath, $allFiles);
 
-            // Only upload and create FileAttachment if zip file was successfully created
-            if (file_exists($zipLocalPath)) {
-                // Upload ZIP to S3
-                $zipS3Path = $exportDir.$zipFilename;
-                try {
-                    StoredFile::write($disk, $zipS3Path, File::get($zipLocalPath));
-                } catch (Throwable $exception) {
-                    // Leave no evidence behind in the temporary folder.
-                    File::deleteDirectory($tmpDir);
-
-                    throw $exception;
-                }
-
-                // Create or update FileAttachment for the ZIP
-                FileAttachment::updateOrCreate(
-                    [
-                        'audit_id' => $this->auditId,
-                        'data_request_response_id' => null,
-                        'file_name' => $zipFilename,
-                    ],
-                    [
-                        'file_path' => $zipS3Path,
-                        'file_size' => filesize($zipLocalPath),
-                        'uploaded_by' => $this->userId,
-                        'description' => $description,
-                    ]
-                );
-            }
-            // Clean up
-            // Remove all files in the temp directory
-            $files = glob($tmpDir.'/*');
-            foreach ($files as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-            rmdir($tmpDir);
+            // Upload ZIP to S3
+            StoredFile::write($disk, $exportDir.$zipFilename, File::get($zipLocalPath));
+            $zipSize = filesize($zipLocalPath);
         } else {
             // Local disk: create ZIP directly in export dir
             $exportPath = storage_path('app/private/'.$exportDir);
             if (! is_dir($exportPath)) {
                 mkdir($exportPath, 0770, true);
             }
-            $zipPath = $exportPath.$zipFilename;
-            $zip = new ZipArchive;
-            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                foreach ($allFiles as $file) {
-                    $zip->addFile($file, basename($file));
-                }
-                $zip->close();
-            }
-
-            // Only create FileAttachment if zip file was successfully created
-            if (file_exists($zipPath)) {
-                // Create or update FileAttachment for the ZIP
-                FileAttachment::updateOrCreate(
-                    [
-                        'audit_id' => $this->auditId,
-                        'data_request_response_id' => null,
-                        'file_name' => $zipFilename,
-                    ],
-                    [
-                        'file_path' => $exportDir.$zipFilename,
-                        'file_size' => filesize($zipPath),
-                        'uploaded_by' => $this->userId,
-                        'description' => $description,
-                    ]
-                );
-            }
-
-            // Remove all files in the temp directory
-            $files = glob($tmpDir.'/*');
-            foreach ($files as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-            rmdir($tmpDir);
+            self::createZip($exportPath.$zipFilename, $allFiles);
+            $zipSize = filesize($exportPath.$zipFilename);
         }
+
+        // Create or update FileAttachment for the ZIP
+        FileAttachment::updateOrCreate(
+            [
+                'audit_id' => $this->auditId,
+                'data_request_response_id' => null,
+                'file_name' => $zipFilename,
+            ],
+            [
+                'file_path' => $exportDir.$zipFilename,
+                'file_size' => $zipSize,
+                'uploaded_by' => $this->userId,
+                'description' => $description,
+            ]
+        );
 
         Log::info("ExportAuditEvidenceJob completed for audit {$this->auditId} ({$exportType} export)");
 
@@ -387,6 +363,32 @@ class ExportAuditEvidenceJob implements ShouldQueue
     }
 
     /**
+     * @param  list<string>  $files
+     *
+     * @throws RuntimeException
+     */
+    private static function createZip(string $path, array $files): void
+    {
+        $zip = new ZipArchive;
+        $opened = $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+
+        if ($opened !== true) {
+            throw new RuntimeException("The ZIP {$path} could not be opened (error {$opened}).");
+        }
+
+        foreach ($files as $file) {
+            if (! $zip->addFile($file, basename($file))) {
+                throw new RuntimeException("The file {$file} could not be added to the ZIP.");
+            }
+        }
+
+        // Only this writes the file.
+        if (! $zip->close()) {
+            throw new RuntimeException("The ZIP {$path} could not be written: {$zip->getStatusString()}.");
+        }
+    }
+
+    /**
      * A file name that is safe to write and that no other file of the export has. Windows and
      * macOS take names that differ only in case for the same file.
      *
@@ -420,6 +422,12 @@ class ExportAuditEvidenceJob implements ShouldQueue
     public function failed(Throwable $exception): void
     {
         Log::error("ExportAuditEvidenceJob failed for audit {$this->auditId}: ".$exception->getMessage());
+
+        // The worker stops right after this, before handle() can clean up. Any other failure can come
+        // from a second worker, while the first one still uses the folder.
+        if ($exception instanceof TimeoutExceededException) {
+            File::deleteDirectory($this->temporaryDirectory());
+        }
 
         User::find($this->userId)?->notify(new DropdownNotification(
             title: 'The evidence export failed',

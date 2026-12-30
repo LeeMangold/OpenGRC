@@ -24,17 +24,24 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Contracts\Queue\Job as QueuedJob;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
+use SplFileInfo;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -68,7 +75,8 @@ class AuditEvidenceFilesTest extends TestCase
         Storage::fake('private');
 
         $this->member = User::factory()->create();
-        $this->audit = Audit::factory()->create(['status' => WorkflowStatus::INPROGRESS]);
+        // The temporary folder of an export has this id. Test runs side by side each need their own.
+        $this->audit = Audit::factory()->create(['id' => random_int(1_000_000, 1_000_000_000_000), 'status' => WorkflowStatus::INPROGRESS]);
         $this->audit->members()->attach($this->member);
     }
 
@@ -313,6 +321,107 @@ class AuditEvidenceFilesTest extends TestCase
 
         $this->assertSame(['data_request_FW-1.pdf', 'hashes.txt'], array_keys($files));
         $this->assertHashesMatch($files);
+    }
+
+    /**
+     * An export that makes no ZIP leaves an earlier one alone and does not offer it as the new one.
+     */
+    #[Test]
+    #[TestWith(['private', false])]
+    #[TestWith(['private', true])]
+    #[TestWith(['s3', false])]
+    #[TestWith(['s3', true])]
+    public function an_export_without_data_requests_says_that_there_is_nothing_to_export(string $disk, bool $exportedBefore): void
+    {
+        setting(['storage.driver' => $disk]);
+        Storage::fake($disk);
+
+        if ($exportedBefore) {
+            $response = $this->response(['code' => 'FW-1']);
+            $this->export($disk);
+            $response->dataRequest->delete();
+            $this->member->notifications()->delete();
+        }
+
+        $before = [FileAttachment::all()->toArray(), $this->zips($disk)];
+        $this->assertCount($exportedBefore ? 1 : 0, $before[1]);
+        $this->travel(1)->minutes();
+        ExportAuditEvidenceJob::dispatchSync($this->audit->id, $this->member->id);
+
+        $this->assertSame($before, [FileAttachment::all()->toArray(), $this->zips($disk)]);
+        $notification = $this->member->notifications()->sole()->data;
+        $this->assertSame('Nothing to export', $notification['title']);
+        $this->assertNotContains($notification['status'] ?? null, ['danger', 'success']);
+        $this->assertStringNotContainsString('ready', $notification['body']);
+        $this->assertSame([], $this->temporaryFolders());
+    }
+
+    #[Test]
+    #[TestWith(['private'])]
+    #[TestWith(['s3'])]
+    public function an_export_whose_zip_cannot_be_made_fails(string $disk): void
+    {
+        setting(['storage.driver' => $disk]);
+        Storage::fake($disk);
+        $this->response(['code' => 'FW-1']);
+        $zip = "audit_{$this->audit->id}_data_requests.zip";
+
+        // A folder with the name of the ZIP is in the way, once the files for it are ready.
+        Event::listen(function (MessageLogged $event) use ($disk, $zip): void {
+            if (str_starts_with($event->message, 'Total files to include in zip')) {
+                File::ensureDirectoryExists(($disk === 's3' ? $this->temporaryFolders()[0] : storage_path("app/private/exports/audit_{$this->audit->id}")).'/'.$zip);
+            }
+        });
+
+        try {
+            ExportAuditEvidenceJob::dispatchSync($this->audit->id, $this->member->id);
+            $this->fail('The export was made.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('could not be opened', $exception->getMessage());
+        }
+
+        $this->assertSame([0, []], [FileAttachment::count(), $this->zips($disk)]);
+        $this->assertSame(['The evidence export failed'], $this->member->notifications()->get()->pluck('data.title')->all());
+        $this->assertSame([], $this->temporaryFolders());
+    }
+
+    /**
+     * A worker stops the job when its time is up: handle() does not get to its end.
+     */
+    #[Test]
+    public function an_export_that_ran_out_of_time_leaves_no_evidence_behind(): void
+    {
+        $job = new ExportAuditEvidenceJob($this->audit->id, $this->member->id);
+        $job->setJob(Mockery::mock(QueuedJob::class, ['uuid' => 'job-uuid']));
+        $folder = sys_get_temp_dir()."/audit_{$this->audit->id}_job-uuid";
+        File::ensureDirectoryExists($folder);
+        File::put($folder.'/evidence.txt', 'evidence');
+
+        // A second worker that finds the job taken too often says nothing about the first.
+        $job->failed(new MaxAttemptsExceededException);
+        $this->assertFileExists($folder.'/evidence.txt');
+
+        $job->failed(new TimeoutExceededException);
+        $this->assertDirectoryDoesNotExist($folder);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function temporaryFolders(): array
+    {
+        return File::glob(sys_get_temp_dir()."/audit_{$this->audit->id}_*");
+    }
+
+    /**
+     * @return array<string, string> hashes by path
+     */
+    private function zips(string $disk): array
+    {
+        $folder = $disk === 'private' ? storage_path('app/private/exports') : Storage::disk($disk)->path('exports');
+        $files = File::isDirectory($folder) ? File::allFiles($folder) : [];
+
+        return array_combine(array_map(strval(...), $files), array_map(fn (SplFileInfo $file): string => (string) hash_file('sha256', $file->getPathname()), $files));
     }
 
     // Deletion
