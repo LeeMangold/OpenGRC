@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Mcp\Traits\AuthorizesRelations;
+use App\Mcp\Traits\ReadsEmptyText;
 use App\Models\SurveyTemplate;
 use App\Services\RelationAuthorizer;
 use Exception;
@@ -25,6 +26,7 @@ use Laravel\Mcp\Server\Tool;
 class ManageChecklistTemplateTool extends Tool
 {
     use AuthorizesRelations;
+    use ReadsEmptyText;
 
     protected string $name = 'ManageChecklistTemplate';
 
@@ -274,17 +276,6 @@ class ManageChecklistTemplateTool extends Tool
                 'error' => 'Failed to update checklist template: '.$e->getMessage(),
             ], JSON_PRETTY_PRINT));
         }
-    }
-
-    /**
-     * Read empty text as no value, as the API does.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    private function withoutEmptyText(array $data): array
-    {
-        return array_map(fn (mixed $value): mixed => $value === '' ? null : $value, $data);
     }
 
     /**

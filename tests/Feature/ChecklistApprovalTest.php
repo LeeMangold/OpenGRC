@@ -438,6 +438,25 @@ class ChecklistApprovalTest extends TestCase
     }
 
     #[Test]
+    public function mcp_reads_empty_text_of_a_checklist_as_no_value(): void
+    {
+        $user = $this->userWith('Create Checklists', 'Update Checklists');
+        $template = SurveyTemplate::create(['title' => 'Template', 'type' => SurveyType::INTERNAL_CHECKLIST, 'status' => SurveyTemplateStatus::ACTIVE, 'created_by_id' => $user->id]);
+        $empty = ['assigned_to_id' => '', 'due_date' => '', 'description' => ''];
+        $stored = fn (int $id): array => array_values(array_intersect_key(Survey::findOrFail($id)->getAttributes(), [...$empty, 'title' => '']));
+
+        $created = $this->callTool($user, ['action' => 'create', 'data' => ['survey_template_id' => $template->id, 'title' => '', ...$empty]]);
+        $this->assertTrue($created['success'], (string) json_encode($created));
+        $id = $created['checklist']['id'];
+        $this->assertSame([null, null, null, null], $stored($id));
+
+        Survey::findOrFail($id)->update(['title' => 'Kept', 'due_date' => '2030-01-01', 'assigned_to_id' => $user->id, 'description' => 'Old']);
+        $updated = $this->callTool($user, ['action' => 'update', 'id' => $id, 'data' => $empty]);
+        $this->assertTrue($updated['success'], (string) json_encode($updated));
+        $this->assertEqualsCanonicalizing(['Kept', null, null, null], $stored($id));
+    }
+
+    #[Test]
     public function mcp_saves_the_status_and_recurrence_of_a_checklist_template(): void
     {
         $assignee = User::factory()->create();

@@ -8,6 +8,7 @@ use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Mcp\Traits\AuthorizesRelations;
+use App\Mcp\Traits\ReadsEmptyText;
 use App\Models\Survey;
 use App\Models\User;
 use App\Services\RelationAuthorizer;
@@ -32,6 +33,7 @@ use Laravel\Mcp\Server\Tool;
 class ManageChecklistTool extends Tool
 {
     use AuthorizesRelations;
+    use ReadsEmptyText;
 
     protected string $name = 'ManageChecklist';
 
@@ -92,6 +94,10 @@ class ManageChecklistTool extends Tool
             'data' => 'nullable|array',
             'confirm' => 'nullable|boolean',
         ]);
+
+        if (isset($validated['data'])) {
+            $validated['data'] = $this->withoutEmptyText($validated['data']);
+        }
 
         $action = $validated['action'];
         $permissionAction = self::ACTION_PERMISSION_MAP[$action];
