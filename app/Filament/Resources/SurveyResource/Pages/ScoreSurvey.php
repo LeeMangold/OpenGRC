@@ -25,6 +25,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ScoreSurvey extends Page implements HasForms, HasInfolists
@@ -43,24 +44,35 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
     {
         $this->record = $this->resolveRecord($record);
 
-        abort_unless(auth()->user()->can('update', $this->record), 403);
-
         $this->record->load(['template.questions', 'answers.question', 'vendor']);
 
-        // Only allow scoring completed or pending_scoring surveys
-        if (! in_array($this->record->status, [SurveyStatus::COMPLETED, SurveyStatus::PENDING_SCORING])) {
-            Notification::make()
-                ->title(__('Survey not ready for scoring'))
-                ->body(__('Only completed or pending scoring surveys can be scored.'))
-                ->warning()
-                ->send();
-
-            $this->redirect(SurveyResource::getUrl('view', ['record' => $this->record]));
-
+        if (! $this->ensureCanScore($this->record)) {
             return;
         }
 
         $this->loadExistingScores();
+    }
+
+    /**
+     * Only a survey that is completed or waits for its scores can be scored.
+     */
+    private function ensureCanScore(Survey $survey): bool
+    {
+        abort_unless(auth()->user()->can('update', $survey), 403);
+
+        if (in_array($survey->status, [SurveyStatus::COMPLETED, SurveyStatus::PENDING_SCORING], true)) {
+            return true;
+        }
+
+        Notification::make()
+            ->title(__('Survey not ready for scoring'))
+            ->body(__('Only completed or pending scoring surveys can be scored.'))
+            ->warning()
+            ->send();
+
+        $this->redirect(SurveyResource::getUrl('view', ['record' => $survey]));
+
+        return false;
     }
 
     protected function loadExistingScores(): void
@@ -417,36 +429,56 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
         ];
     }
 
-    protected function saveScores(): int
+    /**
+     * Save the scores, unless the survey was opened for answers again after this page was loaded.
+     *
+     * @return int|null the number of answers that were scored, or null if the survey cannot be scored now
+     */
+    protected function saveScores(bool $complete = false): ?int
     {
         $data = $this->form->getState();
 
-        $updated = 0;
+        return DB::transaction(function () use ($data, $complete): ?int {
+            $survey = Survey::query()->lockForUpdate()->findOrFail($this->record->getKey());
 
-        foreach ($data as $key => $value) {
-            if (str_starts_with($key, 'score_') && $value !== null) {
-                $answerId = (int) str_replace('score_', '', $key);
-                $answer = SurveyAnswer::find($answerId);
+            if (! $this->ensureCanScore($survey)) {
+                return null;
+            }
 
-                if ($answer && $answer->survey_id === $this->record->id) {
-                    $answer->update([
-                        'manual_score' => (int) $value,
-                        'scored_by' => Auth::id(),
-                        'scored_at' => now(),
-                    ]);
-                    $updated++;
+            $updated = 0;
+
+            foreach ($data as $key => $value) {
+                if (str_starts_with($key, 'score_') && $value !== null) {
+                    $answer = SurveyAnswer::find((int) str_replace('score_', '', $key));
+
+                    if ($answer && $answer->survey_id === $survey->id) {
+                        $answer->update([
+                            'manual_score' => (int) $value,
+                            'scored_by' => Auth::id(),
+                            'scored_at' => now(),
+                        ]);
+                        $updated++;
+                    }
                 }
             }
-        }
 
-        return $updated;
+            if ($complete) {
+                $survey->update(['status' => SurveyStatus::COMPLETED]);
+            }
+
+            $this->record->refresh();
+
+            return $updated;
+        });
     }
 
     public function saveScoresOnly(): void
     {
-        abort_unless(auth()->user()->can('update', $this->record), 403);
-
         $updated = $this->saveScores();
+
+        if ($updated === null) {
+            return;
+        }
 
         Notification::make()
             ->title(__('Scores saved'))
@@ -457,13 +489,9 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
 
     public function completeAssessment(): void
     {
-        abort_unless(auth()->user()->can('update', $this->record), 403);
-
-        // Save the scores
-        $this->saveScores();
-
-        // Update status to completed
-        $this->record->update(['status' => SurveyStatus::COMPLETED]);
+        if ($this->saveScores(complete: true) === null) {
+            return;
+        }
 
         // Calculate the overall risk score
         $service = new VendorRiskScoringService;
@@ -503,10 +531,9 @@ class ScoreSurvey extends Page implements HasForms, HasInfolists
 
     public function saveAndCalculate(): void
     {
-        abort_unless(auth()->user()->can('update', $this->record), 403);
-
-        // Save the scores
-        $this->saveScores();
+        if ($this->saveScores() === null) {
+            return;
+        }
 
         // Calculate the overall risk score
         $service = new VendorRiskScoringService;
