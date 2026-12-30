@@ -2,18 +2,10 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Enums\WorkflowStatus;
 use App\Models\Audit;
 use App\Models\AuditItem;
-use App\Models\User;
-use App\Support\ColumnRange;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class AuditController extends BaseApiController
 {
@@ -55,11 +47,6 @@ class AuditController extends BaseApiController
         'standard',
     ];
 
-    /**
-     * The types of the web interface, and "controls", the name that the API had for "standards".
-     */
-    private const AUDIT_TYPES = ['standards', 'implementations', 'program', 'controls'];
-
     protected array $searchableFields = ['title', 'description', 'audit_type'];
 
     protected array $sortableFields = ['id', 'title', 'audit_type', 'status', 'start_date', 'end_date', 'created_at', 'updated_at'];
@@ -93,79 +80,5 @@ class AuditController extends BaseApiController
         return response()->json([
             'data' => $resource,
         ], JsonResponse::HTTP_OK);
-    }
-
-    protected function validateStore(Request $request): array
-    {
-        $validated = $request->validate([
-            ...$this->rules(),
-            'end_date' => 'required|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
-        ]);
-
-        $managerId = $validated['manager_id'] ?? null;
-        $this->authorizeStatus($validated, (new Audit)->forceFill([
-            'status' => WorkflowStatus::NOTSTARTED,
-            'manager_id' => $managerId === null ? null : (int) $managerId,
-        ]));
-
-        return $validated;
-    }
-
-    /**
-     * @param  Audit  $resource
-     */
-    protected function validateUpdate(Request $request, Model $resource): array
-    {
-        $validated = $request->validate($this->rules($resource));
-        $this->authorizeStatus($validated, $resource);
-
-        // Either date can come alone, so compare them the way they would be stored.
-        $changed = (new Audit)->forceFill([
-            'start_date' => $validated['start_date'] ?? $resource->start_date,
-            'end_date' => $validated['end_date'] ?? $resource->end_date,
-        ]);
-
-        if (Arr::hasAny($validated, ['start_date', 'end_date']) && $changed->end_date?->lt($changed->start_date)) {
-            throw ValidationException::withMessages(['end_date' => 'The end date must be a date after or equal to the start date.']);
-        }
-
-        return $validated;
-    }
-
-    /**
-     * Another status than the audit has takes the ability that the web interface asks for. A new
-     * audit has not started.
-     *
-     * @param  array<string, mixed>  $validated
-     *
-     * @throws AuthorizationException
-     */
-    private function authorizeStatus(array $validated, Audit $audit): void
-    {
-        if (isset($validated['status']) && $validated['status'] !== $audit->status->value) {
-            $this->authorize('transition', $audit);
-        }
-    }
-
-    /**
-     * The fields that a new and a changed audit share. A new one needs the required fields.
-     *
-     * @return array<string, mixed>
-     */
-    private function rules(?Audit $audit = null): array
-    {
-        $required = $audit === null ? 'required' : 'sometimes';
-
-        return [
-            'title' => [$required, 'string', 'max:255'],
-            'description' => 'nullable|string',
-            'audit_type' => [$required, 'string', Rule::in([...self::AUDIT_TYPES, $audit?->audit_type])],
-            'status' => ['sometimes', 'string', Rule::enum(WorkflowStatus::class)],
-            'start_date' => $required.'|'.ColumnRange::DATE_RULES,
-            'end_date' => $required.'|'.ColumnRange::DATE_RULES,
-            'manager_id' => ['nullable', 'integer', User::assignableRule($audit?->manager_id)],
-            'program_id' => 'nullable|integer|exists:programs,id',
-            'sid' => ['nullable', 'integer', $this->existsRule('standards', $audit?->getAttribute('sid'))],
-        ];
     }
 }
