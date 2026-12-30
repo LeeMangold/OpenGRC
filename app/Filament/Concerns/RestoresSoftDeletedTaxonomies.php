@@ -55,23 +55,6 @@ trait RestoresSoftDeletedTaxonomies
     }
 
     /**
-     * Delete a taxonomy and cascade soft-delete to all its children first.
-     *
-     * This must delete children BEFORE the parent to prevent the vendor package
-     * from promoting children to the parent level.
-     */
-    public static function deleteTaxonomyWithChildren(Taxonomy $taxonomy): void
-    {
-        // Recursively delete all children first
-        $taxonomy->children()->each(function (Taxonomy $child) {
-            self::deleteTaxonomyWithChildren($child);
-        });
-
-        // Now delete the parent (children count will be 0)
-        $taxonomy->delete();
-    }
-
-    /**
      * Recursively restore all soft-deleted children of a taxonomy.
      */
     protected static function restoreChildrenRecursively(Taxonomy $taxonomy): void

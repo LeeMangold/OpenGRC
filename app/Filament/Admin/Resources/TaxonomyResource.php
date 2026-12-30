@@ -8,7 +8,7 @@ use App\Filament\Admin\Resources\TaxonomyResource\Pages\CreateTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\Pages\ListTaxonomies;
 use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
-use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
+use App\Services\TaxonomyService;
 use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -22,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -36,22 +37,6 @@ class TaxonomyResource extends Resource
     protected static string|\UnitEnum|null $navigationGroup = 'System';
 
     protected static ?int $navigationSort = 30;
-
-    /**
-     * Protected system taxonomy slugs that cannot be deleted
-     */
-    protected static array $protectedTaxonomySlugs = [
-        'scope',
-        'department',
-        'asset-type',
-        'asset-status',
-        'asset-condition',
-        'compliance-status',
-        'data-classification',
-        'asset-category',
-        'asset-location',
-        'asset-supplier',
-    ];
 
     public static function form(Schema $schema): Schema
     {
@@ -127,23 +112,35 @@ class TaxonomyResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
-                DeleteAction::make()
-                    ->hidden(fn (Taxonomy $record): bool => in_array($record->slug, self::$protectedTaxonomySlugs))
-                    ->disabled(fn (Taxonomy $record): bool => in_array($record->slug, self::$protectedTaxonomySlugs))
-                    ->action(fn (Taxonomy $record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record)),
+                self::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()
-                        ->action(function ($records) {
-                            $records->each(function ($record) {
-                                if (! in_array($record->slug, self::$protectedTaxonomySlugs)) {
-                                    RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record);
-                                }
-                            });
-                        }),
+                    self::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * Deletes a taxonomy or term with the terms below it, unless it is protected.
+     */
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->hidden(fn (Taxonomy $record): bool => TaxonomyService::isProtected($record))
+            ->using(fn (Taxonomy $record): bool => TaxonomyService::delete($record));
+    }
+
+    public static function deleteBulkAction(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->using(function (DeleteBulkAction $action, Collection $records): void {
+                foreach ($records as $record) {
+                    if ($record instanceof Taxonomy && ! TaxonomyService::delete($record)) {
+                        $action->reportBulkProcessingFailure('protected', 'The application uses some of these taxonomies, so they cannot be deleted.');
+                    }
+                }
+            });
     }
 
     public static function getRelations(): array

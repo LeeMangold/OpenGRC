@@ -6,8 +6,6 @@ use App\Filament\Admin\Resources\TaxonomyResource;
 use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
@@ -28,19 +26,6 @@ class TaxonomyChildrenRelationManager extends RelationManager
     protected static ?string $modelLabel = 'term';
 
     protected static ?string $pluralModelLabel = 'terms';
-
-    /**
-     * Protected system taxonomy slugs whose child terms cannot be deleted
-     */
-    protected static array $protectedParentSlugs = [
-        'scope',
-        'department',
-        'asset-type',
-        'asset-status',
-        'asset-condition',
-        'compliance-status',
-        'data-classification',
-    ];
 
     public function form(Schema $schema): Schema
     {
@@ -104,17 +89,15 @@ class TaxonomyChildrenRelationManager extends RelationManager
                 EditAction::make()
                     ->label('Edit')
                     ->modalHeading(fn ($record) => 'Edit '.$this->getOwnerRecord()->name.' Term: '.$record->name),
-                DeleteAction::make()
+                TaxonomyResource::deleteAction()
                     ->label('Delete')
                     ->requiresConfirmation()
                     ->modalHeading(fn ($record) => 'Delete '.$this->getOwnerRecord()->name.' Term')
-                    ->modalDescription(fn ($record) => 'Are you sure you want to delete "'.$record->name.'"? This action cannot be undone.')
-                    ->action(fn ($record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record)),
+                    ->modalDescription(fn ($record) => 'Are you sure you want to delete "'.$record->name.'"? This action cannot be undone.'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()
-                        ->action(fn ($records) => $records->each(fn ($record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record))),
+                    TaxonomyResource::deleteBulkAction(),
                 ]),
             ]);
     }

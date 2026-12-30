@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Models\User;
+use App\Services\TaxonomyService;
 
 class TaxonomyPolicy
 {
@@ -29,9 +30,9 @@ class TaxonomyPolicy
         return $user->can('Update Taxonomy');
     }
 
-    public function delete(User $user): bool
+    public function delete(User $user, ?Taxonomy $taxonomy = null): bool
     {
-        return $user->can('Delete Taxonomy');
+        return $user->can('Delete Taxonomy') && ! ($taxonomy && TaxonomyService::isProtected($taxonomy));
     }
 
     public function deleteAny(User $user): bool
@@ -49,9 +50,9 @@ class TaxonomyPolicy
         return $this->update($user);
     }
 
-    public function forceDelete(User $user): bool
+    public function forceDelete(User $user, ?Taxonomy $taxonomy = null): bool
     {
-        return $this->delete($user);
+        return $this->delete($user, $taxonomy);
     }
 
     public function forceDeleteAny(User $user): bool
