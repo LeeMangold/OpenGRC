@@ -27,6 +27,8 @@ trait Approvable
 
     /**
      * Get the latest/current approval for this model.
+     *
+     * @return MorphOne<Approval, $this>
      */
     public function latestApproval(): MorphOne
     {
@@ -77,7 +79,8 @@ trait Approvable
     }
 
     /**
-     * Approve this model.
+     * Approve this model. This only checks the approver. Approve a checklist with
+     * Survey::approveChecklist(), which checks the other rules too.
      *
      * @throws \InvalidArgumentException If the user is not authorized to approve
      */

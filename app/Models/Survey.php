@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Casts\SanitizedHtml;
+use App\Enums\ChecklistApprovalRefusal;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
+use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Models\Concerns\Approvable;
 use App\Services\VendorSurveyAccess;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -23,12 +26,12 @@ class Survey extends Model
     use Approvable, HasFactory, LogsActivity, SoftDeletes;
 
     /**
-     * Relations that are part of a checklist itself: its template, questions and answers.
+     * Relations that are part of a checklist itself: its template, questions, answers and approval.
      * Anyone who may view the checklist may see them.
      *
      * @var list<string>
      */
-    public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers'];
+    public const CHECKLIST_OWNED_RELATIONS = ['template', 'template.questions', 'answers', 'latestApproval'];
 
     protected $fillable = [
         'survey_template_id',
@@ -124,6 +127,42 @@ class Survey extends Model
     public function isChecklist(): bool
     {
         return $this->type === SurveyType::INTERNAL_CHECKLIST;
+    }
+
+    /**
+     * Why this user cannot approve this checklist now, or null if they can. The web page, the
+     * API and MCP all decide with it. A Super Admin has every permission, but is only the
+     * approver of a checklist that names them.
+     */
+    public function approvalRefusal(?User $user): ?ChecklistApprovalRefusal
+    {
+        return match (true) {
+            ! $user?->can('Update Checklists') => ChecklistApprovalRefusal::NO_PERMISSION,
+            ! $this->canBeApprovedBy($user) => ChecklistApprovalRefusal::NOT_THE_APPROVER,
+            $this->status !== SurveyStatus::COMPLETED => ChecklistApprovalRefusal::NOT_COMPLETED,
+            $this->isApproved() => ChecklistApprovalRefusal::ALREADY_APPROVED,
+            default => null,
+        };
+    }
+
+    /**
+     * Approve this checklist, once. The checklist is locked and checked again, because it may
+     * have changed or been approved since it was loaded.
+     *
+     * @throws ChecklistApprovalRefusedException
+     */
+    public function approveChecklist(User $user, string $signature, ?string $notes = null): Approval
+    {
+        return DB::transaction(function () use ($user, $signature, $notes): Approval {
+            $checklist = static::query()->lockForUpdate()->findOrFail($this->getKey());
+            $refusal = $checklist->approvalRefusal($user);
+
+            if ($refusal !== null) {
+                throw new ChecklistApprovalRefusedException($refusal);
+            }
+
+            return $checklist->approve($user, $signature, $notes);
+        });
     }
 
     public function getDisplayTitleAttribute(): string

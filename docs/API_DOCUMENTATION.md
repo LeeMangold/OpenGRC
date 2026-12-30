@@ -334,6 +334,69 @@ Besides the permission, creating, changing or deleting an item takes a place on 
 
 **Relations:** `assignedToUser`, `implementations`
 
+### Checklists
+
+**Base URL:** `/api/checklists`
+
+- `GET /api/checklists` - List all checklists
+- `POST /api/checklists` - Create a new checklist
+- `GET /api/checklists/{id}` - Get a specific checklist
+- `PUT /api/checklists/{id}` - Update a checklist
+- `DELETE /api/checklists/{id}` - Delete a checklist
+- `POST /api/checklists/{id}/approve` - Approve a completed checklist
+
+A checklist is a kind of survey, so these endpoints check the permissions for surveys, such as `List Surveys`. Approving takes `Update Checklists` instead.
+
+**Searchable Fields:** `title`, `description`, `template.title`
+
+**Sortable Fields:** `id`, `title`, `status`, `due_date`, `completed_at`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `survey_template_id` - required, an active checklist template (on creation only)
+- `title` - optional, at most 255 characters
+- `description` - optional
+- `assigned_to_id` - optional, an active user
+- `due_date` - optional
+- `status` - `draft`, `sent`, `in_progress`, `pending_scoring`, `completed` or `expired` (on update only). A new checklist is a `draft`.
+
+**Approving a checklist:**
+- `approval_signature` - required, the name of the approver as a signature, at most 255 characters
+- `approval_notes` - optional, at most 2000 characters
+
+Only the designated approver of the checklist can approve it, and only with the `Update Checklists` permission. That also holds for a Super Admin. The approver is chosen in the web interface, and a checklist without one cannot be approved. Anyone else gets a `403 Forbidden` response. A checklist that is not `completed` or is already approved gives a `400 Bad Request` response.
+
+The approval is in `latest_approval`, with its `signature`, `notes`, `approved_at` and the `approver_id`, `approver_name` and `approver_email` of the approver. It is `null` as long as nobody has approved the checklist.
+
+**Relations:** `template`, `template.questions`, `answers`, `assignedTo`, `createdBy`, `approver`, `latestApproval`
+
+### Checklist Templates
+
+**Base URL:** `/api/checklist-templates`
+
+- `GET /api/checklist-templates` - List all checklist templates
+- `POST /api/checklist-templates` - Create a new checklist template
+- `GET /api/checklist-templates/{id}` - Get a specific checklist template
+- `PUT /api/checklist-templates/{id}` - Update a checklist template
+- `DELETE /api/checklist-templates/{id}` - Delete a checklist template
+
+These endpoints check the permissions for survey templates, such as `List SurveyTemplates`.
+
+**Searchable Fields:** `title`, `description`
+
+**Sortable Fields:** `id`, `title`, `status`, `recurrence_frequency`, `next_checklist_due_at`, `created_at`, `updated_at`
+
+**Writable Fields:**
+- `title` - required, at most 255 characters
+- `description` - optional
+- `status` - `draft` (default), `active` or `archived`
+- `default_assignee_id` - optional, an active user
+- `recurrence_frequency` - optional: `daily`, `weekly`, `monthly`, `quarterly` or `yearly`
+- `recurrence_interval` - optional, 1 to 3650
+- `recurrence_day_of_week` - optional, 0 (Sunday) to 6
+- `recurrence_day_of_month` - optional, 1 to 31
+
+**Relations:** `questions`, `defaultAssignee`, `createdBy`
+
 ### Data Requests
 
 **Base URL:** `/api/data-requests`

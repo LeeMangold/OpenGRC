@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Enums\ChecklistApprovalRefusal;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
+use App\Exceptions\ChecklistApprovalRefusedException;
 use App\Models\Survey;
+use App\Models\User;
 use App\Support\ColumnRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -18,11 +21,11 @@ class ChecklistController extends BaseApiController
 
     protected string $resourceName = 'Checklists';
 
-    protected array $indexRelations = ['template', 'assignedTo', 'approver'];
+    protected array $indexRelations = ['template', 'assignedTo', 'approver', 'latestApproval'];
 
-    protected array $showRelations = ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver'];
+    protected array $showRelations = ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver', 'latestApproval'];
 
-    protected array $allowedWith = ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver'];
+    protected array $allowedWith = ['template', 'template.questions', 'answers', 'assignedTo', 'createdBy', 'approver', 'latestApproval'];
 
     protected array $parentAuthorizedRelations = Survey::CHECKLIST_OWNED_RELATIONS;
 
@@ -55,7 +58,7 @@ class ChecklistController extends BaseApiController
             ],
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
-            'assigned_to_id' => 'nullable|exists:users,id',
+            'assigned_to_id' => ['nullable', 'integer', User::assignableRule()],
             'due_date' => 'nullable|'.ColumnRange::DATE_RULES,
         ]);
 
@@ -72,31 +75,24 @@ class ChecklistController extends BaseApiController
         return $request->validate([
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'assigned_to_id' => 'nullable|exists:users,id',
+            'assigned_to_id' => ['nullable', 'integer', User::assignableRule($resource->assigned_to_id)],
             'due_date' => 'nullable|'.ColumnRange::DATE_RULES,
-            'status' => 'sometimes|string',
+            'status' => ['sometimes', 'string', Rule::enum(SurveyStatus::class)],
         ]);
     }
 
     /**
-     * Approve a checklist.
+     * Approve a checklist, by the same rule as the web page: only its designated approver can.
      */
     public function approve(Request $request, int $id): JsonResponse
     {
+        /** @var Survey $checklist */
         $checklist = $this->baseQuery()->findOrFail($id);
+        $user = $request->user();
+        $refusal = $checklist->approvalRefusal($user);
 
-        $this->authorize('update', $checklist);
-
-        if ($checklist->status !== SurveyStatus::COMPLETED) {
-            return response()->json([
-                'message' => 'Checklist must be completed before approval',
-            ], JsonResponse::HTTP_BAD_REQUEST);
-        }
-
-        if ($checklist->isApproved()) {
-            return response()->json([
-                'message' => 'Checklist is already approved',
-            ], JsonResponse::HTTP_BAD_REQUEST);
+        if ($refusal !== null) {
+            return $this->approvalRefused($refusal);
         }
 
         $validated = $request->validate([
@@ -104,12 +100,11 @@ class ChecklistController extends BaseApiController
             'approval_notes' => 'nullable|string|max:2000',
         ]);
 
-        $checklist->update([
-            'approved_by_id' => auth()->id(),
-            'approved_at' => now(),
-            'approval_signature' => $validated['approval_signature'],
-            'approval_notes' => $validated['approval_notes'] ?? null,
-        ]);
+        try {
+            $checklist->approveChecklist($user, $validated['approval_signature'], $validated['approval_notes'] ?? null);
+        } catch (ChecklistApprovalRefusedException $e) {
+            return $this->approvalRefused($e->reason);
+        }
 
         $this->loadAuthorizedRelations($request, $checklist, $this->showRelations);
 
@@ -117,5 +112,13 @@ class ChecklistController extends BaseApiController
             'message' => 'Checklist approved successfully',
             'data' => $checklist,
         ], JsonResponse::HTTP_OK);
+    }
+
+    private function approvalRefused(ChecklistApprovalRefusal $refusal): JsonResponse
+    {
+        return response()->json(['message' => $refusal->message()], match ($refusal) {
+            ChecklistApprovalRefusal::NO_PERMISSION, ChecklistApprovalRefusal::NOT_THE_APPROVER => JsonResponse::HTTP_FORBIDDEN,
+            ChecklistApprovalRefusal::NOT_COMPLETED, ChecklistApprovalRefusal::ALREADY_APPROVED => JsonResponse::HTTP_BAD_REQUEST,
+        });
     }
 }
