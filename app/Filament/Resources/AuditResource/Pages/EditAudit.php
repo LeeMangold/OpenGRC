@@ -4,6 +4,7 @@ namespace App\Filament\Resources\AuditResource\Pages;
 
 use App\Filament\Resources\AuditResource;
 use App\Models\User;
+use App\Support\ColumnRange;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
@@ -68,9 +69,13 @@ class EditAudit extends EditRecord
                         Textarea::make('description')
                             ->columnSpanFull(),
                         DatePicker::make('start_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->default(now())
                             ->required(),
                         DatePicker::make('end_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->default(now()->addDays(30))
                             ->required(),
                         AuditResource::taxonomySelect('Department', 'department')

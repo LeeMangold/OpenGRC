@@ -55,6 +55,7 @@ class CertificationsWidget extends BaseWidget
                     ->label(__('Active'))
                     ->boolean(),
                 TextColumn::make('documents_count')
+                    ->searchable(false)
                     ->label(__('Documents'))
                     ->counts('documents')
                     ->badge()

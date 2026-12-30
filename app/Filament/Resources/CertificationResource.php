@@ -84,6 +84,7 @@ class CertificationResource extends Resource
                             ->label(__('Description'))
                             ->rows(3)
                             ->maxLength(65535)
+                            ->rule(ColumnRange::textRule(...))
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -185,6 +186,7 @@ class CertificationResource extends Resource
                     ->label(__('Active'))
                     ->boolean(),
                 TextColumn::make('documents_count')
+                    ->searchable(false)
                     ->label(__('Documents'))
                     ->counts('documents')
                     ->badge()

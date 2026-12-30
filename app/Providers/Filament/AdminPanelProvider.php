@@ -13,6 +13,7 @@ use App\Filament\Admin\Pages\Settings\StorageSettings;
 use App\Filament\Admin\Pages\Settings\TrustCenterSettings;
 use App\Filament\Admin\Pages\Settings\VendorPortalSettings;
 use App\Http\Middleware\CheckPasswordReset;
+use App\Livewire\ProfilePersonalInfo;
 use DB;
 use Exception;
 use Filament\Http\Middleware\Authenticate;
@@ -106,6 +107,9 @@ class AdminPanelProvider extends PanelProvider
                         slug: 'me',
                         navigationGroup: 'Settings',
                     )
+                    ->myProfileComponents([
+                        'personal_info' => ProfilePersonalInfo::class,
+                    ])
                     ->enableTwoFactorAuthentication(
                         force: false,
                     ),

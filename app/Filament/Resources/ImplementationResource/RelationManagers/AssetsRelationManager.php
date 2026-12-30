@@ -35,26 +35,30 @@ class AssetsRelationManager extends RelationManager
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('asset_type')
+                TextColumn::make('assetType.name')
                     ->label('Type')
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('status')
+                TextColumn::make('status.name')
+                    ->label('Status')
                     ->badge()
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('owner')
+                TextColumn::make('assignedToUser.name')
+                    ->label('Owner')
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('location')
+                TextColumn::make('location.name')
+                    ->label('Location')
                     ->searchable()
                     ->sortable()
                     ->toggleable(),
 
-                TextColumn::make('value')
+                TextColumn::make('current_value')
+                    ->label('Value')
                     ->money('USD')
                     ->sortable()
                     ->toggleable(),

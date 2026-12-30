@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -141,6 +142,31 @@ class SurveyTemplate extends Model
     public function isLocked(): bool
     {
         return $this->isChecklist() && $this->hasChecklists();
+    }
+
+    /**
+     * Create a draft copy of this template with its questions. No checklists have been made from the
+     * copy, so its schedule starts anew.
+     */
+    public function duplicate(?int $createdById): self
+    {
+        return DB::transaction(function () use ($createdById): self {
+            // Read again, because a record of a table also holds columns that were counted for it.
+            $template = self::withTrashed()->findOrFail($this->getKey());
+            $suffix = ' ('.__('Copy').')';
+
+            $copy = $template->replicate(['deleted_at']);
+            $copy->title = mb_substr($template->title, 0, 255 - mb_strlen($suffix)).$suffix;
+            $copy->status = SurveyTemplateStatus::DRAFT;
+            $copy->created_by_id = $createdById;
+            $copy->last_checklist_generated_at = null;
+            $copy->next_checklist_due_at = null;
+            $copy->save();
+
+            $template->questions->each(fn (Model $question) => $copy->questions()->save($question->replicate()));
+
+            return $copy;
+        });
     }
 
     /**

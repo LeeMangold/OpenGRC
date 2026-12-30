@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Console\Commands\GenerateRecurringChecklists;
+use App\Enums\AccessRequestStatus;
+use App\Enums\MitigationType;
 use App\Enums\QuestionType;
 use App\Enums\RecurrenceFrequency;
 use App\Enums\RiskImpact;
@@ -12,23 +14,35 @@ use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
 use App\Enums\TrustLevel;
 use App\Enums\WorkflowStatus;
+use App\Filament\Admin\Resources\TaxonomyResource\Pages\CreateTaxonomy;
+use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
+use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\AssetResource\Pages\CreateAsset;
+use App\Filament\Resources\AssetResource\Pages\EditAsset;
+use App\Filament\Resources\AuditResource\Pages\EditAudit;
 use App\Filament\Resources\AuditResource\Pages\ImportIrl;
 use App\Filament\Resources\CertificationResource\Pages\CreateCertification;
 use App\Filament\Resources\CertificationResource\Pages\EditCertification;
 use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\CreateChecklistTemplate;
 use App\Filament\Resources\DataRequestResource\Pages\ViewDataRequest;
+use App\Filament\Resources\ImplementationResource\Pages\EditImplementation;
+use App\Filament\Resources\PolicyResource\Pages\EditPolicy;
+use App\Filament\Resources\PolicyResource\RelationManagers\ExceptionsRelationManager;
 use App\Filament\Resources\RiskResource\Pages\CreateRisk;
 use App\Filament\Resources\RiskResource\Pages\ViewRisk;
+use App\Filament\Resources\RiskResource\RelationManagers\MitigationsRelationManager;
 use App\Filament\Resources\SurveyTemplateResource\Pages\CreateSurveyTemplate;
+use App\Filament\Resources\TrustCenterAccessRequestResource\Pages\ViewTrustCenterAccessRequest;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\CreateTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterContentBlockResource\Pages\EditTrustCenterContentBlock;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\CreateTrustCenterDocument;
 use App\Filament\Resources\TrustCenterDocumentResource\Pages\EditTrustCenterDocument;
+use App\Filament\Resources\VendorResource\Pages\EditVendor;
 use App\Filament\Resources\VendorResource\Pages\ListVendors;
 use App\Filament\Resources\VendorResource\Pages\ViewVendor;
+use App\Filament\Widgets\TrustCenter\PendingAccessRequestsWidget;
 use App\Models\Asset;
 use App\Models\Audit;
 use App\Models\AuditItem;
@@ -36,9 +50,12 @@ use App\Models\Certification;
 use App\Models\Control;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
+use App\Models\Implementation;
+use App\Models\Policy;
 use App\Models\Risk;
 use App\Models\Survey;
 use App\Models\SurveyTemplate;
+use App\Models\TrustCenterAccessRequest;
 use App\Models\TrustCenterContentBlock;
 use App\Models\TrustCenterDocument;
 use App\Models\User;
@@ -46,13 +63,16 @@ use App\Models\Vendor;
 use App\Services\VendorRiskScoringService;
 use Closure;
 use Database\Seeders\AssetTaxonomySeeder;
+use DateTimeInterface;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Features\SupportTesting\Testable;
@@ -73,6 +93,11 @@ class FieldLimitsTest extends TestCase
     use RefreshDatabase;
 
     private const TOO_LONG = 'IRL-0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789';
+
+    private const ASSET_DATES = [
+        'purchase_date', 'warranty_start_date', 'warranty_end_date', 'support_expiry_date', 'received_date', 'deployment_date',
+        'last_audit_date', 'next_audit_date', 'retirement_date', 'disposal_date', 'license_expiry_date',
+    ];
 
     protected function setUp(): void
     {
@@ -98,7 +123,10 @@ class FieldLimitsTest extends TestCase
         $this->seed(AssetTaxonomySeeder::class);
         $term = fn (string $slug) => Taxonomy::where('slug', $slug)->first()->children()->first()->id;
 
-        return ['asset_tag' => 'LAP-1', 'name' => 'Laptop', 'asset_type_id' => $term('asset-type'), 'status_id' => $term('asset-status'), ...$values];
+        // Only an asset of this type shows the fields of a license.
+        $type = Taxonomy::where('slug', 'asset-type')->first()->children()->where('name', 'Software License')->sole()->id;
+
+        return ['asset_tag' => 'LAP-1', 'name' => 'Laptop', 'asset_type_id' => $type, 'status_id' => $term('asset-status'), ...$values];
     }
 
     /** @return array<string, array{string, mixed}> */
@@ -120,9 +148,14 @@ class FieldLimitsTest extends TestCase
             'last_maintenance_date' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
             'next_maintenance_date' => ['0999-12-31 23:59:00', '2038-06-01 00:00:00'],
             'last_security_scan' => ['0001-01-01 00:00:00', '2038-06-01 00:00:00'],
+            'license_seats' => ['-1', '2147483648', '1.5'],
+            ...array_fill_keys(self::ASSET_DATES, ['0999-12-31', '0001-01-01']),
+            'maintenance_notes' => [str_repeat('a', 65536), str_repeat('é', 32768)],
+            'notes' => [str_repeat('a', 65536), str_repeat('é', 32768)],
+            'license_key' => [str_repeat('a', 8001)],
         ] as $field => $values) {
             foreach ($values as $value) {
-                $cases["{$field} {$value}"] = [$field, $value];
+                $cases["{$field} ".mb_strimwidth($value, 0, 22).' '.strlen($value)] = [$field, $value];
             }
         }
 
@@ -141,6 +174,202 @@ class FieldLimitsTest extends TestCase
             ->assertHasFormErrors([$field]);
 
         $this->assertSame(0, Asset::count());
+
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+
+        Livewire::test(EditAsset::class, ['record' => $asset->id])
+            ->assertOk()
+            ->fillForm([$field => $value])
+            ->call('save')
+            ->assertHasFormErrors([$field]);
+
+        $this->assertNull($asset->fresh()->getRawOriginal($field));
+    }
+
+    #[Test]
+    public function every_text_field_of_an_asset_has_to_fit_its_column(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+        $page = Livewire::test(CreateAsset::class)->fillForm($this->asset([]));
+        $columns = array_keys(array_filter(self::assetColumns(), fn (string $type): bool => $type === 'varchar'));
+        // Set by the application, a list of files, and not on the form.
+        $fields = array_values(array_diff($columns, ['image_url', 'qr_code']));
+        $this->assertCount(27, $fields);
+
+        $page->fillForm(array_fill_keys($fields, str_repeat('é', 256)))->call('create')
+            ->assertHasFormErrors(array_fill_keys($fields, 'max'));
+        $this->assertSame(0, Asset::count());
+
+        $page->fillForm(array_fill_keys($fields, str_repeat('é', 255)))->call('create')->assertHasNoFormErrors();
+        $this->assertSame(array_fill_keys($fields, str_repeat('é', 255)), Asset::sole()->only($fields));
+    }
+
+    #[Test]
+    public function the_asset_form_stores_every_field(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets');
+        $parent = Asset::create($this->asset(['asset_tag' => 'PARENT']));
+        $term = fn (string $slug): int => (Taxonomy::where('slug', $slug)->first()
+            ?? Taxonomy::create(['name' => $slug, 'slug' => $slug, 'type' => $slug]))->children()->firstOrCreate(['name' => "{$slug} term", 'type' => $slug])->id;
+        $values = [
+            ...array_fill_keys(self::ASSET_DATES, '1000-01-01'),
+            'warranty_end_date' => '9999-12-31',
+            'category_id' => $term('asset-category'),
+            'location_id' => $term('asset-location'),
+            'department_id' => $term('department'),
+            'supplier_id' => $term('asset-supplier'),
+            'condition_id' => $term('asset-condition'),
+            'compliance_status_id' => $term('compliance-status'),
+            'data_classification_id' => $term('data-classification'),
+            'asset_exposure_id' => $term('asset-exposure'),
+            'asset_criticality_id' => $term('asset-criticality'),
+            'parent_asset_id' => $parent->id,
+            'assigned_to_user_id' => auth()->id(),
+            'license_key' => str_repeat('😀', 8000),
+            'license_seats' => 0,
+            'maintenance_notes' => str_repeat('a', 65535),
+            'notes' => str_repeat('é', 32767),
+            'encryption_enabled' => true,
+            'antivirus_installed' => true,
+            'is_active' => false,
+            'tags' => ['laptop', 'loan'],
+        ];
+
+        Livewire::test(CreateAsset::class)
+            ->fillForm($this->asset($values))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $asset = Asset::where('asset_tag', 'LAP-1')->sole();
+        foreach ($values as $field => $value) {
+            $stored = $asset->getAttribute($field);
+            $this->assertSame($value, $stored instanceof DateTimeInterface ? $stored->format('Y-m-d') : $stored, $field);
+        }
+        $this->assertLessThanOrEqual(65535, strlen($asset->getRawOriginal('license_key')));
+    }
+
+    #[Test]
+    public function the_asset_form_refuses_what_is_missing_taken_or_not_offered(): void
+    {
+        $this->actAsUserWith('List Assets', 'Create Assets', 'Read Assets', 'Update Assets');
+        $taken = Asset::create($this->asset(['asset_tag' => 'TAKEN']));
+        $deleted = Asset::create($this->asset(['asset_tag' => 'DELETED']));
+        $deleted->delete();
+        $edited = Asset::create($this->asset(['asset_tag' => 'EDITED']))->fresh();
+        $user = User::factory()->create();
+        $user->delete();
+        $term = Taxonomy::where('slug', 'department')->first()->children()->first();
+        $deletedTerm = Taxonomy::where('slug', 'asset-type')->first()->children()->create(['name' => 'Gone', 'type' => 'asset-type']);
+        $deletedTerm->delete();
+
+        foreach ([
+            ['asset_tag', null, 'required'], ['name', null, 'required'], ['asset_type_id', null, 'required'], ['status_id', null, 'required'],
+            ['asset_tag', $taken->asset_tag, 'unique'], ['asset_tag', $deleted->asset_tag, 'unique'],
+            ['parent_asset_id', $deleted->id, 'in'], ['parent_asset_id', 999999, 'in'],
+            ['asset_type_id', $deletedTerm->id, 'in'], ['asset_type_id', $term->id, 'in'], ['asset_type_id', 999999, 'in'],
+            ...array_map(fn (string $field): array => [$field, $taken->status_id, 'in'], [
+                'category_id', 'location_id', 'department_id', 'supplier_id', 'condition_id', 'compliance_status_id',
+                'data_classification_id', 'asset_exposure_id', 'asset_criticality_id',
+            ]),
+            ['assigned_to_user_id', 999999, 'in'],
+        ] as [$field, $value, $rule]) {
+            Livewire::test(CreateAsset::class)->fillForm($this->asset(['asset_tag' => 'NEW', $field => $value]))->call('create')->assertHasFormErrors([$field => $rule]);
+            Livewire::test(EditAsset::class, ['record' => $edited->id])->fillForm([$field => $value])->call('save')->assertHasFormErrors([$field => $rule]);
+        }
+        Livewire::test(CreateAsset::class)->fillForm($this->asset(['assigned_to_user_id' => $user->id]))->call('create')->assertHasFormErrors(['assigned_to_user_id' => 'in']);
+
+        $this->assertSame([$taken->id, $edited->id], Asset::pluck('id')->all());
+        $this->assertSame($edited->getAttributes(), $edited->fresh()->getAttributes());
+    }
+
+    #[Test]
+    public function an_asset_keeps_its_parent_and_terms_after_they_are_deleted(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $terms = [
+            'asset_type_id' => 'asset-type', 'status_id' => 'asset-status', 'category_id' => 'asset-category', 'location_id' => 'asset-location',
+            'department_id' => 'department', 'supplier_id' => 'asset-supplier', 'condition_id' => 'asset-condition',
+            'compliance_status_id' => 'compliance-status', 'data_classification_id' => 'data-classification',
+            'asset_exposure_id' => 'asset-exposure', 'asset_criticality_id' => 'asset-criticality',
+        ];
+        $asset = $this->asset([]);
+        $deleted = fn (string $name): array => array_map(function (string $slug) use ($name): int {
+            $term = Taxonomy::firstOrCreate(['slug' => $slug], ['name' => $slug, 'type' => $slug])->children()->create(['name' => $name, 'type' => $slug]);
+            $term->delete();
+
+            return $term->id;
+        }, $terms);
+        $parent = Asset::create([...$asset, 'asset_tag' => 'PARENT', 'name' => 'Rack']);
+        $other = Asset::create([...$asset, 'asset_tag' => 'OTHER', 'name' => 'Shelf']);
+        $stored = [...$deleted('Used'), 'parent_asset_id' => $parent->id];
+        $refused = [...$deleted('Unused'), 'parent_asset_id' => $other->id];
+        $edited = Asset::create([...$asset, ...$stored]);
+        $parent->delete();
+        $other->delete();
+
+        $page = Livewire::test(EditAsset::class, ['record' => $edited->id])->assertOk();
+
+        foreach (array_keys($stored) as $field) {
+            $label = $field === 'parent_asset_id' ? 'Rack (Deleted)' : 'Used (Deleted)';
+            $page->assertFormFieldExists($field, function (Select $select) use ($label, $stored, $refused, $field): bool {
+                $options = $select->getOptions();
+                $this->assertSame($label, $options[$stored[$field]] ?? null, $field);
+                $this->assertArrayNotHasKey($refused[$field], $options, $field);
+
+                return true;
+            });
+        }
+
+        $page->fillForm(['name' => 'Renamed'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['name' => 'Renamed', ...$stored], $edited->fresh()->only(['name', ...array_keys($stored)]));
+
+        // Another deleted one stays refused, and one that is no longer used cannot be chosen again.
+        $page->fillForm($refused)->call('save')->assertHasFormErrors(array_fill_keys(array_keys($refused), 'in'));
+        $this->assertSame($stored, $edited->fresh()->only(array_keys($stored)));
+        $page->fillForm([...$stored, 'parent_asset_id' => null])->call('save')->assertHasNoFormErrors();
+        $page->fillForm(['parent_asset_id' => $parent->id])->call('save')->assertHasFormErrors(['parent_asset_id' => 'in']);
+    }
+
+    #[Test]
+    public function the_license_of_an_asset_of_a_deleted_type_can_be_edited(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+        Taxonomy::findOrFail($asset->asset_type_id)->delete();
+
+        Livewire::test(EditAsset::class, ['record' => $asset->id])->fillForm(['license_seats' => 7])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(7, $asset->fresh()->license_seats);
+    }
+
+    #[Test]
+    public function an_asset_cannot_be_its_own_parent(): void
+    {
+        $this->actAsUserWith('List Assets', 'Read Assets', 'Update Assets');
+        $asset = Asset::create($this->asset([]));
+        $parent = Asset::create($this->asset(['asset_tag' => 'PARENT']));
+
+        $page = Livewire::test(EditAsset::class, ['record' => $asset->id]);
+        $page->fillForm(['parent_asset_id' => $asset->id])->call('save')->assertHasFormErrors(['parent_asset_id' => 'in']);
+        $this->assertNull($asset->fresh()->parent_asset_id);
+
+        $page->fillForm(['parent_asset_id' => $parent->id])->call('save')->assertHasNoFormErrors();
+        $this->assertSame($parent->id, $asset->fresh()->parent_asset_id);
+    }
+
+    /** @return array<string, string> The type of every column of an asset. */
+    private static function assetColumns(): array
+    {
+        return array_column(Schema::getColumns('assets'), 'type_name', 'name');
+    }
+
+    #[Test]
+    public function every_date_of_an_asset_is_tested(): void
+    {
+        $dates = array_keys(array_filter(self::assetColumns(), fn (string $type): bool => $type === 'date'));
+
+        $this->assertEqualsCanonicalizing(self::ASSET_DATES, $dates);
     }
 
     #[Test]
@@ -265,6 +494,138 @@ class FieldLimitsTest extends TestCase
         $page->fillForm([$field => str_repeat('a', 255)])->call($submit)->assertHasNoFormErrors();
     }
 
+    /**
+     * Every form with such a field is listed by ColumnLimitsRatchetTest. These are one of each kind.
+     *
+     * @return array<string, array{Closure(): Testable, string, string}>
+     */
+    public static function fieldsOfATextColumn(): array
+    {
+        $action = fn (Testable $page, string|TestAction $action, array $values = []): Testable => $page->assertOk()->mountAction($action)->tap(fn (Testable $page) => $values === [] ?: $page->fillForm($values));
+        $accessRequest = fn (): TrustCenterAccessRequest => TrustCenterAccessRequest::create([
+            'requester_name' => 'Ann', 'requester_email' => 'ann@example.com', 'requester_company' => 'Example', 'nda_agreed' => true, 'status' => AccessRequestStatus::PENDING,
+        ]);
+
+        return [
+            'risk in the edit action' => [function (self $test) use ($action): Testable {
+                $test->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+
+                return $action(Livewire::test(ViewRisk::class, ['record' => Risk::factory()->create()->id]), 'Update Risk');
+            }, 'description', 'callMountedAction'],
+            'policy exception' => [function (self $test) use ($action): Testable {
+                $test->actAsUserWith('List Policies', 'Read Policies', 'Update Policies');
+
+                return $action(Livewire::test(ExceptionsRelationManager::class, ['ownerRecord' => Policy::factory()->create(), 'pageClass' => EditPolicy::class]), TestAction::make('create')->table(), ['name' => 'Legacy']);
+            }, 'justification', 'callMountedAction'],
+            'vendor' => [function (self $test): Testable {
+                $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+                return Livewire::test(EditVendor::class, ['record' => Vendor::factory()->create()->id])->assertOk();
+            }, 'address', 'save'],
+            'access request on its page' => [function (self $test) use ($action, $accessRequest): Testable {
+                $test->actAsUserWith('Manage Trust Access');
+
+                return $action(Livewire::test(ViewTrustCenterAccessRequest::class, ['record' => $accessRequest()->id]), 'reject');
+            }, 'review_notes', 'callMountedAction'],
+            'access request in the widget' => [function (self $test) use ($action, $accessRequest): Testable {
+                $test->actAsUserWith('Manage Trust Access');
+
+                return $action(Livewire::test(PendingAccessRequestsWidget::class), TestAction::make('reject')->table($accessRequest()));
+            }, 'review_notes', 'callMountedAction'],
+            'trust center document' => [function (self $test): Testable {
+                $test->actAsUserWith('Manage Trust Center');
+                Storage::fake('private');
+
+                return Livewire::test(CreateTrustCenterDocument::class)->assertOk()
+                    ->fillForm(['name' => 'One', 'trust_level' => TrustLevel::PUBLIC->value, 'file_path' => [UploadedFile::fake()->create('one.pdf', 1, 'application/pdf')]]);
+            }, 'description', 'create'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fieldsOfATextColumn')]
+    public function long_text_has_to_fit_its_column_in_bytes(Closure $open, string $field, string $submit): void
+    {
+        Mail::fake();
+        $page = $open($this);
+
+        // As many characters as the column has bytes would pass a limit on the number of characters.
+        $page->fillForm([$field => str_repeat('é', 32768)])->call($submit)->assertHasFormErrors([$field]);
+        $page->fillForm([$field => str_repeat('é', 32767)])->call($submit)->assertHasNoFormErrors();
+    }
+
+    /**
+     * The limit of a rich text field counts its characters, and the column also holds the markup.
+     */
+    #[Test]
+    public function rich_text_has_to_fit_its_column_with_its_markup(): void
+    {
+        $this->actAsUserWith('List Implementations', 'Read Implementations', 'Update Implementations');
+        $implementation = Implementation::factory()->create(['details' => '<p>Before</p>', 'notes' => '<p>Before</p>']);
+        $page = Livewire::test(EditImplementation::class, ['record' => $implementation->id])->assertOk();
+
+        // Too long with its links, and too long as it is stored: "&" as "&amp;".
+        $link = '<p><a href="https://example.com/'.str_repeat('a', 2000).'">Link</a></p>';
+        foreach ([str_repeat($link, 35), '<p>'.str_repeat('&amp;', 14000).'</p>', '<p>'.str_repeat('é', 32768).'</p>'] as $html) {
+            $page->fillForm(['details' => $html, 'notes' => $html])->call('save')->assertHasFormErrors(['details', 'notes']);
+        }
+        $this->assertSame('<p>Before</p>', $implementation->fresh()->details);
+
+        $page->fillForm(['details' => '<p>'.str_repeat('a', 65000).'</p>', 'notes' => '<p>After</p>'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(65007, strlen($implementation->fresh()->details));
+    }
+
+    /**
+     * @return array<string, array{Closure(): Testable, string, string}>
+     */
+    public static function fieldsOfADateColumn(): array
+    {
+        return [
+            'audit start' => [function (self $test): Testable {
+                $test->actAsUserWith('List Audits', 'Read Audits', 'Update Audits');
+
+                return Livewire::test(EditAudit::class, ['record' => Audit::factory()->create(['manager_id' => auth()->id()])->id])->assertOk();
+            }, 'start_date', 'save'],
+            'risk mitigation' => [function (self $test): Testable {
+                $test->actAsUserWith('List Risks', 'Read Risks', 'Update Risks');
+
+                return Livewire::test(MitigationsRelationManager::class, ['ownerRecord' => Risk::factory()->create(), 'pageClass' => ViewRisk::class])->assertOk()
+                    ->mountAction(TestAction::make('create')->table())->fillForm(['description' => 'Fence', 'strategy' => MitigationType::MITIGATE->value]);
+            }, 'date_implemented', 'callMountedAction'],
+            'policy effective date' => [function (self $test): Testable {
+                $test->actAsUserWith('List Policies', 'Read Policies', 'Update Policies');
+
+                $status = Taxonomy::where('slug', 'policy-status')->sole()->children()->first();
+
+                return Livewire::test(EditPolicy::class, ['record' => Policy::factory()->create(['status_id' => $status->id])->id])->assertOk();
+            }, 'effective_date', 'save'],
+            'vendor assessment due date' => [function (self $test): Testable {
+                $test->actAsUserWith('List Vendors', 'Read Vendors', 'Update Vendors');
+
+                return Livewire::test(ViewVendor::class, ['record' => Vendor::factory()->create()->id])->assertOk()
+                    ->mountAction('assess_risk')->fillForm(['assessment_type' => 'external'])->fillForm([
+                        'survey_template_id' => self::surveyTemplate(SurveyType::VENDOR_ASSESSMENT)->id,
+                        'respondent_name' => 'Vendor',
+                        'respondent_email' => 'vendor@example.com',
+                    ]);
+            }, 'due_date', 'callMountedAction'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fieldsOfADateColumn')]
+    public function a_date_has_to_fit_its_column(Closure $open, string $field, string $submit): void
+    {
+        Mail::fake();
+        setting(['general.url' => 'https://grc.example.com']);
+        $page = $open($this);
+
+        foreach (['0999-12-31', '+10000-01-01'] as $date) {
+            $page->fillForm([$field => $date])->call($submit)->assertHasFormErrors([$field]);
+        }
+        $page->fillForm([$field => '2050-01-01'])->call($submit)->assertHasNoFormErrors();
+    }
+
     #[Test]
     public function a_risk_keeps_a_code_that_is_not_a_number(): void
     {
@@ -302,6 +663,49 @@ class FieldLimitsTest extends TestCase
             'type' => $type,
             'created_by_id' => User::factory()->create()->id,
         ]);
+    }
+
+    /**
+     * The slug is made from the name. It can be longer, and gets a number when it is taken.
+     */
+    #[Test]
+    public function a_taxonomy_name_has_to_leave_room_for_its_slug(): void
+    {
+        $this->actAsUserWith('List Taxonomy', 'Read Taxonomy', 'Create Taxonomy', 'Update Taxonomy');
+        Filament::setCurrentPanel('admin');
+        $tooLong = [str_repeat('ß', 130), str_repeat('a', 251), str_repeat('a', 256)];
+        $create = fn (string $name): Testable => Livewire::test(CreateTaxonomy::class)->assertOk()->fillForm(['name' => $name])->call('create');
+
+        foreach ($tooLong as $name) {
+            $create($name)->assertHasFormErrors(['name']);
+        }
+        $this->assertFalse(Taxonomy::where('name', 'like', 'aaa%')->orWhere('name', 'like', 'ß%')->exists());
+
+        $create(str_repeat('ß', 125))->assertHasNoFormErrors();
+        $parent = Taxonomy::where('name', str_repeat('ß', 125))->sole();
+        $this->assertSame(str_repeat('ss', 125), $parent->slug);
+
+        $terms = Livewire::test(TaxonomyChildrenRelationManager::class, ['ownerRecord' => $parent, 'pageClass' => EditTaxonomy::class])->assertOk();
+        $new = TestAction::make('create')->table();
+
+        foreach ($tooLong as $name) {
+            $terms->mountAction($new)->fillForm(['name' => $name])->callMountedAction()->assertHasFormErrors(['name'])->unmountAction();
+        }
+        $this->assertSame(0, $parent->children()->count());
+
+        foreach ([1, 2] as $_) {
+            $terms->callAction($new, ['name' => str_repeat('a', 250)])->assertHasNoFormErrors();
+        }
+        $this->assertSame([str_repeat('a', 250), str_repeat('a', 250).'-1'], $parent->children()->orderBy('id')->pluck('slug')->all());
+
+        // The same limit on renaming. A longer name that is there already can stay.
+        $term = $parent->children()->firstOrFail();
+        $edit = TestAction::make('edit')->table($term);
+        $terms->callAction($edit, ['name' => str_repeat('ß', 130)])->assertHasFormErrors(['name'])->unmountAction();
+        $this->assertSame(str_repeat('a', 250), $term->fresh()->name);
+        Taxonomy::whereKey($term->id)->update(['name' => str_repeat('b', 255), 'slug' => str_repeat('b', 255)]);
+        $terms->callAction($edit, ['description' => 'Kept'])->assertHasNoFormErrors();
+        $this->assertSame([str_repeat('b', 255), 'Kept'], [$term->fresh()->name, $term->fresh()->description]);
     }
 
     /** @return array<string, array{class-string}> */
@@ -386,28 +790,6 @@ class FieldLimitsTest extends TestCase
         $this->assertSame(1, Survey::count());
         $this->assertSame(now()->addYears(15)->toDateString(), Survey::sole()->due_date->toDateString());
         $this->assertSame('2038-01-17', $template->fresh()->next_checklist_due_at->toDateString());
-    }
-
-    /**
-     * Forms name these fields differently from the column, so this list is kept by hand.
-     */
-    #[Test]
-    public function every_picker_of_a_timestamp_column_has_limits(): void
-    {
-        $names = 'due_at|new_due_date|updated_at|assigned_at|last_maintenance_date|next_maintenance_date|last_security_scan';
-        $found = 0;
-
-        foreach (File::allFiles(app_path('Filament')) as $file) {
-            preg_match_all("/Date(?:Time)?Picker::make\\('(?:{$names})'\\)([^;]{0,160})/", $file->getContents(), $pickers);
-
-            foreach ($pickers[1] as $settings) {
-                $found++;
-                $this->assertStringContainsString('minDate(ColumnRange::TIMESTAMP_MIN)', $settings, $file->getRelativePathname());
-                $this->assertStringContainsString('maxDate(ColumnRange::TIMESTAMP_MAX)', $settings, $file->getRelativePathname());
-            }
-        }
-
-        $this->assertSame(10, $found);
     }
 
     #[Test]

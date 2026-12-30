@@ -5,6 +5,7 @@ namespace App\Filament\Resources\RiskResource\Pages;
 use App\Enums\MitigationType;
 use App\Filament\Resources\RiskResource;
 use App\Models\Risk;
+use App\Support\ColumnRange;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -27,10 +28,13 @@ class ViewRisk extends ViewRecord
                 ->color('success')
                 ->schema([
                     Textarea::make('description')
+                        ->rule(ColumnRange::textRule(...))
                         ->label('Description')
                         ->required()
                         ->columnSpanFull(),
                     DatePicker::make('date_implemented')
+                        ->minDate(ColumnRange::DATE_MIN)
+                        ->maxDate(ColumnRange::DATE_MAX)
                         ->label('Date Implemented')
                         ->native(false)
                         ->default(now()),

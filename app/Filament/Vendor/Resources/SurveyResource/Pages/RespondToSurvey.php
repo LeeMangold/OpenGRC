@@ -250,8 +250,8 @@ class RespondToSurvey extends Page implements HasForms
             return;
         }
 
-        // Refuse a bad new upload before anything is saved or deleted.
-        SurveyAttachmentSync::validatePendingUploads($this->form);
+        // Refuse a bad new upload or a comment that is too long before anything is saved or deleted.
+        SurveyAttachmentSync::validateDraft($this->form);
 
         $data = $this->form->getRawState();
 

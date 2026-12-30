@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PolicyResource\RelationManagers;
 
 use App\Enums\PolicyExceptionStatus;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -41,10 +42,12 @@ class ExceptionsRelationManager extends RelationManager
                             ->maxLength(255)
                             ->columnSpanFull(),
                         Textarea::make('description')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Description')
                             ->rows(3)
                             ->columnSpanFull(),
                         Textarea::make('justification')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Business Justification')
                             ->helperText('Explain why this exception is necessary')
                             ->rows(3)
@@ -55,11 +58,13 @@ class ExceptionsRelationManager extends RelationManager
                 Section::make('Risk & Mitigation')
                     ->schema([
                         Textarea::make('risk_assessment')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Risk Assessment')
                             ->helperText('Describe the risks associated with granting this exception')
                             ->rows(3)
                             ->columnSpanFull(),
                         Textarea::make('compensating_controls')
+                            ->rule(ColumnRange::textRule(...))
                             ->label('Compensating Controls')
                             ->helperText('Describe any mitigating controls in place')
                             ->rows(3)
@@ -87,11 +92,17 @@ class ExceptionsRelationManager extends RelationManager
                                 PolicyExceptionStatus::Approved,
                             ])),
                         DatePicker::make('requested_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Requested Date')
                             ->default(now()),
                         DatePicker::make('effective_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Effective Date'),
                         DatePicker::make('expiration_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Expiration Date')
                             ->helperText('Leave blank for no expiration'),
                     ])

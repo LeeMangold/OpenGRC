@@ -819,7 +819,6 @@ Tasks display
 ### Data Requests: /app/data-requests
 ```
 Run LIST PAGE checklist
-Create request
 View request
 ```
 

@@ -17,6 +17,7 @@ use App\Filament\Resources\PolicyResource\RelationManagers\RisksRelationManager;
 use App\Models\Policy;
 use App\Services\RichTextImages;
 use App\Services\StoredPath;
+use App\Support\ColumnRange;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -125,10 +126,14 @@ class PolicyResource extends Resource
                             ->helperText('User responsible for this policy'),
 
                         DatePicker::make('effective_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Effective Date')
                             ->helperText('Date when this policy becomes effective'),
 
                         DatePicker::make('retired_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label('Retired Date')
                             ->helperText('Date when this policy was retired (only for retired/superseded policies)'),
                     ]),
@@ -183,6 +188,8 @@ class PolicyResource extends Resource
                                     ->placeholder('e.g., 1.0, 2.1'),
 
                                 DatePicker::make('date')
+                                    ->minDate(ColumnRange::DATE_MIN)
+                                    ->maxDate(ColumnRange::DATE_MAX)
                                     ->label('Date')
                                     ->required(),
 

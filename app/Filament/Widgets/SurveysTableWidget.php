@@ -18,6 +18,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
 
 class SurveysTableWidget extends BaseWidget
@@ -35,13 +36,15 @@ class SurveysTableWidget extends BaseWidget
                 TextColumn::make('display_title')
                     ->label(__('survey.survey.table.columns.title'))
                     ->searchable(['title'])
-                    ->sortable()
+                    ->sortable(['title'])
                     ->wrap(),
                 TextColumn::make('template.title')
                     ->label(__('survey.survey.table.columns.template'))
                     ->sortable()
                     ->toggleable(),
                 TextColumn::make('respondent_display')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => SurveyResource::searchRespondent($query, $search, isEmailShownWithName: false))
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->getStateUsing(function (Survey $record): string {
                         if ($record->respondent_name) {
@@ -65,6 +68,8 @@ class SurveysTableWidget extends BaseWidget
                     ->badge()
                     ->sortable(),
                 TextColumn::make('progress')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->getStateUsing(fn (Survey $record): string => $record->progress.'%')
                     ->color(fn (Survey $record): string => match (true) {

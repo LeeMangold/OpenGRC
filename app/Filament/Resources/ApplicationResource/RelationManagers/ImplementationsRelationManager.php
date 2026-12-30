@@ -60,10 +60,12 @@ class ImplementationsRelationManager extends RelationManager
                     ->sortable(),
 
                 TextColumn::make('controls_count')
+                    ->searchable(false)
                     ->counts('controls')
                     ->label(__('Controls')),
 
                 TextColumn::make('created_at')
+                    ->searchable(['implementations.created_at'])
                     ->label(__('Created'))
                     ->dateTime()
                     ->sortable()

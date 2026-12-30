@@ -113,6 +113,73 @@ class AcceptedResponseTest extends TestCase
         $this->assertSame(self::TEXT, $this->response->fresh()->response);
     }
 
+    #[Test]
+    #[TestWith(['before the page is opened'])]
+    #[TestWith(['while the page is open'])]
+    public function a_response_keeps_a_policy_that_moved_to_the_trash(string $deleted): void
+    {
+        $policy = $this->policy->policy;
+        $deleted === 'before the page is opened' && $policy->delete();
+        $page = $this->editPage();
+        $deleted === 'while the page is open' && $policy->delete();
+
+        $page->call('save', false)->assertHasNoErrors()->assertSee("({$policy->code}) {$policy->name} (Deleted)");
+        $this->assertStatus(ResponseStatus::ACCEPTED);
+        $this->assertSame([$policy->id, 'Relevant'], [$this->policy->fresh()->policy_id, $this->policy->fresh()->description]);
+
+        // The rest of the response can still be changed and submitted.
+        $page->set('data.response', '<p>It allows by default.</p>')
+            ->callAction(TestAction::make('submit')->schemaComponent('form-actions', schema: 'content'))
+            ->assertHasNoErrors();
+        $this->assertStatus(ResponseStatus::RESPONDED);
+        $this->assertSame('<p>It allows by default.</p>', $this->response->fresh()->response);
+        $this->assertSame([$policy->id], $this->response->policyAttachments()->pluck('policy_id')->all());
+    }
+
+    #[Test]
+    public function a_policy_in_the_trash_cannot_be_attached(): void
+    {
+        $other = $this->response->policyAttachments()->create(['policy_id' => Policy::factory()->create()->id, 'description' => 'Also relevant']);
+        $this->response->fresh()->update(['status' => ResponseStatus::ACCEPTED]);
+        $this->policy->policy->delete();
+        $trashed = Policy::factory()->create();
+        $trashed->delete();
+        $item = "data.policyAttachments.record-{$this->policy->id}";
+        $page = $this->editPage()->assertDontSee($trashed->code);
+
+        // Neither one that was never attached, nor the one of another item.
+        foreach ([[$item, $trashed->id], ["data.policyAttachments.record-{$other->id}", $trashed->id], ["data.policyAttachments.record-{$other->id}", $this->policy->policy_id]] as [$path, $id]) {
+            $before = $page->get("{$path}.policy_id");
+            $page->set("{$path}.policy_id", $id)->call('save', false)->assertHasErrors(["{$path}.policy_id" => 'in']);
+            $page->set("{$path}.policy_id", $before);
+        }
+
+        foreach ([$trashed->id, $this->policy->policy_id] as $id) {
+            $page->set('data.policyAttachments.new', ['policy_id' => $id, 'description' => 'More'])
+                ->call('save', false)
+                ->assertHasErrors(['data.policyAttachments.new.policy_id' => 'in']);
+        }
+
+        $this->assertStatus(ResponseStatus::ACCEPTED);
+        $this->assertSame([$this->policy->policy_id, $other->policy_id], $this->response->policyAttachments()->orderBy('id')->pluck('policy_id')->all());
+    }
+
+    #[Test]
+    public function a_policy_in_the_trash_can_be_replaced(): void
+    {
+        $this->policy->policy->delete();
+        $new = Policy::factory()->create();
+
+        $this->editPage()
+            ->set("data.policyAttachments.record-{$this->policy->id}.policy_id", $new->id)
+            ->call('save', false)
+            ->assertHasNoErrors()
+            ->assertDontSee('(Deleted)');
+
+        $this->assertSame($new->id, $this->policy->fresh()->policy_id);
+        $this->assertStatus(ResponseStatus::RESPONDED);
+    }
+
     /**
      * @return array<string, array{Closure(Testable, self): mixed}>
      */

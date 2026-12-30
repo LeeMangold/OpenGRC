@@ -16,6 +16,7 @@ use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
 use App\Services\VendorRiskScoringService;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -139,9 +140,13 @@ class SurveyResource extends Resource
                             ->searchable()
                             ->helperText(__('survey.survey.form.assigned_to.helper')),
                         DatePicker::make('due_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('survey.survey.form.due_date.label'))
                             ->native(false),
                         DatePicker::make('expiration_date')
+                            ->minDate(ColumnRange::DATE_MIN)
+                            ->maxDate(ColumnRange::DATE_MAX)
                             ->label(__('survey.survey.form.expiration_date.label'))
                             ->helperText(__('survey.survey.form.expiration_date.helper'))
                             ->native(false),
@@ -189,6 +194,8 @@ class SurveyResource extends Resource
                     ->placeholder('-')
                     ->url(fn (Survey $record) => $record->vendor_id ? VendorResource::getUrl('view', ['record' => $record->vendor_id]) : null),
                 TextColumn::make('respondent_display')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => SurveyResource::searchRespondent($query, $search))
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.respondent'))
                     ->wrap(),
                 TextColumn::make('status')
@@ -201,6 +208,8 @@ class SurveyResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('progress')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label(__('survey.survey.table.columns.progress'))
                     ->suffix('%')
                     ->color(fn (Survey $record): string => match (true) {
@@ -510,6 +519,28 @@ class SurveyResource extends Resource
             'score' => ScoreSurvey::route('/{record}/score'),
             'respond-internal' => RespondToSurveyInternal::route('/{record}/respond'),
         ];
+    }
+
+    /**
+     * Search the respondent as a table shows it: the name and email of the survey, or else the user it
+     * is assigned to. A name or email that is not shown is not searched.
+     *
+     * @param  Builder<Survey>  $query
+     * @return Builder<Survey>
+     */
+    public static function searchRespondent(Builder $query, string $search, bool $isEmailShownWithName = true): Builder
+    {
+        $isEmpty = fn (string $column) => fn (Builder $query) => $query->whereNull($column)->orWhere($column, '');
+
+        return $query
+            ->where('respondent_name', 'like', "%{$search}%")
+            ->orWhere(fn (Builder $query) => $query
+                ->where('respondent_email', 'like', "%{$search}%")
+                ->unless($isEmailShownWithName, fn (Builder $query) => $query->where($isEmpty('respondent_name'))))
+            ->orWhere(fn (Builder $query) => $query
+                ->where($isEmpty('respondent_name'))
+                ->where($isEmpty('respondent_email'))
+                ->whereHas('assignedTo', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")));
     }
 
     public static function getEloquentQuery(): Builder

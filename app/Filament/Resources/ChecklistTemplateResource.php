@@ -12,7 +12,6 @@ use App\Filament\Resources\ChecklistTemplateResource\Pages\EditChecklistTemplate
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ListChecklistTemplates;
 use App\Filament\Resources\ChecklistTemplateResource\Pages\ViewChecklistTemplate;
 use App\Filament\Resources\ChecklistTemplateResource\RelationManagers\ChecklistsRelationManager;
-use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Policies\ChecklistTemplatePolicy;
 use Filament\Actions\Action;
@@ -268,10 +267,12 @@ class ChecklistTemplateResource extends Resource
                     ->badge()
                     ->sortable(),
                 TextColumn::make('questions_count')
+                    ->searchable(false)
                     ->label(__('checklist.template.table.columns.items_count'))
                     ->counts('questions')
                     ->sortable(),
                 TextColumn::make('surveys_count')
+                    ->searchable(false)
                     ->label(__('checklist.template.table.columns.checklists_count'))
                     ->counts('surveys')
                     ->sortable(),
@@ -319,24 +320,7 @@ class ChecklistTemplateResource extends Resource
                         ->label(__('checklist.template.actions.duplicate'))
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
-                        ->action(function (SurveyTemplate $record) {
-                            $newTemplate = $record->replicate();
-                            $newTemplate->title = $record->title.' ('.__('Copy').')';
-                            $newTemplate->status = SurveyTemplateStatus::DRAFT;
-                            $newTemplate->created_by_id = auth()->id();
-                            $newTemplate->last_checklist_generated_at = null;
-                            $newTemplate->next_checklist_due_at = null;
-                            $newTemplate->save();
-
-                            foreach ($record->questions as $question) {
-                                /** @var SurveyQuestion $question */
-                                $newQuestion = $question->replicate();
-                                $newQuestion->survey_template_id = $newTemplate->id;
-                                $newQuestion->save();
-                            }
-
-                            return redirect(ChecklistTemplateResource::getUrl('edit', ['record' => $newTemplate]));
-                        }),
+                        ->action(fn (SurveyTemplate $record) => redirect(ChecklistTemplateResource::getUrl('edit', ['record' => $record->duplicate(auth()->id())]))),
                     DeleteAction::make()
                         ->hidden(fn (SurveyTemplate $record): bool => $record->hasChecklists()),
                     ForceDeleteAction::make()

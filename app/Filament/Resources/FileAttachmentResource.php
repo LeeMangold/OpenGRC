@@ -8,6 +8,7 @@ use App\Filament\Resources\FileAttachmentResource\Pages\EditFileAttachment;
 use App\Filament\Resources\FileAttachmentResource\Pages\ListFileAttachments;
 use App\Models\FileAttachment;
 use App\Services\StoredFileAuthorizer;
+use App\Support\ColumnRange;
 use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -35,6 +36,7 @@ class FileAttachmentResource extends Resource
         return $schema
             ->components([
                 RichEditor::make('description')
+                    ->rule(ColumnRange::textRule(...))
                     ->disableToolbarButtons([
                         'image',
                         'attachFiles',

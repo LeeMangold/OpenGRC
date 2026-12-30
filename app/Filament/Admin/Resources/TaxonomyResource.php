@@ -8,7 +8,8 @@ use App\Filament\Admin\Resources\TaxonomyResource\Pages\CreateTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\Pages\EditTaxonomy;
 use App\Filament\Admin\Resources\TaxonomyResource\Pages\ListTaxonomies;
 use App\Filament\Admin\Resources\TaxonomyResource\RelationManagers\TaxonomyChildrenRelationManager;
-use App\Filament\Concerns\RestoresSoftDeletedTaxonomies;
+use App\Services\TaxonomyService;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -21,6 +22,9 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class TaxonomyResource extends Resource
 {
@@ -34,30 +38,12 @@ class TaxonomyResource extends Resource
 
     protected static ?int $navigationSort = 30;
 
-    /**
-     * Protected system taxonomy slugs that cannot be deleted
-     */
-    protected static array $protectedTaxonomySlugs = [
-        'scope',
-        'department',
-        'asset-type',
-        'asset-status',
-        'asset-condition',
-        'compliance-status',
-        'data-classification',
-        'asset-category',
-        'asset-location',
-        'asset-supplier',
-    ];
-
     public static function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required()
+                self::nameInput()
                     ->unique('taxonomies', 'name', ignoreRecord: true, modifyRuleUsing: fn ($rule) => $rule->whereNull('deleted_at'))
-                    ->maxLength(255)
                     ->label('Taxonomy Name')
                     ->helperText('e.g., Department, Scope, Risk Level'),
                 Textarea::make('description')
@@ -66,6 +52,24 @@ class TaxonomyResource extends Resource
                     ->label('Description')
                     ->helperText('Optional description of this taxonomy'),
             ]);
+    }
+
+    /**
+     * The name of a taxonomy or term. Its slug is made from the name, can be longer ("ß" becomes
+     * "ss") and gets a number when it is taken, and has to fit its column of 255 characters too.
+     */
+    public static function nameInput(): TextInput
+    {
+        return TextInput::make('name')
+            ->required()
+            ->maxLength(255)
+            ->rule(fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                $isNew = ! $record instanceof Taxonomy || $record->name !== $value;
+
+                if ($isNew && is_string($value) && strlen(Str::slug($value)) > 250) {
+                    $fail('This name is too long.');
+                }
+            });
     }
 
     public static function table(Table $table): Table
@@ -81,6 +85,7 @@ class TaxonomyResource extends Resource
                     ->sortable()
                     ->label('Slug'),
                 TextColumn::make('children_count')
+                    ->searchable(false)
                     ->counts('children')
                     ->label('Terms Count')
                     ->sortable(),
@@ -107,23 +112,35 @@ class TaxonomyResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
-                DeleteAction::make()
-                    ->hidden(fn (Taxonomy $record): bool => in_array($record->slug, self::$protectedTaxonomySlugs))
-                    ->disabled(fn (Taxonomy $record): bool => in_array($record->slug, self::$protectedTaxonomySlugs))
-                    ->action(fn (Taxonomy $record) => RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record)),
+                self::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()
-                        ->action(function ($records) {
-                            $records->each(function ($record) {
-                                if (! in_array($record->slug, self::$protectedTaxonomySlugs)) {
-                                    RestoresSoftDeletedTaxonomies::deleteTaxonomyWithChildren($record);
-                                }
-                            });
-                        }),
+                    self::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * Deletes a taxonomy or term with the terms below it, unless it is protected.
+     */
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->hidden(fn (Taxonomy $record): bool => TaxonomyService::isProtected($record))
+            ->using(fn (Taxonomy $record): bool => TaxonomyService::delete($record));
+    }
+
+    public static function deleteBulkAction(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->using(function (DeleteBulkAction $action, Collection $records): void {
+                foreach ($records as $record) {
+                    if ($record instanceof Taxonomy && ! TaxonomyService::delete($record)) {
+                        $action->reportBulkProcessingFailure('protected', 'The application uses some of these taxonomies, so they cannot be deleted.');
+                    }
+                }
+            });
     }
 
     public static function getRelations(): array

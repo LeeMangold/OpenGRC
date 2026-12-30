@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
 use App\Listeners\LogFailedLogin;
 use App\Listeners\LogSuccessfulLogin;
 use App\Listeners\LogSuccessfulLogout;
 use App\Listeners\SendCommentMentionNotification;
+use App\Services\TaxonomyService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -56,7 +58,8 @@ class EventServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Once the model has booted, so after the package's own listener that makes a new slug from a new name.
+        Event::listen('eloquent.booted: '.Taxonomy::class, fn () => Taxonomy::updating(TaxonomyService::keepProtectedSlug(...)));
     }
 
     /**

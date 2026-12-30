@@ -45,8 +45,9 @@ class ControlsRelationManager extends RelationManager
                     ->wrap(),
 
                 TextColumn::make('status')
+                    ->searchable(false)
                     ->badge()
-                    ->sortable(),
+                    ->sortable(false),
             ])
             ->filters([
                 //

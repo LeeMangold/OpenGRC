@@ -112,6 +112,8 @@ class VendorUserResource extends Resource
                     ->boolean()
                     ->sortable(),
                 IconColumn::make('has_password')
+                    ->searchable(false)
+                    ->sortable(false)
                     ->label('Activated')
                     ->state(fn (VendorUser $record): bool => $record->hasPassword())
                     ->boolean()

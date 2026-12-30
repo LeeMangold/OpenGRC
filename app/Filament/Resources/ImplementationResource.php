@@ -24,6 +24,7 @@ use App\Models\Control;
 use App\Models\Implementation;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -168,12 +169,14 @@ class ImplementationResource extends Resource
                         'attachFiles',
                     ])
                     ->maxLength(65535)
+                    ->rule(ColumnRange::textRule(...))
                     ->columnSpanFull()
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: 'Enter a description for this implementation. This be an in-depth description of how this implementation is put in place.'),
 
                 RichEditor::make('test_procedure')
                     ->label('Test Procedure')
                     ->maxLength(65535)
+                    ->rule(ColumnRange::textRule(...))
                     ->disableToolbarButtons([
                         'image',
                         'attachFiles',
@@ -183,6 +186,7 @@ class ImplementationResource extends Resource
 
                 RichEditor::make('notes')
                     ->maxLength(65535)
+                    ->rule(ColumnRange::textRule(...))
                     ->disableToolbarButtons([
                         'image',
                         'attachFiles',
@@ -223,7 +227,7 @@ class ImplementationResource extends Resource
                     ->label(__('implementation.table.columns.last_assessed'))
                     ->getStateUsing(fn ($record) => $record->getEffectivenessDate() ? $record->getEffectivenessDate() : 'Not yet audited')
                     ->searchable(false)
-                    ->sortable()
+                    ->sortable(false)
                     ->badge(),
                 TextColumn::make('status')
                     ->label(__('implementation.table.columns.status'))
@@ -421,6 +425,7 @@ class ImplementationResource extends Resource
                     ->hint('Enter the title of the implementation.')
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: 'This should be a detailed description of this implementation in sufficient detail to both implement and test.'),
                 RichEditor::make('details')
+                    ->rule(ColumnRange::textRule(...))
                     ->columnSpanFull()
                     ->disableToolbarButtons([
                         'image',
@@ -437,7 +442,8 @@ class ImplementationResource extends Resource
                     ])
                     ->label('Internal Notes')
                     ->hintIcon('heroicon-m-question-mark-circle', tooltip: 'These notes are for internal use only and will not be shared with auditors.')
-                    ->maxLength(4096),
+                    ->maxLength(4096)
+                    ->rule(ColumnRange::textRule(...)),
             ]);
     }
 
@@ -461,6 +467,7 @@ class ImplementationResource extends Resource
                     ->searchable(false)
                     ->badge(),
                 TextColumn::make('last_assessed')
+                    ->sortable(false)
                     ->label('Last Audit')
                     ->getStateUsing(fn ($record) => $record->getEffectivenessDate() ? $record->getEffectivenessDate() : 'Not yet audited')
                     ->searchable(false)
@@ -477,10 +484,12 @@ class ImplementationResource extends Resource
                     ->toggleable(),
                 TextColumn::make('created_at')
                     ->dateTime()
+                    ->searchable(['implementations.created_at'])
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
                     ->dateTime()
+                    ->searchable(['implementations.updated_at'])
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

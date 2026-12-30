@@ -8,6 +8,7 @@ use App\Filament\Resources\TrustCenterAccessRequestResource\Pages\ViewTrustCente
 use App\Mail\TrustCenterAccessApprovedMail;
 use App\Mail\TrustCenterAccessRejectedMail;
 use App\Models\TrustCenterAccessRequest;
+use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -114,6 +115,7 @@ class TrustCenterAccessRequestResource extends Resource
                             ->options(collect(AccessRequestStatus::cases())->mapWithKeys(fn ($case) => [$case->value => $case->getLabel()]))
                             ->disabled(),
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Review Notes'))
                             ->rows(3)
                             ->columnSpanFull(),
@@ -238,6 +240,7 @@ class TrustCenterAccessRequestResource extends Resource
                     ->badge()
                     ->color(fn (TrustCenterAccessRequest $record) => $record->status->getColor()),
                 TextColumn::make('documents_count')
+                    ->searchable(false)
                     ->label(__('Documents'))
                     ->counts('documents')
                     ->badge()
@@ -270,6 +273,7 @@ class TrustCenterAccessRequestResource extends Resource
                     ->requiresConfirmation()
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Notes (Optional)'))
                             ->rows(3),
                     ])
@@ -301,6 +305,7 @@ class TrustCenterAccessRequestResource extends Resource
                     ->requiresConfirmation()
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Reason for Rejection'))
                             ->rows(3),
                     ])
@@ -334,6 +339,7 @@ class TrustCenterAccessRequestResource extends Resource
                     ->modalDescription(__('Are you sure you want to revoke this user\'s access? Their magic link will be invalidated immediately.'))
                     ->schema([
                         Textarea::make('review_notes')
+                            ->rule(ColumnRange::textRule(...))
                             ->label(__('Reason for Revocation (Optional)'))
                             ->rows(3),
                     ])
