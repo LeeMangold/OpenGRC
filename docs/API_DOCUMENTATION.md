@@ -274,7 +274,7 @@ Earlier versions of the API listed the fields `identifier` and `status`, which w
 
 **Relations:** `manager`, `standard`, `auditItems`
 
-Changing the `status` takes the permission to update audits and being the manager of the audit, or a Super Admin. Sending the current status back is allowed. A new audit can only have another status than `Not Started` when its `manager_id` is the caller, or the caller is a Super Admin.
+Changing the `status` takes the permission to update audits and being the manager of the audit, or a Super Admin. Sending the current status back is allowed. A new audit can only have another status than `Not Started` when its `manager_id` is the caller, or the caller is a Super Admin. It cannot be created as `Completed`: create it first, then complete it.
 
 An existing audit follows the same rules as in the web interface:
 - Only an audit that is `In Progress` can be `Completed`. A Super Admin can complete any audit.

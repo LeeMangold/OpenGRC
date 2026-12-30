@@ -403,6 +403,13 @@ class AuditEvidenceFilesTest extends TestCase
 
         $job->failed(new TimeoutExceededException);
         $this->assertDirectoryDoesNotExist($folder);
+
+        // The worker only calls failed() at once when the job says so, and never gives back its lock.
+        config(['queue.default' => 'database']);
+        dispatch(new ExportAuditEvidenceJob($this->audit->id, $this->member->id));
+        $payload = json_decode(DB::table('jobs')->value('payload'), true);
+        $this->assertTrue($payload['failOnTimeout']);
+        $this->assertGreaterThan($payload['timeout'], $job->middleware()[0]->expiresAfter);
     }
 
     /**

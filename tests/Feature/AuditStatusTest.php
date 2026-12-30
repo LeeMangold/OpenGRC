@@ -187,6 +187,35 @@ class AuditStatusTest extends TestCase
     }
 
     /**
+     * Completing takes the items and makes the report, which nobody can do for an audit that is not there yet.
+     */
+    #[Test]
+    #[TestWith(['api'])]
+    #[TestWith(['mcp'])]
+    public function a_new_audit_is_not_completed(string $surface): void
+    {
+        $manager = $this->userWithPermissions(['List Audits', 'Read Audits', 'Create Audits']);
+
+        foreach ([$manager, User::factory()->create()->assignRole(Role::findOrCreate('Super Admin', 'web'))] as $user) {
+            foreach (['Completed' => 0, 'In Progress' => 1] as $status => $count) {
+                Audit::query()->delete();
+                $values = ['title' => 'New', 'audit_type' => 'standards', 'status' => $status, 'manager_id' => $user->id, 'start_date' => '2031-01-01', 'end_date' => '2031-02-01'];
+
+                if ($surface === 'mcp') {
+                    $response = $this->callMcp($user, 'tools/call', ['name' => 'ManageAudit', 'arguments' => ['action' => 'create', 'data' => $values]]);
+                    $errors = json_decode((string) $response->json('result.content.0.text'), true)['validation_errors']['data.status'] ?? [];
+                } else {
+                    Sanctum::actingAs($user);
+                    $errors = $this->postJson('/api/audits', $values)->json('errors.status') ?? [];
+                }
+
+                $this->assertCount(1 - $count, $errors);
+                $this->assertDatabaseCount('audits', $count);
+            }
+        }
+    }
+
+    /**
      * An audit whose manager may only read and update audits, with one assessed control.
      *
      * @return array{User, Audit, AuditItem, Control}

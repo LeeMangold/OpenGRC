@@ -38,6 +38,13 @@ class ExportAuditEvidenceJob implements ShouldQueue
      */
     public $timeout = 1800; // 30 minutes
 
+    /**
+     * Another attempt would run out of time as well. This also makes the worker call failed().
+     *
+     * @var bool
+     */
+    public $failOnTimeout = true;
+
     protected $auditId;
 
     protected $userId;
@@ -54,13 +61,14 @@ class ExportAuditEvidenceJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        // Release lock after 10 min to prevent permanent deadlocks
+        // A second export of the same audit is tried again after 10 minutes. The lock ends by itself when
+        // the worker was killed.
         // Use different keys for full vs partial exports to allow them to run independently
         $key = $this->isPartialExport()
             ? $this->auditId.'_partial'
             : $this->auditId;
 
-        return [(new WithoutOverlapping($key))->releaseAfter(600)];
+        return [(new WithoutOverlapping($key))->releaseAfter(600)->expireAfter($this->timeout + 60)];
     }
 
     /**

@@ -57,7 +57,8 @@ class AuditRules extends RecordRules
 
     /**
      * Another status than the audit has follows the rules of the web interface. A new audit has not
-     * started, and its manager may create it with any status.
+     * started, and its manager may create it as in progress. Completing it takes its items and
+     * makes its report, which a new audit cannot have yet.
      */
     protected function authorize(array $validated, ?User $user, ?Model $record): void
     {
@@ -78,6 +79,10 @@ class AuditRules extends RecordRules
             'status' => WorkflowStatus::NOTSTARTED,
             'manager_id' => $managerId === null ? null : (int) $managerId,
         ]));
+
+        if ($status === WorkflowStatus::COMPLETED) {
+            throw ValidationException::withMessages(['status' => 'A new audit cannot be completed yet. Create it first, and complete it when it is in progress.']);
+        }
     }
 
     protected function complete(array $validated, ?Model $record): array
