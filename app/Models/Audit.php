@@ -180,7 +180,7 @@ class Audit extends Model
      */
     public function standard(): BelongsTo
     {
-        return $this->belongsTo(Standard::class);
+        return $this->belongsTo(Standard::class, 'sid');
     }
 
     public function program(): BelongsTo

@@ -64,6 +64,8 @@ Example:
 GET /api/standards?per_page=25&page=2
 ```
 
+These parameters, and the ones for searching and sorting, take a single value. A list, such as `search[]=term`, is refused with a `422` response.
+
 ### Searching
 
 Search across the searchable fields of the resource:
@@ -271,6 +273,8 @@ Earlier versions of the API listed the fields `identifier` and `status`, which w
 - `sid` - optional, the ID of the standard
 
 **Relations:** `manager`, `standard`, `auditItems`
+
+Changing the `status` takes the permission to update audits and being the manager of the audit, or a Super Admin. Sending the current status back is allowed. A new audit can only have another status than `Not Started` when its `manager_id` is the caller, or the caller is a Super Admin.
 
 `start_date` and `end_date` are required, and are returned as `YYYY-MM-DD`. The end date cannot be before the start date, also when an update sends only one of them.
 

@@ -7,6 +7,7 @@ use App\Models\Audit;
 use App\Models\AuditItem;
 use App\Models\User;
 use App\Support\ColumnRange;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -96,10 +97,18 @@ class AuditController extends BaseApiController
 
     protected function validateStore(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             ...$this->rules(),
             'end_date' => 'required|after_or_equal:start_date|'.ColumnRange::DATE_RULES,
         ]);
+
+        $managerId = $validated['manager_id'] ?? null;
+        $this->authorizeStatus($validated, (new Audit)->forceFill([
+            'status' => WorkflowStatus::NOTSTARTED,
+            'manager_id' => $managerId === null ? null : (int) $managerId,
+        ]));
+
+        return $validated;
     }
 
     /**
@@ -108,6 +117,7 @@ class AuditController extends BaseApiController
     protected function validateUpdate(Request $request, Model $resource): array
     {
         $validated = $request->validate($this->rules($resource));
+        $this->authorizeStatus($validated, $resource);
 
         // Either date can come alone, so compare them the way they would be stored.
         $changed = (new Audit)->forceFill([
@@ -120,6 +130,21 @@ class AuditController extends BaseApiController
         }
 
         return $validated;
+    }
+
+    /**
+     * Another status than the audit has takes the ability that the web interface asks for. A new
+     * audit has not started.
+     *
+     * @param  array<string, mixed>  $validated
+     *
+     * @throws AuthorizationException
+     */
+    private function authorizeStatus(array $validated, Audit $audit): void
+    {
+        if (isset($validated['status']) && $validated['status'] !== $audit->status->value) {
+            $this->authorize('transition', $audit);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\SurveyType;
+use App\Http\Controllers\API\BaseApiController;
 use App\Models\Asset;
 use App\Models\Control;
 use App\Models\Risk;
@@ -181,6 +182,35 @@ class ApiSearchAndSortTest extends TestCase
         $response = $this->list($this->tokenOfAUserWith(...$permissions), 'controls', ['search' => self::TERM, 'sort' => 'id', 'direction' => 'asc']);
 
         $this->assertSame(array_slice($controls, 0, $found), $response->json('data.*.id'));
+    }
+
+    #[Test]
+    #[TestWith(['search'])]
+    #[TestWith(['sort'])]
+    #[TestWith(['direction'])]
+    #[TestWith(['page'])]
+    #[TestWith(['per_page'])]
+    #[TestWith(['no_pagination'])]
+    public function a_list_in_place_of_one_value_is_refused(string $parameter): void
+    {
+        $token = $this->tokenOfAUserWith(...Permission::where('guard_name', 'web')->pluck('name'));
+        $paths = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RegisteredRoute $route): bool => is_subclass_of((string) $route->getControllerClass(), BaseApiController::class) && $route->getActionMethod() === 'index')
+            ->map(fn (RegisteredRoute $route): string => $route->uri());
+        $this->assertGreaterThanOrEqual(15, $paths->count());
+
+        foreach ($paths as $path) {
+            foreach (["{$parameter}[]=id", "{$parameter}[a][b]=id"] as $query) {
+                $response = $this->withToken($token)->getJson("/{$path}?{$query}");
+                $this->assertSame([422, [$parameter]], [$response->status(), array_keys($response->json('errors') ?? [])], "{$path}?{$query}");
+            }
+        }
+    }
+
+    #[Test]
+    public function a_caller_who_may_not_see_the_list_is_refused_before_the_parameters_are_looked_at(): void
+    {
+        $this->withToken($this->tokenOfAUserWith('List Assets'))->getJson('/api/standards?search[]=id')->assertForbidden();
     }
 
     private function tokenOfAUserWith(string ...$permissions): string

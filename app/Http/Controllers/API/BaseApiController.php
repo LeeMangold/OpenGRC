@@ -100,6 +100,12 @@ abstract class BaseApiController extends Controller
     {
         $this->authorize('viewAny', $this->modelClass);
 
+        foreach (['search', 'sort', 'direction', 'page', 'per_page', 'no_pagination'] as $parameter) {
+            if (is_array($request->input($parameter))) {
+                $this->rejectParameter($parameter, "The {$parameter} parameter must be a single value.");
+            }
+        }
+
         $query = $this->baseQuery();
 
         // Eager load relationships
@@ -447,9 +453,17 @@ abstract class BaseApiController extends Controller
      */
     private function rejectWith(string $message): never
     {
+        $this->rejectParameter('with', $message);
+    }
+
+    /**
+     * @throws HttpResponseException
+     */
+    private function rejectParameter(string $parameter, string $message): never
+    {
         throw new HttpResponseException(response()->json([
             'message' => $message,
-            'errors' => ['with' => [$message]],
+            'errors' => [$parameter => [$message]],
         ], JsonResponse::HTTP_UNPROCESSABLE_ENTITY));
     }
 

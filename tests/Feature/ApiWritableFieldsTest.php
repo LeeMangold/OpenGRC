@@ -87,7 +87,7 @@ class ApiWritableFieldsTest extends TestCase
     public function every_accepted_field_is_stored_on_create_and_on_update(string $entity): void
     {
         [$modelClass, $permission, , $full, $changed] = $this->definition($entity);
-        $this->actAsUserWith("Create $permission", "Update $permission", "Read $permission");
+        $full = $this->managedBy($this->actAsUserWith("Create $permission", "Update $permission", "Read $permission"), $entity, $full);
 
         $this->assertSame([], array_diff(array_keys($full), array_keys($changed)), 'A field without a changed value');
 
@@ -113,7 +113,7 @@ class ApiWritableFieldsTest extends TestCase
     public function a_value_that_cannot_be_stored_is_refused(string $entity): void
     {
         [$modelClass, $permission, $minimal, $full, , $refused] = $this->definition($entity);
-        $this->actAsUserWith("Create $permission", "Update $permission");
+        $full = $this->managedBy($this->actAsUserWith("Create $permission", "Update $permission"), $entity, $full);
         $id = $this->postJson("/api/$entity", $full)->assertCreated()->json('data.id');
         $count = $modelClass::count();
 
@@ -508,6 +508,17 @@ class ApiWritableFieldsTest extends TestCase
     private function tooLargeHtml(): array
     {
         return [...$this->tooLargeText(), str_repeat('& ', 20000)];
+    }
+
+    /**
+     * Only its manager gives an audit another status.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function managedBy(User $user, string $entity, array $values): array
+    {
+        return $entity === 'audits' ? [...$values, 'manager_id' => $user->id] : $values;
     }
 
     private function term(): Taxonomy
