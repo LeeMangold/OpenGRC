@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\Rule;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -74,6 +75,26 @@ class SurveyTemplate extends Model
     public function defaultAssignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'default_assignee_id');
+    }
+
+    /**
+     * The validation rules for the values of a checklist template that the API and MCP can
+     * write, besides its title.
+     *
+     * @param  int|null  $currentAssigneeId  the assignee the template already has
+     * @return array<string, list<mixed>>
+     */
+    public static function checklistRules(?int $currentAssigneeId = null): array
+    {
+        return [
+            'description' => ['nullable', 'string'],
+            'status' => ['sometimes', 'string', Rule::enum(SurveyTemplateStatus::class)],
+            'default_assignee_id' => ['nullable', 'integer', User::assignableRule($currentAssigneeId)],
+            'recurrence_frequency' => ['nullable', 'string', Rule::enum(RecurrenceFrequency::class)],
+            'recurrence_interval' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'recurrence_day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
+            'recurrence_day_of_month' => ['nullable', 'integer', 'min:1', 'max:31'],
+        ];
     }
 
     /**
