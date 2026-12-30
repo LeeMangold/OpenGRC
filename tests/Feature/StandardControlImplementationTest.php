@@ -145,7 +145,7 @@ class StandardControlImplementationTest extends TestCase
             foreach ($standard->controls as $control) {
                 $auditItem = AuditItem::create([
                     'audit_id' => $audit->id,
-                    'user_id' => 1,
+                    'user_id' => $manager->id,
                     'auditable_id' => $control->id,
                     'auditable_type' => Control::class,
                     'auditor_notes' => "Assessment notes for {$control->code}: Control has been reviewed and tested.",
