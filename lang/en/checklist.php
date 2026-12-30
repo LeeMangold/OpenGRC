@@ -247,6 +247,7 @@ return [
             'approved_body' => 'The checklist has been approved and signed.',
             'cannot_approve' => 'Cannot Approve',
             'cannot_approve_incomplete' => 'The checklist must be completed before it can be approved.',
+            'changes_clear_approval' => 'This checklist is approved. Saving changes clears the approval, and it has to be approved again.',
             'already_approved' => 'Already Approved',
             'already_approved_body' => 'This checklist has already been approved.',
             'signature_required' => 'Signature Required',

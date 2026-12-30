@@ -39,7 +39,7 @@ class ManageChecklistTool extends Tool
 
     protected string $title = 'Checklists';
 
-    protected string $description = 'Manage checklists: list, get, create, update, delete, approve.';
+    protected string $description = 'Manage checklists: list, get, create, update, delete, approve. Changes clear the approval.';
 
     /**
      * Map of MCP actions to permission action names.

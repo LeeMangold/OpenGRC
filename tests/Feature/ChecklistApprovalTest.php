@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\ChecklistApprovalRefusal;
-use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyTemplateStatus;
 use App\Enums\SurveyType;
@@ -12,7 +11,6 @@ use App\Filament\Resources\ChecklistResource\Pages\ApproveChecklist;
 use App\Models\Approval;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
-use App\Models\SurveyQuestion;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use Closure;
@@ -22,8 +20,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Laravel\Passport\ClientRepository;
-use Laravel\Passport\PersonalAccessTokenFactory;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Modules\DataManager\Filament\Admin\Pages\Import;
@@ -31,7 +27,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Tests\Support\WorksWithChecklists;
 use Tests\TestCase;
 
 /**
@@ -40,9 +36,7 @@ use Tests\TestCase;
 class ChecklistApprovalTest extends TestCase
 {
     use RefreshDatabase;
-
-    /** @var array{string, string}|null */
-    private static ?array $passportKeys = null;
+    use WorksWithChecklists;
 
     private const array SIGNATURE = ['approval_signature' => 'Ann Approver', 'approval_notes' => 'Looks good'];
 
@@ -50,18 +44,7 @@ class ChecklistApprovalTest extends TestCase
     {
         parent::setUp();
 
-        if (self::$passportKeys === null) {
-            $key = openssl_pkey_new(['private_key_bits' => 2048]);
-            $this->assertNotFalse($key);
-            openssl_pkey_export($key, $private);
-            $details = openssl_pkey_get_details($key);
-            $this->assertIsArray($details);
-            self::$passportKeys = [(string) $private, (string) $details['key']];
-        }
-
-        config(['passport.private_key' => self::$passportKeys[0], 'passport.public_key' => self::$passportKeys[1]]);
-        app(ClientRepository::class)->createPersonalAccessGrantClient('Tests', 'users');
-        setting(['mcp.enabled' => true]);
+        $this->allowMcp();
     }
 
     #[Test]
@@ -629,14 +612,6 @@ class ChecklistApprovalTest extends TestCase
         $this->assertCount(2, $queries, implode("\n", $queries));
     }
 
-    private function question(SurveyTemplate $template): SurveyQuestion
-    {
-        return SurveyQuestion::create([
-            'survey_template_id' => $template->id, 'question_text' => 'Is the door locked?', 'question_type' => QuestionType::BOOLEAN,
-            'is_required' => true, 'sort_order' => 1,
-        ]);
-    }
-
     private function assertApprovedBy(User $approver, Survey $checklist): void
     {
         $approval = $checklist->approvals()->sole();
@@ -646,73 +621,5 @@ class ChecklistApprovalTest extends TestCase
             [$approval->signature, $approval->notes, $approval->approver_id, $approval->approver_name, $approval->approver_email],
         );
         $this->assertTrue($checklist->fresh()->isApproved());
-    }
-
-    private function checklist(?User $approver, SurveyStatus $status = SurveyStatus::COMPLETED): Survey
-    {
-        $creator = User::factory()->create();
-        $template = SurveyTemplate::create([
-            'title' => 'Quarterly check', 'status' => SurveyTemplateStatus::ACTIVE, 'type' => SurveyType::INTERNAL_CHECKLIST, 'created_by_id' => $creator->id,
-        ]);
-
-        return Survey::create([
-            'survey_template_id' => $template->id, 'title' => 'Q1 check', 'status' => $status, 'type' => SurveyType::INTERNAL_CHECKLIST,
-            'created_by_id' => $creator->id, 'approver_id' => $approver?->id,
-        ]);
-    }
-
-    /**
-     * A non-admin with exactly these permissions, on the guards of the web and the API, and of MCP.
-     */
-    private function userWith(string ...$permissions): User
-    {
-        $user = User::factory()->create(['password_reset_required' => false]);
-
-        foreach (['web', 'api'] as $guard) {
-            $role = Role::create(['name' => 'Test role '.uniqid(), 'guard_name' => $guard]);
-            foreach ($permissions as $permission) {
-                // Only names the application seeds, so a typo cannot pass as a refusal.
-                $this->assertDatabaseHas('permissions', ['name' => $permission, 'guard_name' => 'web']);
-                $role->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => $guard]));
-            }
-            $user->roles()->attach($role);
-        }
-
-        return $user->fresh();
-    }
-
-    private function superAdmin(): User
-    {
-        $user = User::factory()->create(['password_reset_required' => false]);
-        $user->assignRole(Role::findOrCreate('Super Admin', 'web'));
-
-        return $user;
-    }
-
-    private function deactivatedUser(): User
-    {
-        $user = User::factory()->create();
-        $user->delete();
-
-        return $user;
-    }
-
-    /**
-     * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed>
-     */
-    private function callTool(User $user, array $arguments, string $tool = 'ManageChecklist'): array
-    {
-        $token = app(PersonalAccessTokenFactory::class)->make($user->id, 'test', ['mcp:use'], 'users')->accessToken;
-        auth()->forgetGuards();
-
-        $response = $this->withToken($token)->postJson('/mcp/opengrc', [
-            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => $tool, 'arguments' => $arguments],
-        ])->assertOk();
-        $result = json_decode((string) $response->json('result.content.0.text'), true);
-        $this->assertIsArray($result, (string) $response->getContent());
-
-        return $result;
     }
 }

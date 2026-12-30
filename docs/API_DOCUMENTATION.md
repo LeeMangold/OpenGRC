@@ -365,7 +365,7 @@ A checklist is a kind of survey, so these endpoints check the permissions for su
 
 Only the designated approver of the checklist can approve it, and only with the `Update Checklists` permission. That also holds for a Super Admin. The approver is chosen in the web interface, and a checklist without one cannot be approved. Anyone else gets a `403 Forbidden` response. A checklist that is not `completed` or is already approved gives a `400 Bad Request` response.
 
-The approval is in `latest_approval`, with its `signature`, `notes`, `approved_at` and the `approver_id`, `approver_name` and `approver_email` of the approver. It is `null` as long as nobody has approved the checklist.
+The approval is in `latest_approval`, with its `signature`, `notes`, `approved_at` and the `approver_id`, `approver_name` and `approver_email` of the approver. It is `null` as long as nobody has approved the checklist. A change to the checklist or its answers clears the approval, so `latest_approval` is `null` again and the approver has to approve the checklist once more.
 
 **Relations:** `template`, `template.questions`, `answers`, `assignedTo`, `createdBy`, `approver`, `latestApproval`
 

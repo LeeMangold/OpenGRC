@@ -21,6 +21,28 @@ class SurveyAttachment extends Model
         'uploaded_by',
     ];
 
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        $save = fn (): bool => parent::save($options);
+
+        return ! $this->exists || $this->isDirty(['file_name', 'file_path'])
+            ? Survey::changeContent($this->surveyId(), $save)
+            : $save();
+    }
+
+    public function delete(): ?bool
+    {
+        return Survey::changeContent($this->surveyId(), fn (): ?bool => parent::delete());
+    }
+
+    private function surveyId(): ?int
+    {
+        return SurveyAnswer::query()->whereKey($this->survey_answer_id)->value('survey_id');
+    }
+
     public function answer(): BelongsTo
     {
         return $this->belongsTo(SurveyAnswer::class, 'survey_answer_id');

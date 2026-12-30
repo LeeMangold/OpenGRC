@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ChecklistResource\Pages;
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
 use App\Enums\SurveyType;
+use App\Filament\Concerns\WarnsThatChangesClearApproval;
 use App\Filament\Resources\ChecklistResource;
 use App\Models\Survey;
 use App\Models\SurveyAnswer;
@@ -33,6 +34,7 @@ use Illuminate\Support\HtmlString;
 class RespondToChecklist extends Page implements HasForms
 {
     use InteractsWithForms;
+    use WarnsThatChangesClearApproval;
 
     protected static string $resource = ChecklistResource::class;
 
@@ -366,7 +368,7 @@ class RespondToChecklist extends Page implements HasForms
 
     public function getSubheading(): ?string
     {
-        return null;
+        return $this->approvalWarning($this->record);
     }
 
     public function getBreadcrumbs(): array

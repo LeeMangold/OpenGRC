@@ -63,7 +63,8 @@ class SurveyAttachmentSync
                 SurveyAttachment::query()
                     ->where('file_path', $attachment->file_path)
                     ->whereKeyNot($attachment->id)
-                    ->delete();
+                    ->get()
+                    ->each->delete();
 
                 if (self::isInDirectory($attachment->file_path, $directory)) {
                     Storage::disk($disk)->delete($attachment->file_path);

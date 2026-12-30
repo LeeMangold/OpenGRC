@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SurveyResource\Pages;
 
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
+use App\Filament\Concerns\WarnsThatChangesClearApproval;
 use App\Filament\Resources\SurveyResource;
 use App\Filament\Resources\VendorResource;
 use App\Models\Survey;
@@ -34,6 +35,7 @@ use Illuminate\Support\HtmlString;
 class RespondToSurveyInternal extends Page implements HasForms
 {
     use InteractsWithForms;
+    use WarnsThatChangesClearApproval;
 
     protected static string $resource = SurveyResource::class;
 
@@ -407,7 +409,7 @@ class RespondToSurveyInternal extends Page implements HasForms
     {
         $vendor = $this->record->vendor?->name ?? __('No vendor');
 
-        return $this->record->template->title.' - '.$vendor;
+        return $this->approvalWarning($this->record) ?? $this->record->template->title.' - '.$vendor;
     }
 
     public function getBreadcrumbs(): array

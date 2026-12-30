@@ -29,6 +29,43 @@ class SurveyAnswer extends Model
         'scored_at' => 'datetime',
     ];
 
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        $save = fn (): bool => parent::save($options);
+
+        return $this->saysSomethingElse() ? Survey::changeContent($this->survey_id, $save) : $save();
+    }
+
+    public function delete(): ?bool
+    {
+        return Survey::changeContent($this->survey_id, fn (): ?bool => parent::delete());
+    }
+
+    /**
+     * Whether the answer or its comment differs from what is saved. The response pages write an
+     * answer for every question, so the empty ones and other ways to write the same do not count.
+     */
+    private function saysSomethingElse(): bool
+    {
+        return self::meaning($this->getOriginal('answer_value')) !== self::meaning($this->answer_value)
+            || (string) $this->getOriginal('comment') !== (string) $this->comment;
+    }
+
+    /**
+     * Older answers hold a single value in a list.
+     */
+    private static function meaning(mixed $value): mixed
+    {
+        if (is_array($value) && array_is_list($value) && count($value) < 2) {
+            $value = $value[0] ?? null;
+        }
+
+        return $value === '' ? null : $value;
+    }
+
     public function survey(): BelongsTo
     {
         return $this->belongsTo(Survey::class);
