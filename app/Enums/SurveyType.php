@@ -39,6 +39,19 @@ enum SurveyType: string implements HasColor, HasIcon, HasLabel
         };
     }
 
+    /**
+     * The types to choose from on the survey pages. Checklists have pages and permissions of their own.
+     *
+     * @return array<string, string|null>
+     */
+    public static function surveyOptions(): array
+    {
+        return collect(self::cases())
+            ->reject(fn (self $type): bool => $type === self::INTERNAL_CHECKLIST)
+            ->mapWithKeys(fn (self $type): array => [$type->value => $type->getLabel()])
+            ->all();
+    }
+
     public function getDescription(): string
     {
         return match ($this) {

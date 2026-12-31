@@ -92,11 +92,22 @@ abstract class BaseApiController extends Controller
     protected string $defaultSortDirection = 'desc';
 
     /**
+     * What to ask the policy about when there is no record yet, to list or create. Override it when
+     * the endpoint serves one kind of record of a model, with a policy of its own.
+     *
+     * @return Model|class-string<Model>
+     */
+    protected function authorizationSubject(): Model|string
+    {
+        return $this->modelClass;
+    }
+
+    /**
      * Display a listing of the resource.
      */
     public function index(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', $this->modelClass);
+        $this->authorize('viewAny', $this->authorizationSubject());
 
         foreach (['search', 'sort', 'direction', 'page', 'per_page', 'no_pagination'] as $parameter) {
             if (is_array($request->input($parameter))) {
@@ -167,7 +178,7 @@ abstract class BaseApiController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $this->authorize('create', $this->modelClass);
+        $this->authorize('create', $this->authorizationSubject());
 
         $validatedData = $this->validateStore($request);
 
@@ -300,11 +311,12 @@ abstract class BaseApiController extends Controller
     }
 
     /**
-     * Save a change, by the rules of the model if it has them.
+     * Save a change, by the rules of the model if it has them. Runs in the transaction of the update.
+     * Override it if more than the validated data is needed.
      *
      * @param  array<string, mixed>  $validatedData
      */
-    private function saveChanges(Model $resource, array $validatedData): void
+    protected function saveChanges(Model $resource, array $validatedData): void
     {
         $rules = RecordRules::of($this->modelClass);
 

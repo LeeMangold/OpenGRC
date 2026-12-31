@@ -444,10 +444,13 @@ class SecureFilesCommandTest extends TestCase
         $this->publicFile('a.png');
         $control = $this->control('<img src="/storage/a.png">');
         Policy::factory()->create(['document_path' => 'policies/a.pdf']);
-        $root = dirname(rtrim(Storage::disk('public')->path(''), '/'));
+        $public = rtrim(Storage::disk('public')->path(''), '/');
+        $root = dirname($public);
         $link = $root.'/link';
         @unlink($link);
-        symlink($root.'/public', $link);
+        symlink($public, $link);
+        // The folder has another name when tests run in parallel.
+        $folder = preg_replace('/^public/', basename($public), $folder);
         setting(['storage.driver' => $driver]);
         if ($driver === 'private') {
             Storage::set('private', Storage::build(['driver' => 'local', 'root' => $root.'/'.$folder]));

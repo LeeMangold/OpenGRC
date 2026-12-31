@@ -24,7 +24,7 @@ class EvidenceRequestMail extends Mailable
     {
         $this->email = $email;
         $this->name = $name;
-        $this->url = setting('general.url');
+        $this->url = setting('general.url') ?: config('app.url');
     }
 
     /**

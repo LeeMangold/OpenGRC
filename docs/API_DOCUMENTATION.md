@@ -136,8 +136,7 @@ Deleting an audit also deletes its items and data requests, and deleting an audi
 **Relations:** `roles`, `permissions`, `managedPrograms`
 
 **Required Permissions:**
-- Listing, reading, deleting and restoring users takes the `Manage Users` permission
-- Creating a user takes the `Create Users` permission, and updating one takes `Update Users`. `Manage Users` is not enough. OpenGRC does not create these two permissions itself, so by default only a Super Admin can create and update users with the API
+- All user operations, including assigning roles, take the `Manage Users` permission
 - Password must meet security requirements: minimum 12 characters, mixed case, not previously compromised
 
 **Create User Request:**
@@ -273,6 +272,8 @@ Earlier versions of the API listed the fields `identifier` and `status`, which w
 - `sid` - optional, the ID of the standard
 
 **Relations:** `manager`, `standard`, `auditItems`
+
+Changing the `manager_id` of an audit that has a manager takes the permission to update audits and being that manager, or a Super Admin. Anyone else gets a `403 Forbidden` response, and nothing is changed. Sending the current `manager_id` back is allowed. An audit without a manager can get one from anyone who may update audits.
 
 Changing the `status` takes the permission to update audits and being the manager of the audit, or a Super Admin. Sending the current status back is allowed. A new audit can only have another status than `Not Started` when its `manager_id` is the caller, or the caller is a Super Admin. It cannot be created as `Completed`: create it first, then complete it.
 
@@ -494,7 +495,7 @@ The file of a policy, `document_path`, can only be uploaded in the web interface
 - `DELETE /api/checklists/{id}` - Delete a checklist
 - `POST /api/checklists/{id}/approve` - Approve a completed checklist
 
-A checklist is a kind of survey, so these endpoints check the permissions for surveys, such as `List Surveys`. Approving takes `Update Checklists` instead.
+These endpoints check the permissions for checklists, such as `List Checklists`. Approving takes `Update Checklists`. The permissions for surveys do not count here.
 
 **Searchable Fields:** `title`, `description`, `template.title`
 
@@ -528,7 +529,7 @@ The approval is in `latest_approval`, with its `signature`, `notes`, `approved_a
 - `PUT /api/checklist-templates/{id}` - Update a checklist template
 - `DELETE /api/checklist-templates/{id}` - Delete a checklist template
 
-These endpoints check the permissions for survey templates, such as `List SurveyTemplates`. A template that has checklists cannot be deleted: the request gets a `409 Conflict` response.
+These endpoints check the permissions for checklist templates, such as `List ChecklistTemplates`. The permissions for survey templates do not count here. A template that has checklists cannot be deleted: the request gets a `409 Conflict` response.
 
 **Searchable Fields:** `title`, `description`
 

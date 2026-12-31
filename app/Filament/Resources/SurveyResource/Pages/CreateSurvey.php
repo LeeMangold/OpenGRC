@@ -5,6 +5,7 @@ namespace App\Filament\Resources\SurveyResource\Pages;
 use App\Enums\SurveyStatus;
 use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -39,7 +40,7 @@ class CreateSurvey extends CreateRecord
             } catch (Exception $e) {
                 Notification::make()
                     ->title(__('Survey Created'))
-                    ->body(__('Survey created but email notification failed: ').$e->getMessage())
+                    ->body(__('The survey was created and marked as sent.').' '.MailFailure::report($e, __('Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.')))
                     ->warning()
                     ->send();
             }

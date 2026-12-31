@@ -3,10 +3,12 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Resources\SurveyResource;
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -30,7 +32,7 @@ class SurveysTableWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(Survey::query()->with(['template', 'assignedTo' => fn ($q) => $q->withTrashed(), 'createdBy' => fn ($q) => $q->withTrashed()]))
+            ->query(Survey::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->with(['template', 'assignedTo' => fn ($q) => $q->withTrashed(), 'createdBy' => fn ($q) => $q->withTrashed()]))
             ->heading(__('survey.manager.tabs.surveys'))
             ->columns([
                 TextColumn::make('display_title')
@@ -99,7 +101,7 @@ class SurveysTableWidget extends BaseWidget
                     ->options(SurveyStatus::class)
                     ->label(__('survey.survey.table.filters.status')),
                 SelectFilter::make('template_id')
-                    ->relationship('template', 'title')
+                    ->relationship('template', 'title', fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                     ->label(__('survey.survey.table.filters.template')),
             ])
             ->recordActions([
@@ -135,21 +137,23 @@ class SurveysTableWidget extends BaseWidget
                         ->action(function (Survey $record) {
                             try {
                                 Mail::send(new SurveyInvitationMail($record));
-
-                                $record->update(['status' => SurveyStatus::SENT]);
-
-                                Notification::make()
-                                    ->title(__('survey.survey.notifications.invitation_sent.title'))
-                                    ->body(__('survey.survey.notifications.invitation_sent.body', ['email' => $record->respondent_email]))
-                                    ->success()
-                                    ->send();
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
+
+                                return;
                             }
+
+                            $record->update(['status' => SurveyStatus::SENT]);
+
+                            Notification::make()
+                                ->title(__('survey.survey.notifications.invitation_sent.title'))
+                                ->body(__('survey.survey.notifications.invitation_sent.body', ['email' => $record->respondent_email]))
+                                ->success()
+                                ->send();
                         })
                         ->visible(fn (Survey $record): bool => ! empty($record->respondent_email) && $record->status === SurveyStatus::DRAFT),
                     Action::make('resend_invitation')
@@ -173,7 +177,7 @@ class SurveysTableWidget extends BaseWidget
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }

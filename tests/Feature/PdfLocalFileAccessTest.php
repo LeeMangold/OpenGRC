@@ -400,6 +400,17 @@ class PdfLocalFileAccessTest extends TestCase
     }
 
     #[Test]
+    public function a_report_shows_a_logo_of_every_type_that_can_be_uploaded(): void
+    {
+        foreach (['jpg' => 31, 'gif' => 33, 'webp' => 35] as $type => $width) {
+            Storage::disk('private')->put("report-assets/logo.{$type}", UploadedFile::fake()->image("logo.{$type}", $width, 20)->getContent());
+            setting(['report.logo' => "report-assets/logo.{$type}"]);
+
+            $this->assertEmbeds($width, $this->report('audit', '<p>Text</p>'));
+        }
+    }
+
+    #[Test]
     public function implementation_report_shows_the_default_logo_and_one_on_the_public_disk(): void
     {
         $this->assertEmbeds((int) Arr::first((array) getimagesize(public_path('img/logo.png'))), $this->report('implementation', '<p>Text</p>'));

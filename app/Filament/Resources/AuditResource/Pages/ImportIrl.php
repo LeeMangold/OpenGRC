@@ -148,14 +148,15 @@ class ImportIrl extends Page implements HasForms
                                             $this->irl_file_contents = $state->get();
 
                                             if (empty($this->irl_file_contents)) {
-                                                throw new Exception('File contents are empty');
+                                                $this->addError('irl_file', 'The uploaded file is empty. Please choose another file.');
                                             }
-
-                                            $this->isIrlFileValid = $this->validateIrlFile() && $this->validateIrlFileData();
                                         } catch (Exception $e) {
-                                            $this->addError('irl_file', 'Failed to read uploaded file: '.$e->getMessage());
-                                            $this->isIrlFileValid = false;
+                                            report($e);
+                                            $this->irl_file_contents = null;
+                                            $this->addError('irl_file', 'The uploaded file could not be read. Please upload it again, or ask an administrator to check the file storage.');
                                         }
+
+                                        $this->isIrlFileValid = ! empty($this->irl_file_contents) && $this->validateIrlFile() && $this->validateIrlFileData();
 
                                         $this->isProcessing = false;
                                         $this->dispatch('processing-completed');
@@ -223,7 +224,8 @@ class ImportIrl extends Page implements HasForms
             }
 
         } catch (Exception $e) {
-            $this->addError('irl_file', 'Invalid CSV file: '.$e->getMessage());
+            report($e);
+            $this->addError('irl_file', 'The file could not be read as CSV. Please check that it uses the provided template and that no column name appears twice, and upload it again.');
 
             return false;
         }
@@ -380,10 +382,11 @@ class ImportIrl extends Page implements HasForms
             return true;
 
         } catch (Exception $e) {
-            $this->addError('irl_file', 'Error validating data: '.$e->getMessage());
+            report($e);
+            $this->addError('irl_file', 'The rows of the file could not be checked, so nothing was imported. Please check that the column names are written exactly as in the provided template, and upload it again.');
 
             Notification::make()
-                ->title('Error validating data: '.$e->getMessage())
+                ->title('The rows of the file could not be checked')
                 ->danger()
                 ->send();
 

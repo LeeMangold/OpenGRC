@@ -7,8 +7,10 @@ use App\Models\AuditItem;
 use App\Models\DataRequest;
 use App\Models\DataRequestResponse;
 use App\Models\FileAttachment;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -29,13 +31,35 @@ class AuditImportGuard
     ];
 
     /**
+     * Whether this guard judges the records of the model.
+     *
+     * @param  class-string<Model>  $modelClass
+     */
+    public static function covers(string $modelClass): bool
+    {
+        return isset(self::NAMES[$modelClass]);
+    }
+
+    /**
+     * Whether the user adds or changes such records at all, on whatever audit.
+     *
+     * @param  class-string<Model>  $modelClass
+     */
+    public function allowsSome(User $user, string $modelClass): bool
+    {
+        return $this->allows($user, 'create', $modelClass)
+            // The policy refuses an update that has no record to judge.
+            || $this->allows($user, 'Update '.Str::plural(class_basename($modelClass)));
+    }
+
+    /**
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data  the values to write, by column
      * @param  Model|null  $record  the record they are written to, null for a new one
      *
      * @throws InvalidArgumentException when the row is refused
      */
-    public function check(string $modelClass, array $data, ?Model $record): void
+    public function check(User $user, string $modelClass, array $data, ?Model $record): void
     {
         $name = self::NAMES[$modelClass] ?? null;
 
@@ -44,11 +68,18 @@ class AuditImportGuard
         }
 
         if ($record !== null) {
-            if (! $this->allows('update', $record)) {
+            if (! $this->allows($user, 'update', $record)) {
                 throw new InvalidArgumentException("You cannot change {$name} of this audit. That takes the permission and a place on the audit team.");
             }
 
             return;
+        }
+
+        $refusal = "You cannot add {$name} to this audit. That takes the permission and a place on the audit team.";
+
+        // Before anything is said about the audits that exist.
+        if (! $this->allows($user, 'create', $modelClass)) {
+            throw new InvalidArgumentException($refusal);
         }
 
         $audit = Audit::find($data['audit_id'] ?? null);
@@ -59,13 +90,13 @@ class AuditImportGuard
 
         // As in the API: a file with a response is judged by that response, anything else by its audit.
         if ($modelClass === FileAttachment::class && isset($data['data_request_response_id'])) {
-            $this->checkFileOfResponse($data['data_request_response_id'], $audit);
+            $this->checkFileOfResponse($user, $data['data_request_response_id'], $audit);
 
             return;
         }
 
-        if (! $this->allows('create', [$modelClass, $audit])) {
-            throw new InvalidArgumentException("You cannot add {$name} to this audit. That takes the permission and a place on the audit team.");
+        if (! $this->allows($user, 'create', [$modelClass, $audit])) {
+            throw new InvalidArgumentException($refusal);
         }
 
         if (isset($data['audit_item_id']) && AuditItem::find($data['audit_item_id'])?->audit_id !== $audit->id) {
@@ -73,7 +104,7 @@ class AuditImportGuard
         }
     }
 
-    private function checkFileOfResponse(mixed $responseId, Audit $audit): void
+    private function checkFileOfResponse(User $user, mixed $responseId, Audit $audit): void
     {
         $response = DataRequestResponse::find($responseId);
 
@@ -81,7 +112,7 @@ class AuditImportGuard
             throw new InvalidArgumentException('The data request response in this row does not exist. Leave data_request_response_id empty to add the file to the audit.');
         }
 
-        if (! $this->allows('create', [FileAttachment::class, $response])) {
+        if (! $this->allows($user, 'create', [FileAttachment::class, $response])) {
             throw new InvalidArgumentException('You cannot add file attachments to this response. That takes the permission, and the right to answer or review the response.');
         }
 
@@ -90,11 +121,8 @@ class AuditImportGuard
         }
     }
 
-    /**
-     * Without a user the answer is no.
-     */
-    private function allows(string $ability, mixed $arguments): bool
+    private function allows(User $user, string $ability, mixed $arguments = []): bool
     {
-        return Gate::forUser(auth()->user())->allows($ability, $arguments);
+        return Gate::forUser($user)->allows($ability, $arguments);
     }
 }

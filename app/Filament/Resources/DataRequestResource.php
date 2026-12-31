@@ -12,6 +12,7 @@ use App\Models\Audit;
 use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
+use App\Services\MailFailure;
 use App\Services\StoredPath;
 use App\Support\ColumnRange;
 use Exception;
@@ -373,7 +374,7 @@ class DataRequestResource extends Resource
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title('Warning')
-                                ->body('Request reassigned but email notification failed to send.')
+                                ->body('The request was reassigned. '.MailFailure::report($e, 'Please inform the new assignee yourself, or ask an administrator to check the mail settings.'))
                                 ->warning()
                                 ->send();
 
@@ -513,7 +514,7 @@ class DataRequestResource extends Resource
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title('Warning')
-                                ->body('Request reassigned but email notification failed to send.')
+                                ->body('The request was reassigned. '.MailFailure::report($e, 'Please inform the new assignee yourself, or ask an administrator to check the mail settings.'))
                                 ->warning()
                                 ->send();
 
@@ -699,7 +700,7 @@ class DataRequestResource extends Resource
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title('Warning')
-                                ->body('Request reassigned but email notification failed to send.')
+                                ->body('The request was reassigned. '.MailFailure::report($e, 'Please inform the new assignee yourself, or ask an administrator to check the mail settings.'))
                                 ->warning()
                                 ->send();
 

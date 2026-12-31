@@ -21,6 +21,7 @@ use App\Models\Survey;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\MailFailure;
 use App\Services\VendorAssessmentService;
 use App\Support\ColumnRange;
 use Exception;
@@ -356,20 +357,23 @@ class VendorResource extends Resource
 
                         try {
                             Mail::send(new SurveyInvitationMail($survey));
-                            $survey->update(['status' => SurveyStatus::SENT]);
-
-                            Notification::make()
-                                ->title(__('Survey Sent'))
-                                ->body(__('Survey invitation sent to :email', ['email' => $data['respondent_email']]))
-                                ->success()
-                                ->send();
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title(__('Failed to Send Survey'))
-                                ->body($e->getMessage())
+                                ->body(__('The survey was created as a draft.').' '.MailFailure::report($e, __('Please use "Send Invitation" in the list of surveys to try again, or ask an administrator to check the mail settings.')))
                                 ->danger()
                                 ->send();
+
+                            return;
                         }
+
+                        $survey->update(['status' => SurveyStatus::SENT]);
+
+                        Notification::make()
+                            ->title(__('Survey Sent'))
+                            ->body(__('Survey invitation sent to :email', ['email' => $data['respondent_email']]))
+                            ->success()
+                            ->send();
                     }),
                 EditAction::make(),
                 DeleteAction::make(),

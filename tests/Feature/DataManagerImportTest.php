@@ -13,7 +13,6 @@ use Livewire\Livewire;
 use Modules\DataManager\Filament\Admin\Pages\Import;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 use TypeError;
 
@@ -28,7 +27,7 @@ class DataManagerImportTest extends TestCase
         parent::setUp();
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $this->actingAs(User::factory()->create()->givePermissionTo(Permission::findByName('Import Data', 'web')));
+        $this->actingAs(User::factory()->create()->givePermissionTo('Import Data', 'Create Standards', 'Update Standards'));
     }
 
     protected function tearDown(): void

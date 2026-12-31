@@ -10,6 +10,7 @@ use App\Filament\Resources\AssetResource\Pages\ListAssets;
 use App\Filament\Resources\AssetResource\Pages\ViewAsset;
 use App\Filament\Resources\AssetResource\RelationManagers\ImplementationsRelationManager;
 use App\Filament\Resources\AssetResource\RelationManagers\RisksRelationManager;
+use App\Http\Responses\StoredFileResponse;
 use App\Models\Asset;
 use App\Models\User;
 use App\Services\StoredPath;
@@ -499,7 +500,7 @@ class AssetResource extends Resource
 
                         StoredPath::privateUpload(FileUpload::make('image_url'), 'asset-images', StoredPath::assetImageLink(...))
                             ->preventFilePathTampering()
-                            ->image()
+                            ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                             ->label('Asset Image')
                             ->columnSpanFull(),
                     ])

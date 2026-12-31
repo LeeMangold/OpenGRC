@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages\Settings;
 
+use App\Http\Responses\StoredFileResponse;
 use App\Services\StoredPath;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\Section;
@@ -44,9 +45,8 @@ class ReportSettings extends BaseSettings
                         FileUpload::make('report.logo')
                             ->label('Custom Report Logo (Optional)')
                             ->helperText('The logo to display on reports. Be sure to upload a file that is at least 512px wide.')
-                            ->acceptedFileTypes(['image/*'])
+                            ->acceptedFileTypes(StoredFileResponse::INLINE_MIME_TYPES)
                             ->directory('report-assets')
-                            ->image()
                             ->disk(fn () => config('filesystems.default'))
                             ->visibility('private')
                             ->maxFiles(1)

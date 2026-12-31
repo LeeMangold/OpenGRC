@@ -119,6 +119,14 @@ class SurveyTemplate extends Model
     }
 
     /**
+     * An unsaved checklist template, to ask the policy about checklist templates in general.
+     */
+    public static function emptyChecklist(): self
+    {
+        return new self(['type' => SurveyType::INTERNAL_CHECKLIST]);
+    }
+
+    /**
      * Scope a query to active templates that can be used for vendor assessments.
      *
      * Checklist templates have no risk weights, so assessments built on them
@@ -141,22 +149,30 @@ class SurveyTemplate extends Model
     /**
      * Check if this template has any checklists (surveys of type INTERNAL_CHECKLIST). An approved one
      * in the trash counts too: it can be restored, and is then what the approver signed.
+     *
+     * @param  bool  $lock  whether a transaction must see what others have committed since it began
      */
-    public function hasChecklists(): bool
+    public function hasChecklists(bool $lock = false): bool
     {
+        // A lock does not reach into a subquery, and the subquery of latestApproval has another inside.
+        $approved = fn (Builder $query) => $query->whereNull('cleared_at')->when($lock, fn (Builder $query) => $query->lockForUpdate());
+
         return $this->surveys()
             ->withTrashed()
             ->where('type', SurveyType::INTERNAL_CHECKLIST)
-            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhereHas('latestApproval'))
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')->orWhereHas('approvals', $approved))
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
             ->exists();
     }
 
     /**
      * Check if this template is locked (has checklists, preventing edits to questions).
+     *
+     * @param  bool  $lock  as for hasChecklists()
      */
-    public function isLocked(): bool
+    public function isLocked(bool $lock = false): bool
     {
-        return $this->isChecklist() && $this->hasChecklists();
+        return $this->isChecklist() && $this->hasChecklists($lock);
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Filament\Resources\SurveyResource\RelationManagers\AnswersRelationManage
 use App\Mail\SurveyInvitationMail;
 use App\Models\Survey;
 use App\Models\User;
+use App\Services\MailFailure;
 use App\Services\VendorRiskScoringService;
 use App\Support\ColumnRange;
 use Exception;
@@ -30,7 +31,6 @@ use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -87,7 +87,7 @@ class SurveyResource extends Resource
                         Select::make('survey_template_id')
                             ->label(__('survey.survey.form.template.label'))
                             ->relationship('template', 'title', fn (Builder $query, ?Survey $record) => $query
-                                ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE))
+                                ->where(fn (Builder $query) => $query->whereNull('deleted_at')->where('status', SurveyTemplateStatus::ACTIVE)->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                                 ->orWhere('id', $record?->survey_template_id))
                             ->searchable()
                             ->preload()
@@ -106,7 +106,8 @@ class SurveyResource extends Resource
                             ->required(),
                         Select::make('type')
                             ->label(__('Type'))
-                            ->options(SurveyType::class)
+                            ->options(SurveyType::surveyOptions())
+                            ->enum(SurveyType::class)
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required(),
                         RichEditor::make('description')
@@ -170,8 +171,6 @@ class SurveyResource extends Resource
                             ->visible(fn (?Survey $record): bool => $record !== null && auth()->user()->can('update', $record)),
                     ])
                     ->visible(fn (?Survey $record): bool => $record !== null),
-                Hidden::make('created_by_id')
-                    ->default(fn () => auth()->id()),
             ]);
     }
 
@@ -259,7 +258,7 @@ class SurveyResource extends Resource
                     ->options(SurveyStatus::class)
                     ->label(__('survey.survey.table.filters.status')),
                 SelectFilter::make('type')
-                    ->options(SurveyType::class)
+                    ->options(SurveyType::surveyOptions())
                     ->label(__('Type')),
                 SelectFilter::make('vendor_id')
                     ->relationship('vendor', 'name')
@@ -267,7 +266,7 @@ class SurveyResource extends Resource
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('survey_template_id')
-                    ->relationship('template', 'title')
+                    ->relationship('template', 'title', fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST))
                     ->label(__('survey.survey.table.filters.template'))
                     ->searchable()
                     ->preload(),
@@ -335,7 +334,7 @@ class SurveyResource extends Resource
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('Survey Sent'))
-                                    ->body(__('Survey marked as sent but email notification failed: ').$e->getMessage())
+                                    ->body(__('The survey was marked as sent.').' '.MailFailure::report($e, __('Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.')))
                                     ->warning()
                                     ->send();
                             }
@@ -362,7 +361,7 @@ class SurveyResource extends Resource
                             } catch (Exception $e) {
                                 Notification::make()
                                     ->title(__('survey.survey.notifications.invitation_failed.title'))
-                                    ->body($e->getMessage())
+                                    ->body(MailFailure::report($e))
                                     ->danger()
                                     ->send();
                             }
@@ -548,6 +547,7 @@ class SurveyResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);

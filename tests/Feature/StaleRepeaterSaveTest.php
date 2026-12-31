@@ -382,7 +382,7 @@ class StaleRepeaterSaveTest extends TestCase
     #[TestWith([EditChecklistTemplate::class, SurveyType::INTERNAL_CHECKLIST])]
     public function a_stale_template_page_keeps_the_questions_of_other_people(string $page, SurveyType $type): void
     {
-        $editor = $this->templateUser('Update SurveyTemplates');
+        $editor = $this->templateUser('Update', $type);
         $template = SurveyTemplate::create(['title' => 'Template', 'status' => SurveyTemplateStatus::DRAFT, 'type' => $type, 'created_by_id' => $editor->id]);
         $add = fn (string $text, int $order): SurveyQuestion => $template->questions()->create(['question_text' => $text, 'question_type' => QuestionType::TEXT, 'sort_order' => $order]);
         [$first, $removedHere, $removedThere] = [$add('First', 1), $add('Removed here', 2), $add('Removed there', 3)];
@@ -417,7 +417,7 @@ class StaleRepeaterSaveTest extends TestCase
     #[TestWith([EditChecklistTemplate::class, SurveyType::INTERNAL_CHECKLIST])]
     public function a_template_page_loses_no_questions_when_it_is_old_or_its_save_fails(string $page, SurveyType $type): void
     {
-        $editor = $this->templateUser('Update SurveyTemplates');
+        $editor = $this->templateUser('Update', $type);
         $template = SurveyTemplate::create(['title' => 'Template', 'status' => SurveyTemplateStatus::DRAFT, 'type' => $type, 'created_by_id' => $editor->id]);
         $add = fn (string $text, int $order): SurveyQuestion => $template->questions()->create(['question_text' => $text, 'question_type' => QuestionType::TEXT, 'sort_order' => $order]);
         $questions = fn (): array => $template->questions()->toBase()->get()->all();
@@ -441,11 +441,11 @@ class StaleRepeaterSaveTest extends TestCase
      * @param  class-string<CreateSurveyTemplate|CreateChecklistTemplate>  $page
      */
     #[Test]
-    #[TestWith([CreateSurveyTemplate::class])]
-    #[TestWith([CreateChecklistTemplate::class])]
-    public function a_template_is_created_with_its_questions(string $page): void
+    #[TestWith([CreateSurveyTemplate::class, SurveyType::VENDOR_ASSESSMENT])]
+    #[TestWith([CreateChecklistTemplate::class, SurveyType::INTERNAL_CHECKLIST])]
+    public function a_template_is_created_with_its_questions(string $page, SurveyType $type): void
     {
-        $this->actingAs($this->templateUser('Create SurveyTemplates'));
+        $this->actingAs($this->templateUser('Create', $type));
         $item = ['question_type' => QuestionType::TEXT->value, 'is_required' => true, 'allow_comments' => true, 'risk_weight' => 0, 'risk_impact' => RiskImpact::NEUTRAL->value];
 
         Livewire::test($page)
@@ -460,10 +460,11 @@ class StaleRepeaterSaveTest extends TestCase
         $this->assertSame(['First' => 1, 'Second' => 2], SurveyTemplate::sole()->questions()->pluck('sort_order', 'question_text')->all());
     }
 
-    private function templateUser(string $permission): User
+    private function templateUser(string $verb, SurveyType $type): User
     {
+        $entity = $type === SurveyType::INTERNAL_CHECKLIST ? 'ChecklistTemplates' : 'SurveyTemplates';
         $user = User::factory()->create();
-        $user->givePermissionTo('List SurveyTemplates', 'Read SurveyTemplates', $permission);
+        $user->givePermissionTo("List {$entity}", "Read {$entity}", "{$verb} {$entity}");
 
         return $user;
     }

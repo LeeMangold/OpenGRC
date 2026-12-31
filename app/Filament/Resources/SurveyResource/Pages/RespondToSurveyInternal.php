@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SurveyResource\Pages;
 
 use App\Enums\QuestionType;
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Filament\Concerns\SavesSurveyAnswers;
 use App\Filament\Concerns\WarnsThatChangesClearApproval;
 use App\Filament\Resources\SurveyResource;
@@ -26,6 +27,7 @@ use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -56,6 +58,14 @@ class RespondToSurveyInternal extends Page implements HasForms
 
         // Load existing answers
         $this->loadExistingAnswers();
+    }
+
+    /**
+     * @return Builder<Survey>
+     */
+    protected function surveys(): Builder
+    {
+        return Survey::query()->where('type', '!=', SurveyType::INTERNAL_CHECKLIST);
     }
 
     protected function mayRespond(Survey $survey): bool

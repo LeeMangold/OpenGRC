@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TrustCenterAccessRequestResource\Pages;
 use App\Filament\Resources\TrustCenterAccessRequestResource;
 use App\Mail\TrustCenterAccessApprovedMail;
 use App\Mail\TrustCenterAccessRejectedMail;
+use App\Services\MailFailure;
 use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
@@ -47,7 +48,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                     } catch (Exception $e) {
                         Notification::make()
                             ->title(__('Access Approved'))
-                            ->body(__('Access approved but email failed to send: :error', ['error' => $e->getMessage()]))
+                            ->body(__('The access was approved.').' '.MailFailure::report($e, __('Please copy the access link from the request and send it yourself, or ask an administrator to check the mail settings.')))
                             ->warning()
                             ->send();
                     }
@@ -81,7 +82,7 @@ class ViewTrustCenterAccessRequest extends ViewRecord
                     } catch (Exception $e) {
                         Notification::make()
                             ->title(__('Access Rejected'))
-                            ->body(__('Request rejected but email failed to send: :error', ['error' => $e->getMessage()]))
+                            ->body(__('The request was rejected.').' '.MailFailure::report($e, __('Please inform the requester yourself, or ask an administrator to check the mail settings.')))
                             ->warning()
                             ->send();
                     }

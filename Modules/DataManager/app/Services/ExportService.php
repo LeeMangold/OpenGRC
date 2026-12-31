@@ -134,7 +134,7 @@ class ExportService
             $field = $fields[$fieldName];
             $value = $record->{$fieldName};
 
-            $row[] = $this->formatValue($value, $field);
+            $row[] = CsvText::toCell($this->formatValue($value, $field));
         }
 
         // Add relationship data

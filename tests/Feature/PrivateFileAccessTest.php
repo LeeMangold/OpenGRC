@@ -340,7 +340,9 @@ class PrivateFileAccessTest extends TestCase
 
         $this->actingAs($checklistUser)->get($url)->assertOk();
         $this->actingAs($checklistUser)->get('/media/'.$attachment->file_path)->assertOk();
-        $this->actingAs($this->userWith(['Read Surveys']))->get($url)->assertOk();
+        // Checklists have permissions of their own, although they are stored with the surveys.
+        $this->actingAs($this->userWith(['Read Surveys']))->get($url)->assertNotFound();
+        $this->get('/media/'.$attachment->file_path)->assertNotFound();
     }
 
     #[Test]

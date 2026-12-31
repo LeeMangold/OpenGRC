@@ -9,7 +9,7 @@ class ChecklistPolicy
 {
     /**
      * This policy uses the Survey model but checks "Checklists" permissions.
-     * Checklists are Surveys with type = INTERNAL_CHECKLIST.
+     * Checklists are Surveys with type = INTERNAL_CHECKLIST. SurveyPolicy asks this policy about them.
      */
     protected string $permissionEntity = 'Checklists';
 

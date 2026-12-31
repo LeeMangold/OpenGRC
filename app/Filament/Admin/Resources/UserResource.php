@@ -10,6 +10,7 @@ use App\Filament\Admin\Resources\UserResource\RelationManagers\RolesRelationMana
 use App\Mail\UserCreatedMail;
 use App\Mail\UserForceResetMail;
 use App\Models\User;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -190,7 +191,17 @@ class UserResource extends Resource
         $record->save();
 
         // Send the email with the password to the user
-        Mail::to($record->email)->send(new UserForceResetMail($record->email, $record->name, $password));
+        try {
+            Mail::to($record->email)->send(new UserForceResetMail($record->email, $record->name, $password));
+        } catch (Exception $e) {
+            Notification::make()
+                ->title('The password was changed but not sent')
+                ->body('The old password no longer works. '.MailFailure::report($e, 'Please use "Force Password Reset" to try again, or ask an administrator to check the mail settings.'))
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('Password reset forced for user')
@@ -207,7 +218,17 @@ class UserResource extends Resource
         $record->save();
 
         // Send the email with the password to the user
-        Mail::to($record->email)->send(new UserCreatedMail($record->email, $record->name, $password));
+        try {
+            Mail::to($record->email)->send(new UserCreatedMail($record->email, $record->name, $password));
+        } catch (Exception $e) {
+            Notification::make()
+                ->title('The password was changed but not sent')
+                ->body('The old password no longer works. '.MailFailure::report($e, 'Please use "Re-invite User" to try again, or ask an administrator to check the mail settings.'))
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('User Re-invited')

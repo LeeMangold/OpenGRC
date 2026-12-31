@@ -27,7 +27,7 @@ class UserCreatedMail extends Mailable
         $this->email = $email;
         $this->name = $name;
         $this->password = $password;
-        $this->url = setting('general.url');
+        $this->url = setting('general.url') ?: config('app.url');
     }
 
     /**

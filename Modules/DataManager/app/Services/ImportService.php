@@ -2,11 +2,15 @@
 
 namespace Modules\DataManager\Services;
 
-use App\Services\AuditImportGuard;
+use App\Models\User;
+use App\Services\LockedTemplateImportGuard;
 use App\Services\RecordOwnerImportGuard;
 use App\Services\StoredPath;
 use App\Services\StoredPathImportGuard;
+use App\Services\SurveyTemplateImportGuard;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +19,8 @@ use League\Csv\Reader;
 
 class ImportService
 {
+    public const STOPPED = 'The import stopped because of an unexpected error. No changes were saved.';
+
     /**
      * The records that rows of the current file have written, by record id, with the id
      * that the row itself gives. It is null when that row has none.
@@ -40,7 +46,8 @@ class ImportService
     public function __construct(
         protected EntityRegistry $entityRegistry,
         protected SchemaInspector $schemaInspector,
-        protected EnumResolver $enumResolver
+        protected EnumResolver $enumResolver,
+        protected ImportAccess $access
     ) {}
 
     /**
@@ -138,22 +145,25 @@ class ImportService
     }
 
     /**
-     * Import records from a CSV file.
+     * Import the records that the user may add or change from a CSV file.
      *
      * @param  array<int, string|null>  $columnMapping
      * @param  callable|null  $progressCallback  function(int $processed, int $total)
+     *
+     * @throws AuthorizationException when the user may not import the entity
      */
     public function import(
+        ?User $user,
         string $entityKey,
         string $filePath,
         array $columnMapping,
         ?callable $progressCallback = null
     ): ImportResult {
-        $modelClass = $this->entityRegistry->getModel($entityKey);
+        // The entity comes from the browser, so the choice the page offers is not a check.
+        $user = $this->access->authorize($user, $entityKey);
 
-        if (! $modelClass) {
-            throw new \InvalidArgumentException("Unknown entity: {$entityKey}");
-        }
+        /** @var class-string<Model> $modelClass */
+        $modelClass = $this->entityRegistry->getModel($entityKey);
 
         // The mapping comes from the browser and models are unguarded, so only the offered fields count.
         $fields = $this->schemaInspector->getImportableFields($modelClass);
@@ -176,15 +186,21 @@ class ImportService
         try {
             foreach ($reader->getRecords() as $rowIndex => $row) {
                 try {
-                    $data = $this->mapRowToData($row, $columnMapping, $fields);
+                    // A row that fails takes only its own changes back.
+                    $record = DB::transaction(function () use ($row, $columnMapping, $fields, $user, $modelClass): Model {
+                        $data = $this->mapRowToData($row, $columnMapping, $fields);
 
-                    $this->validateRow($data, $fields);
+                        $this->validateRow($data, $fields);
 
-                    $record = $this->upsertRecord($modelClass, $data);
+                        return $this->upsertRecord($user, $modelClass, $data);
+                    });
 
                     $result->addSuccess($rowIndex, (int) $record->getKey());
+                } catch (DeadlockException $e) {
+                    // MySQL has undone the whole transaction, so the rows before this one are gone.
+                    throw $e;
                 } catch (\Exception $e) {
-                    $result->addError($rowIndex, $e->getMessage());
+                    $result->addError($rowIndex, UserMessage::for($e, 'This row could not be saved. Check that every id in it belongs to an existing record and that no text is too long.'));
                 }
 
                 $processed++;
@@ -205,7 +221,7 @@ class ImportService
             DB::rollBack();
             report($e);
             $result->setRolledBack(true);
-            $result->setCriticalError('The import stopped because of an unexpected error. No changes were saved.');
+            $result->setCriticalError(self::STOPPED);
         }
 
         return $result;
@@ -254,7 +270,8 @@ class ImportService
             return null;
         }
 
-        $rawValue = trim((string) $rawValue);
+        // The apostrophe goes first, or trimming could change what comes after it.
+        $rawValue = trim(CsvText::fromCell((string) $rawValue));
 
         return match ($field['field_type']) {
             'enum' => $this->convertEnum($rawValue, $field['enum_class']),
@@ -405,12 +422,19 @@ class ImportService
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data
      */
-    protected function upsertRecord(string $modelClass, array $data): Model
+    protected function upsertRecord(User $user, string $modelClass, array $data): Model
     {
-        $record = $this->findRecord($modelClass, $data);
+        $record = $this->findRecord($user, $modelClass, $data);
 
-        app(AuditImportGuard::class)->check($modelClass, $data, $record);
-        app(RecordOwnerImportGuard::class)->check($data, $record);
+        if ($record === null) {
+            $this->access->checkNew($user, $modelClass, $data);
+        } else {
+            app(RecordOwnerImportGuard::class)->check($data, $record);
+            $this->access->checkMove($user, $record, $data);
+        }
+
+        app(LockedTemplateImportGuard::class)->check($modelClass, $data, $record);
+        app(SurveyTemplateImportGuard::class)->check($modelClass, $data, $record);
         app(StoredPathImportGuard::class)->check($modelClass, $data, $record);
         $this->checkUniqueColumns($modelClass, $data, $record);
 
@@ -472,13 +496,14 @@ class ImportService
     /**
      * Find the existing record a row is for, or null when it is for a new one. A record that
      * another row of this file has written is not found, or the row would overwrite that one.
+     * Nothing is said about a record that the user may not change.
      *
      * @param  class-string<Model>  $modelClass
      * @param  array<string, mixed>  $data
      *
-     * @throws \InvalidArgumentException when the row does not say which record it is for
+     * @throws \InvalidArgumentException when the user may not change the record, or the row does not say which one it is for
      */
-    protected function findRecord(string $modelClass, array $data): ?Model
+    protected function findRecord(User $user, string $modelClass, array $data): ?Model
     {
         $id = $data['id'] ?? null;
         $record = $id === null ? null : $modelClass::find($id);
@@ -488,6 +513,10 @@ class ImportService
         if ($idIsTaken) {
             // The other row has no id, and its new record got this one by chance.
             $record = null;
+        }
+
+        if ($record !== null) {
+            $this->access->checkExisting($user, $record);
         }
 
         if ($key !== null && $record !== null) {
@@ -514,6 +543,8 @@ class ImportService
                 $this->refuseSameKey($key);
             }
 
+            $free->each(fn (Model $match) => $this->access->checkExisting($user, $match));
+
             if ($free->isNotEmpty() && $matches->count() > 1) {
                 throw new \InvalidArgumentException("More than one record has this {$key}. Add the id column to say which one the row is for.");
             }
@@ -533,7 +564,11 @@ class ImportService
             throw new \InvalidArgumentException('The id in this row was given to a new record of another row in this file. Give every row an id, or none of them.');
         }
 
-        if ($record === null && $id !== null && $modelClass::withoutGlobalScopes()->whereKey($id)->exists()) {
+        $deleted = $record === null && $id !== null ? $modelClass::withoutGlobalScopes()->whereKey($id)->first() : null;
+
+        if ($deleted !== null) {
+            $this->access->checkExisting($user, $deleted);
+
             throw new \InvalidArgumentException('The id in this row belongs to a deleted record.');
         }
 

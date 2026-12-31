@@ -115,6 +115,8 @@ class TableSearchTest extends TestCase
     public function surveys_are_found_by_the_respondent_that_they_show(string $table, bool $showsEmailWithName): void
     {
         $this->openPanel('app');
+        // The list of all surveys also searches the name of the creator.
+        auth()->user()->update(['name' => 'Max Reed']);
         $template = SurveyTemplate::create(['title' => 'Template', 'created_by_id' => auth()->id(), 'type' => SurveyType::VENDOR_ASSESSMENT]);
         $assignee = User::factory()->create(['name' => 'Zoe Hall']);
         $survey = fn (array $values): Survey => Survey::create(['survey_template_id' => $template->id, 'title' => 'Survey', 'created_by_id' => auth()->id(), 'assigned_to_id' => $assignee->id, 'type' => SurveyType::VENDOR_ASSESSMENT, 'status' => SurveyStatus::SENT, ...$values]);

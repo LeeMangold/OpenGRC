@@ -18,7 +18,6 @@ use App\Models\TrustCenterDocument;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
-use App\Policies\ChecklistPolicy;
 use Filament\Actions\Exports\Models\Export;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -268,17 +267,7 @@ class StoredFileAuthorizer
         $answer = SurveyAnswer::find($attachment->survey_answer_id);
         $survey = $answer === null ? null : Survey::withTrashed()->find($answer->survey_id);
 
-        if ($survey === null) {
-            return false;
-        }
-
-        if ($this->canView($user, $survey)) {
-            return true;
-        }
-
-        // Checklists are Survey rows. Filament 4 ignores ChecklistResource's
-        // $policy, so the Gate resolves SurveyPolicy; ask ChecklistPolicy too.
-        return $survey->isChecklist() && app(ChecklistPolicy::class)->view($user, $survey);
+        return $survey !== null && $this->canView($user, $survey);
     }
 
     public function canViewFileAttachment(User $user, FileAttachment $attachment): bool

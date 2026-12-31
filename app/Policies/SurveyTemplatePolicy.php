@@ -10,6 +10,16 @@ class SurveyTemplatePolicy
 {
     protected string $model = SurveyTemplate::class;
 
+    /**
+     * The same hand-over as in SurveyPolicy, for the templates of checklists.
+     */
+    public function before(User $user, string $ability, mixed $template = null): ?bool
+    {
+        return $template instanceof SurveyTemplate && $template->isChecklist()
+            ? app(ChecklistTemplatePolicy::class)->{$ability}($user, $template)
+            : null;
+    }
+
     public function viewAny(User $user): bool
     {
         return $user->can('List '.Str::plural(class_basename($this->model)));

@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use Aliziodev\LaravelTaxonomy\Models\Taxonomy;
+use App\Filament\Admin\Pages\Settings\ReportSettings;
 use App\Filament\Resources\ApplicationResource\Pages\CreateApplication;
 use App\Filament\Resources\ApplicationResource\Pages\EditApplication;
+use App\Filament\Resources\AssetResource\Pages\EditAsset;
 use App\Filament\Resources\VendorResource\Pages\CreateVendor;
 use App\Filament\Resources\VendorResource\Pages\EditVendor;
 use App\Models\Application;
+use App\Models\Asset;
 use App\Models\User;
 use App\Models\Vendor;
+use Closure;
+use Database\Seeders\AssetTaxonomySeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -24,13 +30,22 @@ use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /**
- * A logo is a PNG, JPEG, GIF or WebP image, judged by its content.
+ * A logo or an asset image is a PNG, JPEG, GIF or WebP image, judged by its content.
  */
 class LogoUploadTest extends TestCase
 {
     use RefreshDatabase;
 
     private const string SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><script>alert(1)</script></svg>';
+
+    private const array OTHER_FILES = [
+        'page.html' => '<!DOCTYPE html><html><body><script>alert(1)</script></body></html>',
+        'report.pdf' => "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n",
+        'logo.svg' => self::SVG,
+        'declared.svg' => '<?xml version="1.0"?>'.self::SVG,
+    ];
+
+    private const string TYPES_MESSAGE = 'must be a file of type: image/png, image/jpeg, image/gif, image/webp.';
 
     protected function setUp(): void
     {
@@ -69,17 +84,12 @@ class LogoUploadTest extends TestCase
         $component = $this->open($page, $model);
         $before = $model::count();
 
-        foreach ([
-            'page.html' => '<!DOCTYPE html><html><body><script>alert(1)</script></body></html>',
-            'report.pdf' => "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n",
-            'logo.svg' => self::SVG,
-            'declared.svg' => '<?xml version="1.0"?>'.self::SVG,
-        ] as $name => $content) {
+        foreach (self::OTHER_FILES as $name => $content) {
             // The name does not decide what a file is.
             foreach ([$name, 'logo.png'] as $uploadedAs) {
                 $this->upload($component, $uploadedAs, $content);
                 $component->call($submit)->assertHasFormErrors(['logo']);
-                $this->assertStringContainsString('must be a file of type: image/png, image/jpeg, image/gif, image/webp.', $component->errors()->first('data.logo'));
+                $this->assertStringContainsString(self::TYPES_MESSAGE, $component->errors()->first('data.logo'));
             }
         }
 
@@ -159,6 +169,92 @@ class LogoUploadTest extends TestCase
         }
     }
 
+    /** @return array<string, array{'asset'|'report'}> */
+    public static function otherImages(): array
+    {
+        return ['asset image' => ['asset'], 'report logo' => ['report']];
+    }
+
+    /** @param  'asset'|'report'  $image */
+    #[Test]
+    #[DataProvider('otherImages')]
+    public function an_asset_image_and_the_report_logo_follow_the_same_rule(string $image): void
+    {
+        [$page, $field, $folder, $stored] = $this->openOther($image);
+
+        foreach (self::OTHER_FILES as $name => $content) {
+            foreach ([$name, 'logo.png'] as $uploadedAs) {
+                $this->upload($page, $uploadedAs, $content, $field);
+                $page->call('save')->assertHasErrors([$field]);
+                $this->assertStringContainsString(self::TYPES_MESSAGE, $page->errors()->first($field));
+            }
+        }
+
+        $this->assertEmpty($stored());
+        $this->assertSame([], Storage::disk('private')->allFiles($folder));
+
+        foreach (['png', 'jpg', 'gif', 'webp'] as $type) {
+            [$page, , , $stored] = $this->openOther($image);
+            // Larger than a vendor's logo may be. These two fields have no such limit.
+            $content = UploadedFile::fake()->image("logo.{$type}", 20, 20)->getContent().str_repeat('0', 1024 * 1024);
+            $this->upload($page, "logo.{$type}", $content, $field);
+            $page->call('save')->assertHasNoErrors();
+
+            $files = Storage::disk('private')->allFiles($folder);
+            $this->assertSame([$stored()], $files, $type);
+            $this->assertSame($content, Storage::disk('private')->get($files[0]));
+            Storage::disk('private')->delete($files);
+        }
+    }
+
+    /** @param  'asset'|'report'  $image */
+    #[Test]
+    #[DataProvider('otherImages')]
+    public function an_older_asset_image_or_report_logo_of_another_type_is_kept(string $image): void
+    {
+        $path = ($image === 'asset' ? 'asset-images' : 'report-assets').'/old.svg';
+        Storage::disk('private')->put($path, self::SVG);
+        [$page, , , $stored] = $this->openOther($image, $path);
+
+        $page->call('save')->assertHasNoErrors();
+
+        $this->assertSame($path, $stored());
+        $this->assertSame(self::SVG, Storage::disk('private')->get($path));
+    }
+
+    /**
+     * @param  'asset'|'report'  $image
+     * @return array{Testable, string, string, Closure(): mixed} the page, its field, the folder and what is stored now
+     */
+    private function openOther(string $image, ?string $path = null): array
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        if ($image === 'report') {
+            $user->givePermissionTo(Permission::findOrCreate('Manage Preferences', 'web'));
+            setting(['report.logo' => $path]);
+
+            return [Livewire::test(ReportSettings::class)->assertOk(), 'data.report.logo', 'report-assets', fn (): mixed => setting('report.logo')];
+        }
+
+        foreach (['List Assets', 'Read Assets', 'Update Assets'] as $permission) {
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+
+        $this->seed(AssetTaxonomySeeder::class);
+        $term = fn (string $slug): int => Taxonomy::where('slug', $slug)->first()->children()->first()->id;
+        $asset = Asset::create([
+            'asset_tag' => fake()->unique()->uuid(),
+            'name' => 'Laptop',
+            'asset_type_id' => $term('asset-type'),
+            'status_id' => $term('asset-status'),
+            'image_url' => $path,
+        ]);
+
+        return [Livewire::test(EditAsset::class, ['record' => $asset->id])->assertOk(), 'data.image_url', 'asset-images', fn (): mixed => $asset->fresh()->image_url];
+    }
+
     /**
      * @param  class-string  $page
      * @param  class-string<Vendor|Application>  $model
@@ -201,7 +297,7 @@ class LogoUploadTest extends TestCase
      * Upload the way a browser does. Setting the field to a fake file would make Livewire
      * report the type the file name suggests, and not look at the content.
      */
-    private function upload(Testable $page, string $name, string $content): void
+    private function upload(Testable $page, string $name, string $content, string $field = 'data.logo'): void
     {
         $path = tempnam(sys_get_temp_dir(), 'logo');
         file_put_contents($path, $content);
@@ -209,6 +305,6 @@ class LogoUploadTest extends TestCase
         $signed = (new FileUploadController)->validateAndStore([new UploadedFile($path, $name, 'image/png', null, true)], FileUploadConfiguration::disk());
         unlink($path);
 
-        $page->set('data.logo', [])->call('_finishUpload', 'data.logo.upload', $signed->all(), false);
+        $page->set($field, [])->call('_finishUpload', "{$field}.upload", $signed->all(), false);
     }
 }

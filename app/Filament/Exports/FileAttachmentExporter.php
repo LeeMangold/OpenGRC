@@ -2,6 +2,7 @@
 
 namespace App\Filament\Exports;
 
+use App\Filament\Exports\Concerns\PreventsFormulas;
 use App\Models\FileAttachment;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -9,6 +10,8 @@ use Filament\Actions\Exports\Models\Export;
 
 class FileAttachmentExporter extends Exporter
 {
+    use PreventsFormulas;
+
     protected static ?string $model = FileAttachment::class;
 
     public static function getColumns(): array

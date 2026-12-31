@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\UserResource\Pages;
 use App\Filament\Admin\Resources\UserResource;
 use App\Mail\UserCreatedMail;
 use App\Models\User;
+use App\Services\MailFailure;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -58,7 +59,8 @@ class ListUsers extends ListRecords
                         Mail::to($data['email'])->send(new UserCreatedMail($data['email'], $data['name'], $password));
                     } catch (Exception $e) {
                         Notification::make()
-                            ->title('Failed to send invitation email. User still created.'.$e->getMessage())
+                            ->title('User created but the invitation was not sent')
+                            ->body(MailFailure::report($e, 'Please use "Re-invite User" to try again, or ask an administrator to check the mail settings.'))
                             ->warning()
                             ->send();
 

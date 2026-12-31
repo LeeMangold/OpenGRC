@@ -60,7 +60,11 @@ class DataImportOwnershipTest extends TestCase
         $this->withoutVite();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->importer = User::factory()->create();
-        $this->importer->givePermissionTo(Permission::findByName('Import Data', 'web'));
+        $this->importer->givePermissionTo('Import Data');
+        // The rules here hold for somebody who may create and update the records. Those of an audit get their grants per test.
+        foreach (['Standards', 'Controls', 'Policies', 'Audits', 'Risks', 'Surveys', 'Checklists', 'SurveyTemplates', 'ChecklistTemplates'] as $name) {
+            $this->importer->givePermissionTo("Create {$name}", "Update {$name}");
+        }
         $this->actingAs($this->importer);
     }
 
@@ -197,6 +201,34 @@ class DataImportOwnershipTest extends TestCase
         Audit::all()->each(fn (Audit $audit) => $audit->members()->attach($this->importer));
     }
 
+    /**
+     * The page of the audit has rules for it: who may do it, and that a completed audit stays so.
+     */
+    #[Test]
+    #[TestWith(['Not Started', 'In Progress'])]
+    #[TestWith(['In Progress', 'Completed'])]
+    #[TestWith(['Completed', 'In Progress'])]
+    public function an_existing_audit_keeps_its_status(string $status, string $other): void
+    {
+        $audit = Audit::factory()->create(['status' => $status, 'manager_id' => $this->importer->id]);
+        $item = AuditItem::factory()->create(['audit_id' => $audit->id]);
+        [$row] = $this->exported('audits', $audit);
+        $before = [$audit->fresh()->getAttributes(), $item->fresh()->getAttributes()];
+
+        $result = $this->import('audits', [[...$row, 'title' => 'Renamed', 'status' => $other]]);
+
+        $this->assertSame(['The status of an existing audit cannot be changed by an import. Start or complete the audit on its page.'], array_values($result['errors']));
+        $this->assertSame($before, [$audit->fresh()->getAttributes(), $item->fresh()->getAttributes()]);
+
+        $this->assertImported($this->import('audits', [[...$row, 'title' => 'Renamed']]));
+        $this->assertSame('Renamed', $audit->fresh()->title);
+        $this->assertSame($status, $audit->fresh()->status->value);
+
+        // An audit that was finished elsewhere comes in as it is.
+        $this->assertImported($this->import('audits', [[...$row, 'id' => '', 'title' => 'New', 'status' => $other]]));
+        $this->assertSame($other, Audit::where('title', 'New')->sole()->status->value);
+    }
+
     #[Test]
     public function an_unmapped_owner_is_not_a_change(): void
     {
@@ -239,6 +271,12 @@ class DataImportOwnershipTest extends TestCase
         [$row] = $this->exported('surveys', $survey);
         $this->assertImported($this->import('surveys', [[...$row, 'assigned_to_id' => '']]));
         $this->assertNull($survey->fresh()->assigned_to_id);
+
+        // A vendor never sees a checklist, with or without an assignee.
+        $checklist = self::survey(['type' => SurveyType::INTERNAL_CHECKLIST, 'respondent_email' => null]);
+        [$row] = $this->exported('surveys', $checklist);
+        $this->assertImported($this->import('surveys', [[...$row, 'title' => 'Renamed checklist']]));
+        $this->assertSame('Renamed checklist', $checklist->fresh()->title);
     }
 
     #[Test]

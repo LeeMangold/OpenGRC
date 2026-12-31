@@ -2,6 +2,7 @@
 
 namespace Modules\DataManager\Filament\Admin\Pages;
 
+use App\Models\User;
 use Filament\Actions\Concerns\HasWizard;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -21,8 +22,10 @@ use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Modules\DataManager\Services\EntityRegistry;
 use Modules\DataManager\Services\EnumResolver;
+use Modules\DataManager\Services\ImportAccess;
 use Modules\DataManager\Services\ImportService;
 use Modules\DataManager\Services\SchemaInspector;
+use Modules\DataManager\Services\UserMessage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -51,6 +54,13 @@ class Import extends Page implements HasForms
     public static function canAccess(): bool
     {
         return auth()->check() && auth()->user()->can('Import Data');
+    }
+
+    protected function importer(): ?User
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? $user : null;
     }
 
     public ?string $entity_type = null;
@@ -97,7 +107,7 @@ class Import extends Page implements HasForms
                         Select::make('entity_type')
                             ->label('What would you like to import?')
                             ->placeholder('Select an entity type...')
-                            ->options(fn () => app(EntityRegistry::class)->getGroupedOptions())
+                            ->options(fn (): array => app(EntityRegistry::class)->getGroupedOptions(app(ImportAccess::class)->entityKeys($this->importer())))
                             ->required()
                             ->searchable()
                             ->live()
@@ -320,7 +330,9 @@ class Import extends Page implements HasForms
     protected function loadFieldConfiguration(string $entityType): void
     {
         $modelClass = app(EntityRegistry::class)->getModel($entityType);
-        if (! $modelClass) {
+
+        // The browser can ask for an entity that is not offered.
+        if ($modelClass === null || ! app(ImportAccess::class)->allows($this->importer(), $entityType)) {
             return;
         }
 
@@ -364,7 +376,7 @@ class Import extends Page implements HasForms
 
             $this->resetErrorBag('upload_file');
         } catch (\Exception $e) {
-            $this->addError('upload_file', 'Error parsing file: '.$e->getMessage());
+            $this->addError('upload_file', UserMessage::for($e, 'The file could not be read as CSV. Check that its first row names every column once.'));
         }
     }
 
@@ -410,7 +422,7 @@ class Import extends Page implements HasForms
             return true;
 
         } catch (\Exception $e) {
-            $this->addError('upload_file', 'Error checking file encoding: '.$e->getMessage());
+            $this->addError('upload_file', UserMessage::for($e, 'The file could not be read. Upload it again.'));
 
             return false;
         }
@@ -459,7 +471,8 @@ class Import extends Page implements HasForms
             $importService = app(ImportService::class);
 
             $result = $importService->import(
-                $this->entity_type,
+                $this->importer(),
+                (string) $this->entity_type,
                 $this->upload_file_path,
                 $this->column_mapping
             );
@@ -486,16 +499,18 @@ class Import extends Page implements HasForms
                     ->send();
             }
         } catch (\Exception $e) {
+            $message = UserMessage::for($e, ImportService::STOPPED);
+
             Notification::make()
                 ->title('Import failed')
-                ->body($e->getMessage())
+                ->body($message)
                 ->danger()
                 ->send();
 
             $this->import_result = [
                 'success_count' => 0,
                 'error_count' => 1,
-                'errors' => ['Critical error: '.$e->getMessage()],
+                'errors' => [$message],
                 'rolled_back' => true,
             ];
         } finally {

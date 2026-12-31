@@ -11,6 +11,7 @@ use App\Models\FileAttachment;
 use App\Models\User;
 use Closure;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -98,6 +99,8 @@ class DataImportAuditTeamTest extends TestCase
         $audit->update(['manager_id' => $this->importer->id]);
 
         $this->assertRefused($this->import($entity, [$this->newRow($entity, $audit)]), 'to this audit');
+        // The answer is the same for an audit that does not exist.
+        $this->assertRefused($this->import($entity, [[...$this->newRow($entity, $audit), 'audit_id' => 4711]]), 'to this audit');
         $this->assertSame(0, $model::count());
 
         $this->grant("Create {$permission}");
@@ -260,10 +263,14 @@ class DataImportAuditTeamTest extends TestCase
             file_put_contents($file, $this->csv([$rows[$name]]));
 
             // The page refuses a guest, so only another caller of the service gets this far.
-            $result = app(ImportService::class)->import($entity, $file, array_keys($rows[$name]));
+            try {
+                app(ImportService::class)->import(null, $entity, $file, array_keys($rows[$name]));
+                $this->fail('The import was not refused.');
+            } catch (AuthorizationException) {
+                // The whole file is refused, before any row.
+            }
             unlink($file);
 
-            $this->assertRefused($result->toArray(), 'to this audit');
             $this->assertSame(0, $model::count());
         }
     }
@@ -300,7 +307,7 @@ class DataImportAuditTeamTest extends TestCase
     #[Test]
     public function a_manager_imports_an_audit_and_then_its_items(): void
     {
-        $this->grant('Create AuditItems');
+        $this->grant('Create Audits', 'Create AuditItems');
 
         $this->assertImported($this->import('audits', [[
             'title' => 'New audit', 'audit_type' => 'implementations', 'status' => 'Not Started',

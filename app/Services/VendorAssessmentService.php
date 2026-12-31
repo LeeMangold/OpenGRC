@@ -115,7 +115,7 @@ class VendorAssessmentService
         } catch (Exception $e) {
             Notification::make()
                 ->title(__('Survey Created'))
-                ->body(__('Survey created but email notification failed: ').$e->getMessage())
+                ->body(__('The survey was created and marked as sent.').' '.MailFailure::report($e, __('Please use "Resend Invitation" to try again, or ask an administrator to check the mail settings.')))
                 ->warning()
                 ->send();
         }

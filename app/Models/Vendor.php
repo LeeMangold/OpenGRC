@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SurveyType;
 use App\Enums\VendorRiskRating;
 use App\Enums\VendorStatus;
 use App\Mcp\Traits\HasMcpSupport;
@@ -11,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Vendor extends Model
 {
@@ -53,9 +54,12 @@ class Vendor extends Model
         return $this->hasMany(Application::class);
     }
 
+    /**
+     * The surveys of the vendor. A checklist can name a vendor too, but has pages and permissions of its own.
+     */
     public function surveys(): HasMany
     {
-        return $this->hasMany(Survey::class);
+        return $this->hasMany(Survey::class)->where('type', '!=', SurveyType::INTERNAL_CHECKLIST);
     }
 
     public function vendorUsers(): HasMany

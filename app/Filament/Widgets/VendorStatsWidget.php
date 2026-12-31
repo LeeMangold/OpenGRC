@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\SurveyStatus;
+use App\Enums\SurveyType;
 use App\Enums\VendorRiskRating;
 use App\Enums\VendorStatus;
 use App\Models\Survey;
@@ -28,9 +29,9 @@ class VendorStatsWidget extends BaseWidget
         $lowRiskVendors = Vendor::whereIn('risk_rating', [VendorRiskRating::LOW, VendorRiskRating::VERY_LOW])->count();
 
         // Survey stats
-        $totalSurveys = Survey::count();
-        $pendingSurveys = Survey::whereIn('status', [SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])->count();
-        $completedSurveys = Survey::where('status', SurveyStatus::COMPLETED)->count();
+        $totalSurveys = Survey::where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->count();
+        $pendingSurveys = Survey::where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->whereIn('status', [SurveyStatus::SENT, SurveyStatus::IN_PROGRESS])->count();
+        $completedSurveys = Survey::where('type', '!=', SurveyType::INTERNAL_CHECKLIST)->where('status', SurveyStatus::COMPLETED)->count();
 
         return [
             Stat::make(__('Total Vendors'), $totalVendors)

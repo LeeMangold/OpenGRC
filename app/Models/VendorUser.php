@@ -6,6 +6,7 @@ use App\Services\VendorSurveyAccess;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -141,9 +142,9 @@ class VendorUser extends Authenticatable implements FilamentUser
 
     /**
      * Whether this user may see and answer a survey: one of their own vendor, or
-     * one sent to their confirmed address. Assessments that staff fill in about
-     * the vendor are never theirs. SurveyResource::getEloquentQuery() lists by
-     * the same rule.
+     * one sent to their confirmed address. Checklists, and assessments that staff
+     * fill in about the vendor, are never theirs. SurveyResource::getEloquentQuery()
+     * lists by the same rule.
      */
     public function canAccessSurvey(Survey $survey): bool
     {
@@ -165,8 +166,8 @@ class VendorUser extends Authenticatable implements FilamentUser
     }
 
     /**
-     * The surveys isRespondentOf() accepts. The database may treat different addresses
-     * as equal (MySQL ignores accents), so it only preselects.
+     * The surveys isRespondentOf() accepts, without the internal ones. The database may
+     * treat different addresses as equal (MySQL ignores accents), so it only preselects.
      *
      * @return array<int, int>
      */
@@ -177,8 +178,10 @@ class VendorUser extends Authenticatable implements FilamentUser
         }
 
         return Survey::query()
-            ->where('respondent_email', $this->email)
-            ->orWhereRaw('lower(respondent_email) = ?', [VendorSurveyAccess::normalizeEmail($this->email)])
+            ->external()
+            ->where(fn (Builder $query) => $query
+                ->where('respondent_email', $this->email)
+                ->orWhereRaw('lower(respondent_email) = ?', [VendorSurveyAccess::normalizeEmail($this->email)]))
             ->get(['id', 'respondent_email'])
             ->filter(fn (Survey $survey): bool => $this->isRespondentOf($survey))
             ->modelKeys();

@@ -54,23 +54,12 @@ class ManageChecklistTool extends Tool
         'create' => 'Create',
         'update' => 'Update',
         'delete' => 'Delete',
+        // Only the designated approver approves, see Survey::approvalRefusal().
         'approve' => 'Update',
     ];
 
     /** What formatListItem() shows. */
     private const LIST_RELATIONS = ['template', 'assignedTo', 'approver', 'latestApproval'];
-
-    /**
-     * Only the designated approver approves, see Survey::approvalRefusal().
-     *
-     * @return list<string>
-     */
-    private function permissionsFor(string $action): array
-    {
-        $verb = self::ACTION_PERMISSION_MAP[$action];
-
-        return $action === 'approve' ? ["{$verb} Checklists"] : ["{$verb} Checklists", "{$verb} Surveys"];
-    }
 
     public function handle(Request $request): Response
     {
@@ -95,10 +84,12 @@ class ManageChecklistTool extends Tool
             ], JSON_PRETTY_PRINT));
         }
 
-        $error = $this->refuseWithout($request, $this->permissionsFor($action), self::ACTION_PERMISSION_MAP[$action].' checklists')
+        $verb = self::ACTION_PERMISSION_MAP[$action];
+
+        $error = $this->refuseWithout($request, "{$verb} Checklists", "{$verb} checklists")
             ?? match ($action) {
-                'list' => $this->refuseByPolicy($request, 'viewAny', Survey::class, 'list checklists'),
-                'create' => $this->refuseByPolicy($request, 'create', Survey::class, 'create checklists'),
+                'list' => $this->refuseByPolicy($request, 'viewAny', Survey::emptyChecklist(), 'list checklists'),
+                'create' => $this->refuseByPolicy($request, 'create', Survey::emptyChecklist(), 'create checklists'),
                 default => null,
             };
 

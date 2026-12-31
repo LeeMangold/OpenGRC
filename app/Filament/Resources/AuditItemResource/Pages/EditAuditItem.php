@@ -14,6 +14,7 @@ use App\Models\AuditItem;
 use App\Models\DataRequest;
 use App\Models\User;
 use App\Services\HtmlSanitizerService;
+use App\Services\MailFailure;
 use App\Support\ColumnRange;
 use Exception;
 use Filament\Actions\Action;
@@ -94,6 +95,7 @@ class EditAuditItem extends EditRecord
                         } catch (Exception $e) {
                             Notification::make()
                                 ->title('Failed to send email')
+                                ->body(MailFailure::report($e, 'Please inform the person yourself, or ask an administrator to check the mail settings.'))
                                 ->danger()
                                 ->send();
                         }

@@ -22,6 +22,7 @@ use Modules\DataManager\Services\EntityRegistry;
 use Modules\DataManager\Services\ExportAccess;
 use Modules\DataManager\Services\ExportService;
 use Modules\DataManager\Services\SchemaInspector;
+use Modules\DataManager\Services\UserMessage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Export extends Page
@@ -260,7 +261,7 @@ class Export extends Page
         } catch (\Exception $e) {
             Notification::make()
                 ->title('Export failed')
-                ->body($e->getMessage())
+                ->body(UserMessage::for($e, 'The export stopped because of an unexpected error.'))
                 ->danger()
                 ->send();
 

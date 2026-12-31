@@ -56,12 +56,19 @@ class AuditRules extends RecordRules
     }
 
     /**
+     * Another manager than the audit has is up to the one it has now. Whoever creates an audit
+     * chooses its manager.
+     *
      * Another status than the audit has follows the rules of the web interface. A new audit has not
      * started, and its manager may create it as in progress. Completing it takes its items and
      * makes its report, which a new audit cannot have yet.
      */
     protected function authorize(array $validated, ?User $user, ?Model $record): void
     {
+        if ($record !== null && array_key_exists('manager_id', $validated) && (int) $validated['manager_id'] !== (int) $record->manager_id) {
+            Gate::forUser($user)->authorize('manageTeam', $record);
+        }
+
         $status = WorkflowStatus::tryFrom($validated['status'] ?? '');
 
         if ($status === null || $status === ($record->status ?? WorkflowStatus::NOTSTARTED)) {

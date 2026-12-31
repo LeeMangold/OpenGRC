@@ -20,7 +20,6 @@ use Modules\DataManager\Services\SchemaInspector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -45,7 +44,7 @@ class DataManagerNumbersTest extends TestCase
 
         $this->withoutVite();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $this->actingAs(User::factory()->create()->givePermissionTo(Permission::findByName('Import Data', 'web')));
+        $this->actingAs(User::factory()->create()->givePermissionTo('Import Data', 'Create Risks', 'Update Risks', 'Create ChecklistTemplates', 'Update ChecklistTemplates'));
     }
 
     #[Test]

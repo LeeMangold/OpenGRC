@@ -24,7 +24,6 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -98,13 +97,12 @@ class SurveyTemplateResource extends Resource
                             ->required(),
                         Select::make('type')
                             ->label(__('Survey Type'))
-                            ->options(SurveyType::class)
+                            ->options(SurveyType::surveyOptions())
+                            ->enum(SurveyType::class)
                             ->disabled(fn (?SurveyTemplate $record): bool => $record?->isLocked() ?? false)
                             ->default(SurveyType::VENDOR_ASSESSMENT)
                             ->required()
                             ->helperText(__('The type of survey this template is used for')),
-                        Hidden::make('created_by_id')
-                            ->default(fn () => auth()->id()),
                     ]),
                 Section::make('Questions')
                     ->description(__('survey.template.form.questions.description'))
@@ -248,7 +246,7 @@ class SurveyTemplateResource extends Resource
                 TextColumn::make('surveys_count')
                     ->searchable(false)
                     ->label(__('survey.template.table.columns.surveys_count'))
-                    ->counts('surveys')
+                    ->counts(['surveys' => fn (Builder $query) => $query->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)])
                     ->sortable(),
                 TextColumn::make('createdBy.name')
                     ->label(__('survey.template.table.columns.created_by'))
@@ -271,7 +269,7 @@ class SurveyTemplateResource extends Resource
                     ->options(SurveyTemplateStatus::class)
                     ->label(__('survey.template.table.filters.status')),
                 SelectFilter::make('type')
-                    ->options(SurveyType::class)
+                    ->options(SurveyType::surveyOptions())
                     ->label(__('Type')),
                 TrashedFilter::make(),
             ])
@@ -356,6 +354,7 @@ class SurveyTemplateResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->where('type', '!=', SurveyType::INTERNAL_CHECKLIST)
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);

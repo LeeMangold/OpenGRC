@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AuditResource\Pages;
 
 use App\Filament\Resources\AuditResource;
+use App\Models\Audit;
 use App\Models\User;
 use App\Support\ColumnRange;
 use Filament\Actions\DeleteAction;
@@ -20,7 +21,11 @@ use Illuminate\Database\Eloquent\Builder;
 
 class EditAudit extends EditRecord
 {
+    private const TEAM_HELP = 'Only the audit manager can change this.';
+
     protected static string $resource = AuditResource::class;
+
+    protected ?bool $hasDatabaseTransactions = true;
 
     protected function getHeaderActions(): array
     {
@@ -50,6 +55,8 @@ class EditAudit extends EditRecord
                             ->label('Audit Manager')
                             ->hint('Who will be managing this audit?')
                             ->options(User::optionsWithDeactivated())
+                            ->disabled(fn (Audit $record): bool => ! self::canManageTeam($record))
+                            ->helperText(fn (Audit $record): ?string => self::canManageTeam($record) ? null : self::TEAM_HELP)
                             ->columns(1)
                             ->searchable(),
                         Select::make('members')
@@ -61,7 +68,8 @@ class EditAudit extends EditRecord
                             ->getOptionLabelFromRecordUsing(fn (User $record): string => $record->trashed() ? "{$record->name} (Deactivated)" : $record->name)
                             ->label('Additional Members')
                             ->hint('Who else should have full access to the Audit?')
-                            ->helperText('Note: You don\'t need to add evidence people who are only fulfilling requests here.')
+                            ->disabled(fn (Audit $record): bool => ! self::canManageTeam($record))
+                            ->helperText(fn (Audit $record): string => self::canManageTeam($record) ? 'Note: You don\'t need to add evidence people who are only fulfilling requests here.' : self::TEAM_HELP)
                             ->preload()
                             ->columns(1)
                             ->multiple()
@@ -86,6 +94,27 @@ class EditAudit extends EditRecord
                             ->columnSpan(1),
                     ]),
             ]);
+    }
+
+    /**
+     * Somebody else can become the manager while this request runs, so the form decides about the
+     * team by the manager there is now, who stays until the save is done. The lock has to be the
+     * first query of the transaction, or MySQL shows the audit as it was before. Only the manager is
+     * taken over: a save writes what differs from the record, so it would undo other new values.
+     */
+    protected function beforeValidate(): void
+    {
+        $current = Audit::query()->lockForUpdate()->findOrFail($this->getRecord()->getKey());
+
+        /** @var Audit $record */
+        $record = $this->getRecord();
+        $record->manager_id = $current->manager_id;
+        $record->syncOriginalAttribute('manager_id');
+    }
+
+    private static function canManageTeam(Audit $audit): bool
+    {
+        return auth()->user()?->can('manageTeam', $audit) ?? false;
     }
 
     protected function getRedirectUrl(): string

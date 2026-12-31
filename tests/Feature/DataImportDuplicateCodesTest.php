@@ -19,7 +19,6 @@ use Modules\DataManager\Filament\Admin\Pages\Import;
 use Modules\DataManager\Services\ImportService;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /**
@@ -44,7 +43,7 @@ class DataImportDuplicateCodesTest extends TestCase
         $this->withoutVite();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->importer = User::factory()->create();
-        $this->importer->givePermissionTo(Permission::findByName('Import Data', 'web'));
+        $this->importer->givePermissionTo('Import Data', 'Create Standards', 'Update Standards', 'Create Policies', 'Update Policies', 'Create Risks', 'Create Surveys', 'Update Surveys');
         $this->actingAs($this->importer);
     }
 
@@ -231,7 +230,7 @@ class DataImportDuplicateCodesTest extends TestCase
         $service = app(ImportService::class);
 
         foreach (range(1, 2) as $run) {
-            $result = $service->import('standards', $file, ['id', 'code', 'name', 'authority', 'description', 'status']);
+            $result = $service->import($this->importer, 'standards', $file, ['id', 'code', 'name', 'authority', 'description', 'status']);
             $this->assertSame([], $result->getErrors(), "Run {$run}");
         }
 
